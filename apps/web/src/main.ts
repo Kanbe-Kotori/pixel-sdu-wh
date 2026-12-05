@@ -1,0 +1,915 @@
+import loadScene from 'virtual:campus-scene';
+import {gateForBuilding, groundHeight, travelKey, type Building, type CampusScene, type Landmark, type Point, type TravelConfig, type TravelPoint} from '../../../packages/contracts/scene';
+import type {BuildingEntrance} from '../../../packages/contracts/entrances';
+import {travelTargets} from '../../../packages/contracts/navigation';
+import { CampusMap } from './map';
+import { makeMinimap } from './minimap';
+import { drawIndoorCourts } from './sports';
+import type { LocalReview } from './review';
+import type { ContributionPanel } from './contribute';
+import type { TravelAdmin } from './travel-admin';
+import type { SceneReviewPanel } from './scene-review';
+import type { PublishedScene, SceneVersion } from '../../../packages/contracts/publication';
+import { photoPlaceKey, type PendingPhotoPlace, type PhotoPlaceRef } from '../../../packages/contracts/photo-places';
+import './style.css';
+
+function element<T extends HTMLElement = HTMLElement>(id: string) {
+  const item = document.getElementById(id);
+  if (!item) throw new Error(`Missing element ${id}`);
+  return item as T;
+}
+
+const search = element<HTMLInputElement>('search');
+const results = element('place-results');
+const details = element('place-details');
+const labelLayer = element('map-labels');
+const message = element('loading');
+const host = element('map-canvas');
+const title = element('map-title');
+const compass = element('north-needle');
+const labelsButton = element<HTMLButtonElement>('toggle-labels');
+const landmarksButton = element<HTMLButtonElement>('toggle-landmarks');
+const contextButton = element<HTMLButtonElement>('toggle-context');
+const tabRow = element('sidebar-tab-row');
+const tabStrip = element('sidebar-tabs');
+const tabsLeft = element<HTMLButtonElement>('tabs-left');
+const tabsRight = element<HTMLButtonElement>('tabs-right');
+let view: CampusMap | undefined;
+let review: LocalReview | undefined;
+let contribution: ContributionPanel | undefined;
+let canContribute = false;
+let isAdmin = false;
+let showDemolished = false;
+let travelAdmin: TravelAdmin | undefined;
+let sceneReview: SceneReviewPanel | undefined;
+let model: CampusScene;
+let minimap: ((position?: Point) => void) | undefined;
+let overviewPlaces: (Building|Landmark)[] = [];
+let travelConfig: TravelConfig;
+let travelPoints = new Map<string, TravelPoint>();
+let selected: Building | null = null;
+let selectedLandmark: Landmark | null = null;
+let photoSelection = new Map<string,number>();
+let photoPending: PendingPhotoPlace[] | null = null;
+const labelModes = {
+  building:['显示所有建筑','仅重要建筑','不显示'],
+  landmark:['显示所有地标','仅重要地标','不显示'],
+};
+const labelMode = {building:1,landmark:0};
+let contextVisible = true;
+let labels: { project: (map: CampusMap) => ReturnType<CampusMap['screenPoint']> | null;
+  button: HTMLButtonElement; width: number; height: number; priority: number }[] = [];
+const tabs = ['guide', 'building', 'review', 'travel-admin'] as const;
+type Tab = typeof tabs[number];
+let activeTab: Tab = 'guide';
+
+function setCollapsed(collapsed: boolean) {
+  element('sidebar-content').hidden = collapsed;
+  tabRow.hidden = collapsed;
+  element('workspace').classList.toggle('sidebar-closed', collapsed);
+  const button = element('sidebar-toggle');
+  button.setAttribute('aria-expanded', String(!collapsed));
+  button.setAttribute('aria-label', collapsed ? '展开校园面板' : '收起校园面板');
+  button.textContent = collapsed ? '›' : '‹';
+}
+
+function switchTab(tab: Tab) {
+  if (element(tab + '-tab').hidden) return;
+  activeTab = tab;
+  for (const id of tabs) {
+    const button = element(id + '-tab');
+    button.tabIndex = id === tab ? 0 : -1;
+    button.setAttribute('aria-selected', String(id === tab));
+    element(id).hidden = id !== tab;
+  }
+  review?.setOpen(tab === 'review' && !element('sidebar-content').hidden);
+  if (tab !== 'travel-admin') travelAdmin?.close();
+  if (selected?.status === 'demolished') view?.highlight(demolishedSitesVisible() ? selected : null);
+  makeLabels();
+  element(tab + '-tab').scrollIntoView({block:'nearest',inline:'nearest'});
+}
+
+function setTravel(config: TravelConfig) {
+  travelConfig = config;
+  travelPoints = new Map(config.points.map((point) => [travelKey(point),point]));
+  const byId = new Map(model.buildings.map((building) => [building.id,building]));
+  const landmarks = new Map((model.landmarks ?? []).map((place) => [place.id,place]));
+  overviewPlaces = config.points.flatMap<Building|Landmark>((point) =>
+    (point.buildingId !== undefined ? byId.get(point.buildingId) : landmarks.get(point.landmarkId)) ?? []);
+  refreshPlaces();
+  makeLabels();
+}
+
+function displayName(building: Building) {
+  return building.name || '未命名建筑';
+}
+
+function stat(label: string, value: string) {
+  const row = document.createElement('div');
+  const key = document.createElement('dt');
+  const text = document.createElement('dd');
+  key.textContent = label;
+  text.textContent = value;
+  row.append(key, text);
+  return row;
+}
+
+function select(building: Building, center: boolean, showDetails = true) {
+  selectedLandmark = null;
+  selected = building;
+  const name = displayName(building);
+  title.textContent = name;
+  const top = document.createElement('div');
+  top.className = 'detail-header';
+  const heading = document.createElement('h2');
+  heading.textContent = name;
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'close';
+  close.textContent = '×';
+  close.setAttribute('aria-label', '关闭建筑详情');
+  close.addEventListener('click', clearSelection);
+  top.append(heading, close);
+
+  const list = document.createElement('dl');
+  list.append(stat('归属', building.campus ? '校内' : '校园周边'));
+  const heightSources = {
+    estimate: '按轮廓面积估算',
+    photo_estimate: '按照片估算',
+    imagery_estimate: '按卫星轮廓粗估',
+    osm: 'OSM 记录',
+    osm_levels: '按 OSM 层数估算',
+    '3d_globfp': '3D-GloBFP · 2020 遥感估算',
+    reviewed: '人工审阅',
+    reviewed_levels: '按人工核对层数估算',
+  };
+  const height = `${building.height} 米 · ${heightSources[building.heightSource]}`;
+  list.append(stat('高度', height), stat('轮廓面积', `${building.area.toLocaleString('zh-CN')} 平方米`));
+  if (building.status) list.append(stat('状态',building.status === 'demolished' ? '已拆除' : '在建'));
+  if (building.footprintNeedsReview) list.append(stat('轮廓','待校准'));
+  if (building.model?.review) list.append(stat('模型待调整',building.model.review));
+  if (building.levels) list.append(stat('层数', String(building.levels)));
+  if (building.namesSource) list.append(stat('楼名与备注', building.namesSource));
+  const description = building.description || (building.landmark && !building.model ? '立面和屋顶为风格探索样板，细部待照片核对。' : '');
+  if (description) {
+    const note = document.createElement('p');
+    note.textContent = description;
+    note.className = 'detail-note';
+    details.replaceChildren(top, list, note);
+  } else {
+    details.replaceChildren(top, list);
+  }
+  const parts = (model.landmarks ?? []).filter(({buildingId}) => buildingId === building.id);
+  if (parts.length) {
+    const row = document.createElement('div');
+    row.className = 'review-buttons';
+    for (const place of parts) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'teleport';
+      button.textContent = place.name;
+      button.addEventListener('click', () => selectLandmark(place));
+      row.append(button);
+    }
+    details.append(row);
+  }
+  appendEntranceActions(view?.entrancesOf(building) ?? []);
+  const indoor = model.sportsGrounds?.filter(({buildingId}) => buildingId === building.id);
+  if (indoor?.length) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'teleport';
+    button.textContent = '查看馆内球场示意';
+    button.addEventListener('click',() => {
+      element('sports-dialog-title').textContent = `${name} · 球场示意`;
+      drawIndoorCourts(element<HTMLCanvasElement>('sports-plan'),indoor);
+      element<HTMLDialogElement>('sports-dialog').showModal();
+    });
+    details.append(button);
+  }
+  const rating = document.createElement('p');
+  rating.className = 'rating-status';
+  rating.textContent = '建筑评价 · 尚未开放';
+  details.append(rating);
+  if (canContribute && contribution) {
+    const submit = document.createElement('button');
+    submit.type = 'button';
+    submit.className = 'teleport';
+    submit.textContent = '反馈这栋楼的问题';
+    submit.addEventListener('click',() => contribution?.open('request',building));
+    details.append(submit);
+  }
+  details.hidden = false;
+  element('building-empty').hidden = true;
+  if (center) view?.focus(building);
+  view?.highlight(building.status !== 'demolished' || demolishedSitesVisible() ? building : null);
+  review?.setTarget(building);
+  refreshPlaces();
+  makeLabels();
+  if (showDetails && activeTab !== 'review' && activeTab !== 'travel-admin') {
+    setCollapsed(false);
+    switchTab('building');
+  }
+}
+
+function clearSelection() {
+  selected = null;
+  selectedLandmark = null;
+  title.textContent = '校园步行';
+  element('building-empty').hidden = false;
+  details.hidden = true;
+  view?.highlight(null);
+  review?.setTarget(null);
+  refreshPlaces();
+  makeLabels();
+}
+
+const landmarkKinds: Record<Landmark['kind'],string> = {
+  sports:'运动场地',water:'水域',monument:'纪念地标',sculpture:'雕塑', 'building-part':'建筑组成部分',
+  gate:'校门',facility:'服务设施',
+};
+
+function landmarkBuilding(place: Landmark) {
+  return model.buildings.find(({id}) => id === place.buildingId) ?? null;
+}
+
+function appendEntranceActions(entrances: BuildingEntrance[]) {
+  if (!entrances.length) return;
+  const row = document.createElement('div');
+  row.className = 'review-buttons building-entrances';
+  for (const entrance of entrances) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'teleport';
+    button.textContent = '查看' + entrance.label;
+    button.addEventListener('click',() => {
+      if (openEntrance(entrance)) view?.focusEntrance(entrance);
+    });
+    row.append(button);
+  }
+  details.append(row);
+}
+
+function selectLandmark(place: Landmark, center = true, showDetails = true) {
+  const building = landmarkBuilding(place);
+  if (contribution?.pickPhotoPlace({kind:'landmark',id:place.id,name:place.name})) return;
+  if (isAdmin && travelAdmin?.pickLandmark(place)) return;
+  const reviewing = activeTab === 'review';
+  selected = building;
+  selectedLandmark = place;
+  title.textContent = place.name;
+  const top = document.createElement('div');
+  top.className = 'detail-header';
+  const heading = document.createElement('h2');
+  heading.textContent = place.name;
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'close';
+  close.textContent = '×';
+  close.setAttribute('aria-label','关闭地点资料');
+  close.addEventListener('click',clearSelection);
+  top.append(heading,close);
+  const list = document.createElement('dl');
+  list.append(stat('类型',landmarkKinds[place.kind]));
+  if (building) list.append(stat('所属建筑',displayName(building)));
+  if (!place.point) list.append(stat('点位','待确认'));
+  details.replaceChildren(top,list);
+  if (place.description) {
+    const note = document.createElement('p');
+    note.className = 'detail-note';
+    note.textContent = place.description;
+    details.append(note);
+  }
+  if (building) {
+    const link = document.createElement('button');
+    link.type = 'button';
+    link.className = 'teleport';
+    link.textContent = '查看' + displayName(building);
+    link.addEventListener('click',() => select(building,true));
+    details.append(link);
+    appendEntranceActions((view?.entrancesOf(building) ?? []).filter(({landmarkId}) => landmarkId === place.id));
+  }
+  const actions = document.createElement('div');
+  actions.className = 'review-buttons';
+  const travel = travelButton(travelPoints.get(travelKey({landmarkId:place.id})),place.name,() => selectLandmark(place,false,false));
+  if (travel) actions.append(travel);
+  if (canContribute && contribution) {
+    const feedback = document.createElement('button');
+    feedback.type = 'button';
+    feedback.className = 'teleport';
+    feedback.textContent = '反馈这个地标的问题';
+    feedback.addEventListener('click',() => contribution?.open('request',place));
+    actions.append(feedback);
+  }
+  if (actions.children.length) details.append(actions);
+  details.hidden = false;
+  element('building-empty').hidden = true;
+  if (center && place.point && !reviewing && view) {
+    const fixture = model.fixtures?.find(({landmarkId}) => landmarkId === place.id);
+    if (fixture) view.focusFixture(fixture.at,fixture.width,fixture.height);
+    else view.lookAtGround(place.point);
+  }
+  view?.highlight(building);
+  review?.setLandmark(place);
+  if (showDetails && !reviewing && activeTab !== 'travel-admin') {
+    setCollapsed(false);
+    switchTab('building');
+  }
+  refreshPlaces();
+  makeLabels();
+}
+
+function makeLandmarkCard(place: Landmark) {
+  const row = document.createElement('div');
+  row.className = 'place-row';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'place';
+  button.setAttribute('aria-current',String(selectedLandmark === place));
+  const symbol = document.createElement('span');
+  symbol.className = 'place-symbol landmark-symbol';
+  symbol.setAttribute('aria-hidden','true');
+  symbol.textContent = '◆';
+  const text = document.createElement('span');
+  text.className = 'place-name';
+  const heading = document.createElement('b');
+  heading.textContent = place.name;
+  const type = document.createElement('small');
+  const destination = travelPoints.get(travelKey({landmarkId:place.id}));
+  type.textContent = (destination ? '重要地标 · ' : '') + landmarkKinds[place.kind] + (place.point ? '' : ' · 点位待确认');
+  text.append(heading,type);
+  button.append(symbol,text);
+  button.addEventListener('click',() => selectLandmark(place));
+  row.append(button);
+  const travel = travelButton(destination,place.name,() => selectLandmark(place,false,false));
+  if (travel) row.append(travel);
+  return row;
+}
+
+function travelButton(destination: TravelPoint | undefined, name: string, arrived: () => void) {
+  if (!destination || !view) return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'teleport';
+  button.textContent = '传送';
+  button.setAttribute('aria-label','传送至' + name);
+  button.addEventListener('click',() => {
+    if (!view?.teleport(destination.arrival)) {
+      element('guide-feedback').textContent = '该传送落点不可用。';
+      return;
+    }
+    arrived();
+    element('guide-feedback').textContent = `已到达${name}附近。`;
+  });
+  return button;
+}
+
+function makePlaceCard(building: Building) {
+  const row = document.createElement('div');
+  row.className = 'place-row';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'place';
+  button.setAttribute('aria-current', building.id === selected?.id ? 'true' : 'false');
+  const symbol = document.createElement('span');
+  const destination = travelPoints.get(travelKey({buildingId:building.id}));
+  symbol.className = 'place-symbol';
+  symbol.setAttribute('aria-hidden', 'true');
+  symbol.textContent = '▦';
+  const text = document.createElement('span');
+  text.className = 'place-name';
+  const name = document.createElement('b');
+  name.textContent = displayName(building);
+  const type = document.createElement('small');
+  type.textContent = destination ? '重要建筑' : building.campus ? '校内建筑' : '周边建筑';
+  text.append(name, type);
+  const arrow = document.createElement('span');
+  arrow.className = 'place-arrow';
+  arrow.textContent = '›';
+  arrow.setAttribute('aria-hidden', 'true');
+  button.append(symbol, text, arrow);
+  button.addEventListener('click', () => {
+    select(building, true);
+    element('building-tab').focus();
+  });
+  row.append(button);
+  const travel = travelButton(destination,displayName(building),() => select(building,false,false));
+  if (travel) row.append(travel);
+  return row;
+}
+
+function refreshPlaces() {
+  if (!model) return;
+  const term = search.value.trim().toLowerCase();
+  const matches = term
+    ? model.buildings.filter((building) => !gateForBuilding(model,building.id) &&
+      !building.duplicateOf && !building.partOf && building.status !== 'demolished' &&
+      [building.name, building.id, building.sourceId, ...(building.aliases ?? [])]
+      .some((value) => value.toLowerCase().includes(term)))
+      .sort((a, b) => Number(b.name === term) - Number(a.name === term) || Number(b.campus) - Number(a.campus))
+    : [];
+  const landmarks = (model.landmarks ?? []).filter((place) => term ? [place.name,...(place.aliases ?? [])].some((name) => name.toLowerCase().includes(term))
+    : !travelPoints.has(travelKey({landmarkId:place.id})));
+  const heading = document.createElement('h2');
+  heading.className = 'list-label';
+  heading.textContent = term ? `搜索结果 ${matches.length + landmarks.length}` : '重要地点';
+  if (!matches.length && !landmarks.length && (term || !overviewPlaces.length)) {
+    const empty = document.createElement('p');
+    empty.className = 'empty';
+    empty.textContent = term ? '没有匹配的地点' : '尚未设置常用地点。';
+    results.replaceChildren(heading, empty);
+    return;
+  }
+  results.replaceChildren(heading, ...matches.slice(0, 24).map(makePlaceCard));
+  if (!term) results.append(...overviewPlaces.map((place) => 'kind' in place ? makeLandmarkCard(place) : makePlaceCard(place)));
+  if (!term && landmarks.length) {
+    const group = document.createElement('h2');
+    group.className = 'list-label';
+    group.textContent = '校园地标';
+    results.append(group);
+  }
+  results.append(...landmarks.map(makeLandmarkCard));
+}
+
+function makeLabels() {
+  if (!model) return;
+  const showSites = demolishedSitesVisible();
+  const markPhotoLabel = (button: HTMLButtonElement, place: PhotoPlaceRef) => {
+    const picked = photoSelection.get(photoPlaceKey(place));
+    button.textContent = picked ? `${picked}. ${place.name}` : place.name;
+    button.dataset.photoPlace = place.kind;
+    button.setAttribute('aria-pressed',String(!!picked));
+    if (picked) button.dataset.photoMarked = 'true';
+    return picked;
+  };
+  labels = model.buildings.flatMap((building) => {
+    if (building.duplicateOf || building.partOf || gateForBuilding(model,building.id)) return [];
+    const status = isAdmin ? review?.status(building) : '';
+    const place: PhotoPlaceRef = {kind:'building',id:building.id,name:displayName(building)};
+    const marked = photoSelection.get(photoPlaceKey(place));
+    const important = travelPoints.has(travelKey({buildingId:building.id}));
+    const demolished = building.status === 'demolished';
+    if (demolished && !showSites && !marked) return [];
+    if (!marked && !demolished) {
+      if (labelMode.building === 2 || (labelMode.building === 1 && !important)) return [];
+      if (!building.name && !status && building !== selected) return [];
+    }
+    const compact = !demolished && !marked && !building.name && building !== selected;
+    const name = marked ? `${marked}. ${displayName(building)}` : demolished ? `原址 · ${displayName(building)}` : displayName(building);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = important ? 'map-label featured-label' : 'map-label';
+    button.classList.toggle('compact-label', compact);
+    button.classList.toggle('demolished-map-marker',demolished);
+    button.textContent = compact ? '' : name;
+    button.dataset.building = building.id;
+    if (photoPending && !compact && !demolished) markPhotoLabel(button,place);
+    if (!marked && (status || demolished)) {
+      const tag = demolished ? 'demolished' : status;
+      button.dataset.status = tag;
+      const statusText = element('review').querySelector(`.review-legend [data-status="${tag}"]`)?.textContent;
+      button.title = `${name} · ${statusText ?? ''}`;
+      button.setAttribute('aria-label', button.title);
+    }
+    button.addEventListener('click', () => pickBuilding(building, !demolished));
+    let priority = building.campus ? 3 : 4;
+    if (compact) priority = 5;
+    if (important) priority = 2;
+    if (demolished || (!compact && status && status !== 'pending')) priority = 1;
+    if (building === selected) priority = 0;
+    if (marked) priority = -1;
+    return [{project:(map: CampusMap) => building.campus || contextVisible || marked
+      ? demolished ? map.screenPoint(building.center) : map.screenPosition(building) : null,
+      button,priority,width:compact ? 14 : 18 + name.length * 11,height:compact ? 14 : 27}];
+  });
+  const choosingTravel = element('travel-admin').dataset.pick === 'target';
+  if (photoPending || choosingTravel || labelMode.landmark !== 2) {
+    for (const place of model.landmarks ?? []) {
+      const building = landmarkBuilding(place);
+      const point = place.point ?? (photoPending ? building?.center : undefined);
+      if (!point) continue;
+      const important = travelPoints.has(travelKey({landmarkId:place.id}));
+      if (!photoPending && !choosingTravel && labelMode.landmark === 1 && !important) continue;
+      if (building?.status === 'demolished') continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'map-label landmark-label';
+      button.dataset.landmark = place.id;
+      if (building) button.dataset.buildingPart = building.id;
+      button.textContent = place.name;
+      const marked = photoPending ? markPhotoLabel(button,{kind:'landmark',id:place.id,name:place.name}) : undefined;
+      button.addEventListener('click',() => selectLandmark(place));
+      const fixture = model.fixtures?.find(({landmarkId}) => landmarkId === place.id);
+      const labelHeight = building ? building.base + building.height + 10
+        : fixture ? groundHeight(model.terrain,...fixture.at) + fixture.height + 4 : undefined;
+      labels.push({project:(map) => map.screenPoint(point,labelHeight),
+        button,priority:marked ? -1 : photoPending ? 6 : selectedLandmark === place ? 0 : choosingTravel || important ? 1 : 3,
+        width:18 + (button.textContent?.length ?? 0) * 11,height:27});
+    }
+  }
+  for (const place of photoPending ?? []) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'map-label missing-map-marker';
+    button.classList.toggle('new-landmark-marker',place.kind === 'new-landmark');
+    button.dataset.pendingPlace = place.id;
+    const kind = place.kind === 'new-landmark' ? '新增地标' : '遗漏建筑';
+    const marked = markPhotoLabel(button,{...place,name:`${kind} · ${place.name}`});
+    button.addEventListener('click',() => contribution?.pickPhotoPlace(place));
+    labels.push({project:(map) => map.screenPoint(place.point),button,priority:marked ? -1 : 5,width:145,height:32});
+  }
+  labels.sort((a,b) => a.priority - b.priority);
+  labelLayer.replaceChildren(...labels.map(({ button }) => button));
+  drawLabels();
+}
+
+function demolishedSitesVisible() {
+  return isAdmin && showDemolished && activeTab === 'review' && !element('sidebar-content').hidden;
+}
+
+function drawLabels() {
+  if (!view) return;
+  compass.style.transform = `rotate(${-view.angle}rad)`;
+  minimap?.(view.position);
+  review?.drawMarkers();
+  const sitting = element('sit-action');
+  sitting.textContent = view.seated ? '起身' : '坐下';
+  sitting.setAttribute('aria-pressed', String(view.seated));
+  const entrance = entranceInteractionReady() ? view.nearbyEntrance() : null;
+  const nearby = element('nearby-entrance');
+  nearby.hidden = !entrance;
+  if (entrance) nearby.querySelector('span')!.textContent = '查看' + entrance.label;
+  const boxes: [number,number,number,number][] = [];
+  for (const {project,button,width,height} of labels) {
+    const position = project(view);
+    button.hidden = !position?.visible;
+    if (!position?.visible) continue;
+    const boxAt = (y: number): [number,number,number,number] =>
+      [position.x-width/2,y-height/2,position.x+width/2,y+height/2];
+    const offsets = button.dataset.photoPlace ? [0,-34,34,-68,68,-102,102] : [0];
+    const offset = offsets.find((candidate) => {
+      const y = position.y + candidate;
+      if (candidate && (y < 15 || y > labelLayer.clientHeight - 15)) return false;
+      const [left,top,right,bottom] = boxAt(y);
+      return !boxes.some(([a,b,c,d]) => left < c && right > a && top < d + 3 && bottom + 3 > b);
+    });
+    if (offset === undefined) {
+      button.hidden = true;
+      continue;
+    }
+    const y = position.y + offset;
+    boxes.push(boxAt(y));
+    button.style.left = `${position.x}px`;
+    button.style.top = `${y}px`;
+    button.toggleAttribute('data-photo-offset',!!offset);
+    if (offset) {
+      const length = Math.abs(offset) - height/2;
+      button.style.setProperty('--photo-line-length',`${length}px`);
+      button.style.setProperty('--photo-line-top',offset < 0 ? '100%' : `${-length}px`);
+    }
+  }
+}
+
+function entranceInteractionReady() {
+  return activeTab !== 'review' && activeTab !== 'travel-admin' &&
+    element('photo-map-step').hidden && element('scene-draw').hidden && !document.querySelector('dialog[open]');
+}
+
+function openEntrance(entrance: BuildingEntrance) {
+  if (!entranceInteractionReady()) return false;
+  element('entrance-title').textContent = displayName(entrance.building);
+  element('entrance-name').textContent = entrance.label;
+  element('entrance-estimate').hidden = !entrance.estimated;
+  element<HTMLDialogElement>('entrance-dialog').showModal();
+  return true;
+}
+
+function pickBuilding(building: Building, center: boolean) {
+  const parent = building.partOf ?? building.duplicateOf;
+  if (parent) building = model.buildings.find(({id}) => id === parent) ?? building;
+  const gate = gateForBuilding(model,building.id);
+  if (gate) {
+    selectLandmark(gate,center);
+    return;
+  }
+  if (contribution?.pickBuilding(building) || (isAdmin && (travelAdmin?.pickBuilding(building) || review?.pickBuilding(building)))) return;
+  select(building, center && activeTab !== 'review');
+}
+
+function setLabelsMode(kind: keyof typeof labelModes, mode: number) {
+  labelMode[kind] = mode;
+  element(kind === 'building' ? 'labels-state' : 'landmarks-state').textContent = labelModes[kind][mode];
+  try { localStorage.setItem('sdwh.labels-' + kind,String(mode)); } catch { /* Keep the preference for this visit. */ }
+  makeLabels();
+}
+
+function toggle(button: HTMLButtonElement, enabled: boolean) {
+  button.setAttribute('aria-pressed', String(enabled));
+}
+
+function fallback(scene: CampusScene) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 720;
+  canvas.height = 620;
+  canvas.setAttribute('aria-label', '校园二维总览');
+  host.replaceChildren(canvas);
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  const x = scene.boundary.map((point) => point[0]);
+  const y = scene.boundary.map((point) => point[1]);
+  const scale = Math.min(600 / (Math.max(...x) - Math.min(...x)), 480 / (Math.max(...y) - Math.min(...y)));
+  const point = ([east, north]: Point): Point => [(east - Math.min(...x)) * scale + 60, (Math.max(...y) - north) * scale + 55];
+  for (const building of scene.buildings.filter((item) => item.campus && item.status !== 'demolished')) {
+    for (const polygon of building.polygons) {
+      context.beginPath();
+      for (const ring of polygon) {
+        const [a, ...rest] = ring.map(point);
+        context.moveTo(...a);
+        rest.forEach((b) => context.lineTo(...b));
+        context.closePath();
+      }
+      context.fillStyle = building.landmark ? '#a35f40' : '#617b65';
+      context.fill('evenodd');
+    }
+  }
+  message.textContent = '此设备使用二维总览。仍可通过左侧搜索查看建筑。';
+  message.classList.add('fallback-message');
+  document.querySelectorAll<HTMLButtonElement>('.map-tools button, #sit-action')
+    .forEach((button) => button.disabled = true);
+}
+
+async function start() {
+  if (__CAMPUS_OFFLINE__ && location.protocol !== 'file:') {
+    throw new Error('请下载这个离线文件，再从本机用浏览器打开。');
+  }
+  const params = new URLSearchParams(location.search);
+  const draftId = __CAMPUS_CONTRIBUTION__ ? params.get('draft') : null;
+  const versionId = __CAMPUS_CONTRIBUTION__ ? params.get('version') : null;
+  const preview = draftId || versionId;
+  let published: SceneVersion | undefined;
+  if (__CAMPUS_CONTRIBUTION__) {
+    const path = draftId ? '/api/review/scene/drafts/' + encodeURIComponent(draftId)
+      : versionId ? '/api/review/scene/versions/' + encodeURIComponent(versionId) : '/api/scene';
+    const response = await fetch(path);
+    if (!response.ok) throw new Error(preview ? '无法读取预览或缺少审阅权限。' : '无法读取当前发布场景。');
+    const data: PublishedScene = await response.json();
+    model = data.scene;
+    if (!preview) published = { version: data.version, revision: data.revision };
+  } else model = await loadScene();
+  if (model.schema !== 1 || !model.buildings.length || !model.terrain.heights.length) {
+    throw new Error('需要可用的校园场景版本');
+  }
+  setTravel({ revision: 0, points: model.travelPoints ?? [] });
+  element('data-caption').textContent = draftId ? '待发布草稿 · 只读预览' : versionId ? '历史版本 · 只读预览'
+    : `校园数据 · ${model.sourceDate}${published ? ` · v${published.revision}` : ''}`;
+  minimap = makeMinimap(element<HTMLCanvasElement>('minimap'), model);
+  minimap();
+  refreshPlaces();
+  try {
+    view = new CampusMap(host, model, (building) => pickBuilding(building, false), drawLabels,
+      (point) => contribution?.pickGround(point) || sceneReview?.pickGround(point) || travelAdmin?.pickGround(point) || (isAdmin && review?.clickGround(point)) || false,
+      openEntrance);
+    view.setRunSpeed(Number(element<HTMLInputElement>('run-speed').value));
+    makeLabels();
+    refreshPlaces();
+    message.hidden = true;
+  } catch (error) {
+    console.warn('无法初始化三维场景', error);
+    fallback(model);
+  }
+  const focused = model.buildings.find(({id}) => id === params.get('building'));
+  if (focused) select(focused,true);
+  if (__CAMPUS_CONTRIBUTION__ && published) {
+    const pageVersion = published;
+    const manager = import('./travel-admin');
+    const loadTravel = manager.then(({fetchTravel}) => fetchTravel()).then(setTravel)
+      .catch((error) => console.warn('地点配置读取失败',error));
+    const refreshAccount = async () => {
+      const response = await fetch('/api/auth/me');
+      if (!response.ok) return;
+      const { user, emailEnabled } = await response.json();
+      isAdmin = user?.role === 'admin';
+      element('account-status').textContent = user?.displayName || '访客';
+      const accountNote = element('account-note');
+      accountNote.hidden = false;
+      accountNote.textContent = user
+        ? [user.role === 'admin' ? '管理员' : user.role === 'reviewer' ? '审核员' : '注册用户',
+            user.verified ? '已认证' : emailEnabled ? '未认证' : ''].filter(Boolean).join(' · ')
+        : '登录后可反馈问题和提交照片';
+      const canReview = user?.role === 'admin' || user?.role === 'reviewer';
+      element('manage-people').hidden = !canReview;
+      if (canReview && !sceneReview) {
+        const { SceneReviewPanel } = await import('./scene-review');
+        sceneReview = new SceneReviewPanel(model,pageVersion,() => selected,(points,center) => {
+          if (center) view?.lookAtGround(center);
+          view?.setDraftOutline(points);
+        });
+      }
+      element('scene-review').hidden = !canReview;
+      if (user?.role === 'admin' && !review) {
+        const { LocalReview } = await import('./review');
+        review = new LocalReview(model, view, makeLabels);
+        if (selectedLandmark) review.setLandmark(selectedLandmark);
+        else review.setTarget(selected);
+      }
+      element('review-tab').hidden = user?.role !== 'admin';
+      if (user?.role === 'admin' && !travelAdmin) {
+        const { TravelAdmin } = await manager;
+        await loadTravel;
+        const eligible = travelTargets(model);
+        const campusBuildings = model.buildings.filter(({id}) => eligible.has(travelKey({buildingId:id})));
+        const landmarks = new Map((model.landmarks ?? []).filter(({id}) => eligible.has(travelKey({landmarkId:id}))).map((place) => [place.id,place]));
+        travelAdmin = new TravelAdmin(element('travel-admin'),travelConfig,new Map(campusBuildings.map((building) => [building.id,building])),landmarks,
+          (point) => view?.canLand(point) ?? false,setTravel,(point,center) => {
+            if (point && center) view?.lookAtGround(point);
+            view?.setTravelMarker(point);
+          }, (point) => view?.lookAtGround(point),makeLabels);
+      }
+      element('travel-admin-tab').hidden = user?.role !== 'admin';
+      updateTabScroll();
+      if (user?.role !== 'admin') {
+        travelAdmin?.close();
+        if (activeTab === 'review' || activeTab === 'travel-admin') switchTab('guide');
+      }
+      if (!contribution) {
+        const { ContributionPanel } = await import('./contribute');
+        contribution = new ContributionPanel(model, () => selectedLandmark ?? selected, !!emailEnabled, refreshAccount,
+          (point) => { if (point) view?.lookAtGround(point); },
+          view ? (point,bearing,targets) => {
+            if (point) review?.cancelPointPick();
+            const next = new Map((targets?.selected ?? []).map((place,index) => [photoPlaceKey(place),index + 1]));
+            const pending = targets?.pending ?? null;
+            if (pending !== photoPending || next.size !== photoSelection.size ||
+                Array.from(next).some(([id,number]) => photoSelection.get(id) !== number)) {
+              photoPending = pending;
+              photoSelection = next;
+              makeLabels();
+            }
+            const buildings = (targets?.selected ?? []).flatMap((place) => place.kind === 'building'
+              ? model.buildings.find(({id}) => id === place.id) ?? [] : []);
+            view?.setPhotoGuide(point,bearing,buildings);
+          } : undefined);
+        for (const [id,mode] of [['contribute','account'],['submit-contribution','request'],['photo-contribution','photo'],
+          ['my-contributions','mine'],['moderate-contributions','review'],['manage-people','people']] as const) {
+          element(id).addEventListener('click',() => {
+            (element('account-status').parentElement as HTMLDetailsElement).open = false;
+            travelAdmin?.cancelPick();
+            contribution?.open(mode);
+          });
+        }
+      }
+      const changed = canContribute !== !!user;
+      canContribute = !!user;
+      element('contribute').textContent = user ? '我的账号' : '登录／注册';
+      element('contribute').hidden = false;
+      for (const id of ['submit-contribution','photo-contribution','my-contributions']) element(id).hidden = !user;
+      element('moderate-contributions').hidden = !canReview;
+      if (changed && selectedLandmark) selectLandmark(selectedLandmark,false,false);
+      else if (changed && selected) select(selected,false,false);
+      makeLabels();
+    };
+    void refreshAccount().catch((error) => console.warn('账号信息读取失败', error));
+  }
+}
+
+function updateTabScroll() {
+  if (!tabRow.clientWidth) return;
+  const overflow = tabStrip.scrollWidth > tabRow.clientWidth + 1;
+  tabsLeft.hidden = tabsRight.hidden = !overflow;
+  tabsLeft.disabled = tabStrip.scrollLeft < 1;
+  tabsRight.disabled = tabStrip.scrollLeft + tabStrip.clientWidth >= tabStrip.scrollWidth - 1;
+}
+
+for (const [button,direction] of [[tabsLeft,-1],[tabsRight,1]] as const) {
+  button.addEventListener('click',() => tabStrip.scrollBy({left:tabStrip.clientWidth*0.8*direction,behavior:'smooth'}));
+}
+tabStrip.addEventListener('scroll',updateTabScroll,{passive:true});
+tabStrip.addEventListener('wheel',(event) => {
+  if (tabsLeft.hidden || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+  event.preventDefault();
+  tabStrip.scrollLeft += event.deltaY * (event.deltaMode ? 16 : 1);
+},{passive:false});
+new ResizeObserver(updateTabScroll).observe(tabRow);
+
+for (const tab of tabs) {
+  const button = element(tab + '-tab');
+  button.addEventListener('click', () => switchTab(tab));
+  button.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const available = tabs.filter((id) => !element(id + '-tab').hidden);
+    const next = available[(available.indexOf(tab) + (event.key === 'ArrowLeft' ? -1 : 1) + available.length) % available.length];
+    switchTab(next);
+    element(next + '-tab').focus();
+  });
+}
+element('sidebar-toggle').addEventListener('click', () => {
+  setCollapsed(!element('sidebar-content').hidden);
+  if (element('sidebar-content').hidden) travelAdmin?.close();
+  review?.setOpen(activeTab === 'review' && !element('sidebar-content').hidden);
+  if (selected?.status === 'demolished') view?.highlight(demolishedSitesVisible() ? selected : null);
+  makeLabels();
+});
+
+search.addEventListener('input', refreshPlaces);
+search.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') results.querySelector<HTMLButtonElement>('.place')?.click();
+  if (event.key === 'Escape') {
+    search.value = '';
+    refreshPlaces();
+  }
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === '/' && !document.activeElement?.matches('input, textarea, [contenteditable]')) {
+    event.preventDefault();
+    setCollapsed(false);
+    switchTab('guide');
+    search.focus();
+  }
+});
+function resetMap() {
+  search.value = '';
+  clearSelection();
+  view?.reset();
+}
+
+element('nearby-entrance').addEventListener('click',() => {
+  const entrance = view?.nearbyEntrance();
+  if (entrance) openEntrance(entrance);
+});
+element('entrance-dialog').addEventListener('close',drawLabels);
+element('header-reset').addEventListener('click', resetMap);
+document.querySelector('.brand')?.addEventListener('click', (event) => {
+  event.preventDefault();
+  resetMap();
+});
+element('zoom-in').addEventListener('click', () => view?.zoom(0.78));
+element('zoom-out').addEventListener('click', () => view?.zoom(1.28));
+element('rotate').addEventListener('click', () => view?.rotate());
+element('pitch-down').addEventListener('click', () => view?.tilt(-0.12));
+element('pitch-up').addEventListener('click', () => view?.tilt(0.12));
+element('north').addEventListener('click', () => view?.resetDirection());
+element('overview').addEventListener('click', () => view?.showOverview());
+element('sit-action').addEventListener('click', () => {
+  view?.toggleSit();
+  host.querySelector('canvas')?.focus({ preventScroll: true });
+});
+const socialTabs = ['chat', 'action'] as const;
+for (const section of socialTabs) {
+  element(section + '-toggle').addEventListener('click', () => {
+    const selected = element(section + '-panel').hidden ? section : null;
+    for (const id of socialTabs) {
+      element(id + '-panel').hidden = id !== selected;
+      element(id + '-toggle').setAttribute('aria-expanded',String(id === selected));
+    }
+    element('social-panel').hidden = !selected;
+  });
+}
+const speed = element<HTMLInputElement>('run-speed');
+try {
+  const saved = Number(localStorage.getItem('sdwh.run-speed'));
+  if (Number.isInteger(saved) && saved >= 9 && saved <= 20) speed.value = String(saved);
+} catch {
+  // Guest and offline contexts can have storage disabled.
+}
+function paintSpeed() {
+  element('run-speed-value').textContent = speed.value + ' 米/秒';
+  view?.setRunSpeed(Number(speed.value));
+}
+paintSpeed();
+speed.addEventListener('input', () => {
+  paintSpeed();
+  try { localStorage.setItem('sdwh.run-speed',speed.value); } catch { /* Session preference still works. */ }
+});
+try {
+  const previous = localStorage.getItem('sdwh.labels-mode');
+  for (const kind of ['building','landmark'] as const) {
+    const saved = localStorage.getItem('sdwh.labels-' + kind);
+    const migrated = previous === '2' ? 2 : kind === 'building' && previous !== '1' ? 1 : 0;
+    const mode = saved === null ? migrated : Number(saved);
+    if (Number.isInteger(mode) && labelModes[kind][mode]) setLabelsMode(kind,mode);
+  }
+} catch { /* Keep the default for this visit. */ }
+labelsButton.addEventListener('click', () => setLabelsMode('building',(labelMode.building + 1) % 3));
+landmarksButton.addEventListener('click', () => setLabelsMode('landmark',(labelMode.landmark + 1) % 3));
+const demolishedButton = element<HTMLButtonElement>('review-demolished');
+demolishedButton.addEventListener('click', () => {
+  showDemolished = !showDemolished;
+  toggle(demolishedButton,showDemolished);
+  demolishedButton.textContent = showDemolished ? '隐藏已拆除建筑原址' : '显示已拆除建筑原址';
+  if (selected?.status === 'demolished') view?.highlight(demolishedSitesVisible() ? selected : null);
+  makeLabels();
+});
+contextButton.addEventListener('click', () => {
+  contextVisible = !contextVisible;
+  if (!contextVisible && selected && !selected.campus) clearSelection();
+  toggle(contextButton, contextVisible);
+  element('context-state').textContent = contextVisible ? '已开启' : '已关闭';
+  view?.setContext(contextVisible);
+});
+
+start().catch((error) => {
+  console.error(error);
+  message.textContent = error instanceof Error ? error.message : '无法读取校园场景，请重新加载。';
+  element('data-caption').textContent = '场景加载失败';
+});

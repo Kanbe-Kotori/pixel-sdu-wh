@@ -1,0 +1,31 @@
+{
+  "footprintSnapshot": "data/sources/osm/campus-2026-12-03.json",
+  "sources": {
+    "3d_globfp": {
+      "author": "Yangzi Che et al.",
+      "year": 2020,
+      "release": "v4",
+      "doi": "10.5281/zenodo.15487006",
+      "licence": "CC BY 4.0",
+      "file": "2414_120.0_37.5_122.5_40.0_liaoningCN_shandongCN.zip",
+      "download": "https://ndownloader.figshare.com/files/54116813",
+      "sha256": "ec8f6adfcc0c99383050a5308e5f86a6d32420a645d13301c3b90a771b4d88b8"
+    },
+    "cnbh": {
+      "author": "Wanben Wu",
+      "year": 2020,
+      "doi": "10.5281/zenodo.7923866",
+      "licence": "CC BY 4.0",
+      "file": "CNBH10m_X123Y37.tif",
+      "download": "https://zenodo.org/api/records/7923866/files/CNBH10m_X123Y37.tif/content",
+      "sha256": "624d2ee133f8cfe953c21ee27cb6a0478a44acee3d9eb77442f17cc9a26202b5"
+    }
+  },
+  "buildings": {
+    "osm:way/221407446": {"height": 17, "vectorHeight": 17.17, "overlapIoU": 0.816, "rasterMedian": 16.7, "validPixels": 34, "sampledPixels": 34},
+    "osm:way/228342695": {"height": 17, "vectorHeight": 16.57, "overlapIoU": 0.751, "rasterMedian": 16.4, "validPixels": 12, "sampledPixels": 13},
+    "osm:way/286742039": {"height": 16, "vectorHeight": 16.25, "overlapIoU": 0.831, "rasterMedian": 17.0, "validPixels": 9, "sampledPixels": 9},
+    "osm:way/286742960": {"height": 14, "vectorHeight": 14.11, "overlapIoU": 0.814, "rasterMedian": 15.4, "validPixels": 12, "sampledPixels": 12},
+    "osm:way/286743112": {"height": 22, "vectorHeight": 22.17, "overlapIoU": 0.713, "rasterMedian": 20.0, "validPixels": 13, "sampledPixels": 13}
+  }
+}

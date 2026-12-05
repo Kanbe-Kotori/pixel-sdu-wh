@@ -1,0 +1,68 @@
+import * as THREE from 'three';
+import type {Point, Polygon} from '../../../packages/contracts/scene';
+
+export type Vertex = [x: number, y: number, z: number];
+const shadeMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+export const color = (hex: number) => new THREE.Color(hex);
+
+export class MeshBuilder {
+  coordinates: number[] = [];
+  colors: number[] = [];
+
+  get count() {
+    return this.coordinates.length / 9;
+  }
+
+  triangle(a: Vertex, b: Vertex, c: Vertex, tint: THREE.Color) {
+    this.coordinates.push(...a, ...b, ...c);
+    for (let i = 0; i < 3; i++) this.colors.push(tint.r, tint.g, tint.b);
+  }
+
+  quad(a: Vertex, b: Vertex, c: Vertex, d: Vertex, tint: THREE.Color) {
+    this.triangle(a, b, c, tint);
+    this.triangle(a, c, d, tint);
+  }
+
+  mesh(material = shadeMaterial) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.coordinates, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
+    return new THREE.Mesh(geometry, material);
+  }
+
+  chunked(material = shadeMaterial) {
+    const chunks = new Map<string, MeshBuilder>();
+    for (let i = 0; i < this.coordinates.length; i += 9) {
+      const x = (this.coordinates[i] + this.coordinates[i + 3] + this.coordinates[i + 6]) / 3;
+      const z = (this.coordinates[i + 2] + this.coordinates[i + 5] + this.coordinates[i + 8]) / 3;
+      const key = tileKey(x, z);
+      let chunk = chunks.get(key);
+      if (!chunk) {
+        chunk = new MeshBuilder();
+        chunks.set(key, chunk);
+      }
+      for (let j = i; j < i + 9; j++) {
+        chunk.coordinates.push(this.coordinates[j]);
+        chunk.colors.push(this.colors[j]);
+      }
+    }
+    const group = new THREE.Group();
+    group.add(...[...chunks.values()].map((chunk) => chunk.mesh(material)));
+    return group;
+  }
+}
+
+export const tileKey = (x: number, y: number) => Math.floor(x / 240) + ':' + Math.floor(y / 240);
+export const closeTo = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+export const vertex = ([x, y]: Point, height: number): Vertex => [x, height, -y];
+export const interpolate = (a: Point, b: Point, t: number): Point => [
+  a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t,
+];
+
+export function triangulate(polygon: Polygon) {
+  const vectors = polygon.map((ring) => ring.slice(0, -1).map(([x, y]) => new THREE.Vector2(x, y)));
+  const faces = THREE.ShapeUtils.triangulateShape(vectors[0], vectors.slice(1));
+  const points = vectors.flat().map((point): Point => [point.x, point.y]);
+  return faces.map(([a, b, c]) => [points[a], points[b], points[c]] as const);
+}
+

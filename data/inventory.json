@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "files": [
+    {
+      "id": "osm",
+      "path": "data/sources/osm/campus-2026-12-03.json",
+      "usage": "source",
+      "bytes": 618792,
+      "sha256": "badd10af385a546c88a018bc776b471526bd6f419eab0ce7d8845bbcde27aacd"
+    },
+    {
+      "id": "terrain",
+      "path": "data/sources/terrain/terrarium-campus.json",
+      "usage": "source",
+      "bytes": 78541,
+      "sha256": "4d31a776adf84e88a296062120ca0be56c063e840e8defb655ac359483dc9a4a"
+    },
+    {
+      "id": "campus-membership",
+      "path": "data/curation/initial-campus-membership.json",
+      "usage": "source",
+      "bytes": 778,
+      "sha256": "f2c8ac5a3dada5dc06c4b77f886ce11d19fcf0b49987e67298772370b5e14cac"
+    },
+    {
+      "id": "overture-environment",
+      "path": "data/sources/overture/campus-environment-2026-11-18.geojson",
+      "usage": "source",
+      "bytes": 72915,
+      "sha256": "2efbb9ff094b6be357e56db389a65a639e9b18f8fe66964b2444025be21fb549"
+    },
+    {
+      "id": "open-building-heights-2020",
+      "path": "data/curation/open-building-heights-2020.json",
+      "usage": "source",
+      "bytes": 1593,
+      "sha256": "446ce0752767c6d9cc2438bfed72ba6e2507219deb504cbce017f5a63fabb984"
+    },
+    {
+      "id": "building-profiles",
+      "path": "data/curation/building-notes.json",
+      "usage": "source",
+      "bytes": 5187,
+      "sha256": "5887a07665afcbd5a1e6179f1e436d33e95293e5f6a7beb0f1066809eb0898c6"
+    },
+    {
+      "id": "landmarks",
+      "path": "data/curation/landmarks.json",
+      "usage": "source",
+      "bytes": 3298,
+      "sha256": "53cd7fa5bbbe2e7205c8db619c205c2205d8b42567ff61e9366030def921124a"
+    }
+  ]
+}

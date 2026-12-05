@@ -1,0 +1,8 @@
+{
+  "origin": [122.053, 37.5315],
+  "campusBoundary": "osm:way/107454438",
+  "sourceDate": "2026-12-03",
+  "landmarks": {
+    "osm:way/286743242": "main"
+  }
+}

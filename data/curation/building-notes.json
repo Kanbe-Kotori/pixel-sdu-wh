@@ -1,0 +1,113 @@
+{
+  "source": "人工核对，2026-12-04",
+  "checked": [
+    "osm:way/424022835", "osm:way/286742170", "osm:way/286742207", "osm:way/286743242",
+    "osm:way/286743157", "osm:way/221407446", "osm:way/286742960", "osm:way/286742557",
+    "osm:way/228342695", "osm:way/286742156", "osm:way/286742527", "osm:way/286742039",
+    "osm:way/286742824", "osm:way/286742670", "osm:way/221407448", "osm:way/221407442",
+    "osm:way/424023183", "osm:way/426074791", "osm:way/286742446", "osm:way/286743112",
+    "osm:way/228342815", "osm:way/286742094", "osm:way/221407440", "osm:way/286743132",
+    "osm:way/286743099", "osm:way/424023173", "osm:way/658166201", "osm:way/221407444",
+    "osm:way/431877036", "osm:way/431877035", "osm:way/431877037", "osm:way/1080872961",
+    "osm:way/286743100", "osm:way/286742457", "osm:way/286742986", "osm:way/228341736",
+    "osm:way/228341941", "osm:way/970258574", "osm:way/970258576", "osm:way/970258575",
+    "osm:way/286755081", "osm:way/286755114", "osm:way/286742659", "osm:way/286743148",
+    "osm:way/286742281", "osm:way/286743056", "osm:way/287735452", "osm:way/286742065",
+    "osm:way/286742704", "osm:way/426074642", "osm:way/426074847",
+    "osm:way/424022704", "osm:way/155223629", "osm:way/286742827"
+  ],
+  "buildings": {
+    "osm:way/426074642": { "partOf": "b-w426074847" },
+    "osm:way/426074847": {
+      "footprintNeedsReview": true,
+      "description": "西侧经架空低廊与南侧艺术楼相连。轮廓细部与连接段标高待现场核实。"
+    },
+    "osm:way/155223629": { "name": "海悦建国饭店", "replaceName": true },
+    "osm:way/286742827": {
+      "description": "设有超市和打印店，正式楼名待确认。"
+    },
+    "osm:way/286743242": {
+      "source": "人工核对，2026-12-05",
+      "description": "主楼图书馆正在改造，借阅服务临时迁至东序楼。"
+    },
+    "osm:way/286743157": { "status": "demolished" },
+    "osm:way/286755114": { "status": "demolished" },
+    "osm:way/286743132": {
+      "name": "学2", "replaceName": true, "footprintNeedsReview": true,
+      "description": "按新宿舍照片和可辨卫星轮廓重画塔楼与低裙房。转角、尺度和标高待实测。"
+    },
+    "osm:way/286743099": {
+      "footprintNeedsReview": true,
+      "description": "按新宿舍照片和可辨卫星轮廓重画塔楼。东侧有跨路天桥，下方地面道路保持通行。"
+    },
+    "osm:way/228341736": { "name": "学思楼" },
+    "osm:way/1080872961": { "duplicateOf": "b-w286743100" },
+    "osm:way/970258576": {
+      "name": "南辰楼",
+      "footprintNeedsReview": true,
+      "description": "现有轮廓略偏西，移动距离待现场核实。"
+    },
+    "osm:way/970258575": {
+      "name": "含光楼",
+      "footprintNeedsReview": true,
+      "description": "现有轮廓略偏西，移动距离待现场核实。"
+    },
+    "osm:way/286755081": {
+      "name": "东序楼",
+      "aliases": ["临时图书馆"],
+      "footprintNeedsReview": true,
+      "description": "现在用作临时图书馆。地图轮廓南北向偏长、东西向偏窄，具体尺寸待核实。"
+    },
+    "osm:way/286742281": { "name": "文华苑副楼" },
+    "osm:way/287735452": { "name": "校医院" },
+    "osm:way/286742960": {
+      "name": "风雨操场",
+      "aliases": ["室内体育馆"],
+      "description": "位于文学楼东侧的室内体育馆。"
+    },
+    "osm:way/286742457": {
+      "name": "文乐苑楼群",
+      "aliases": ["文乐苑宾馆", "核技术前沿创新研究院"],
+      "replaceName": true,
+      "footprintNeedsReview": true,
+      "description": "西半为文乐苑宾馆，东半为核技术前沿创新研究院。宾馆西端连着弧形附厅。两翼细部边界待复核。"
+    },
+    "osm:way/286742986": {
+      "name": "文乐苑宾馆西附厅",
+      "partOf": "b-w286742457",
+      "footprintNeedsReview": true,
+      "description": "红瓦弧形附厅经低廊与文乐苑宾馆相连。"
+    },
+    "osm:way/424022835": {
+      "name": "院士楼",
+      "description": "楼名按现场门牌核对。位于校内，未开放。"
+    },
+    "osm:way/286743100": {
+      "name": "闻天楼",
+      "footprintNeedsReview": true,
+      "description": "南面大台阶经过架空门廊通往内院。局部标高、北侧边界有待核实。"
+    },
+    "osm:way/286743056": {
+      "aliases": ["学校宾馆"],
+      "description": "曾用作博士生公寓。核对时用作学校宾馆。"
+    },
+    "osm:way/221407444": {
+      "name": "学5"
+    },
+    "osm:way/286742659": {
+      "description": "曾用作研究生公寓。核对记录提到也曾用作宣讲场地。"
+    },
+    "osm:way/431877035": {
+      "name": "天文台（东侧）",
+      "description": "核对记录标为学校东侧的天文台。"
+    },
+    "osm:way/431877037": {
+      "name": "天文台（西侧）",
+      "description": "相连的球形屋顶是西侧天文台的组成部分。"
+    },
+    "osm:way/431877036": {
+      "partOf": "b-w431877037",
+      "roofShape": "dome"
+    }
+  }
+}

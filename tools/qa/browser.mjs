@@ -1,0 +1,726 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gzipSync } from 'node:zlib';
+import { chromium } from 'playwright-core';
+import { build } from 'vite';
+import { PGlite } from '@electric-sql/pglite';
+import { createApp } from '../../apps/api/app.ts';
+import { bootstrapAdmin } from '../../apps/api/auth.ts';
+import { initialize } from '../../apps/api/db.ts';
+import { campusEntrances } from '../../packages/contracts/entrances.ts';
+import { createWalkable } from '../../packages/contracts/navigation.ts';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const browserPath = [
+  process.env.CAMPUS_CHROME,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/chromium', '/usr/bin/google-chrome',
+].find((path) => path && existsSync(path));
+assert(browserPath, 'Set CAMPUS_CHROME to a Chromium browser executable');
+
+const output = join(root, 'local/qa');
+const web = join(root, 'dist/web');
+let webSource = web;
+const mime = new Map([['html', 'text/html'], ['json', 'application/json'],
+  ['js', 'text/javascript'], ['css', 'text/css']]);
+const server = createServer(async (request, response) => {
+  const name = new URL(request.url, 'http://127.0.0.1').pathname;
+  if (name !== '/' && name !== '/scene.json' && !/^\/assets\/[\w.-]+\.(js|css)$/.test(name)) {
+    response.writeHead(404).end();
+    return;
+  }
+  const path = join(webSource, name === '/' ? 'index.html' : name.slice(1));
+  try {
+    const content = await readFile(path);
+    response.writeHead(200, { 'Content-Type': `${mime.get(path.split('.').at(-1))}; charset=utf-8` })
+      .end(content);
+  } catch {
+    response.writeHead(404).end();
+  }
+});
+await new Promise((done) => server.listen(0, '127.0.0.1', done));
+const online = `http://127.0.0.1:${server.address().port}/`;
+const offline = pathToFileURL(resolve(root, 'dist/offline/index.html')).href;
+let browser;
+
+async function testContribution(browser) {
+  const work = await mkdtemp(join(output,'contribution-'));
+  const engine = new PGlite();
+  const db = {
+    query: (query, values) => engine.query(query,values),
+    transaction: (run) => engine.transaction(run),
+    close: () => engine.close(),
+  };
+  await initialize(db);
+  const inbox = new Map();
+  const options = {
+    origin: new URL(online).origin,
+    scene: JSON.parse(await readFile(join(web,'scene.json'),'utf8')),
+    photoRoot: join(work,'photos'),
+    buildingChecksFile: join(work,'building-checks.json'),
+    secret: 'browser-local-test-session-secret',
+    campusDomains: ['school.test'],
+    secureCookies: false,
+    emailEnabled: true,
+    async deliver(email,code) { inbox.set(email,code); },
+  };
+  const app = createApp(db,options);
+  let page;
+  try {
+    process.env.CAMPUS_ENABLE_API = '1';
+    webSource = join(work,'web');
+    await build({ configFile: join(root,'apps/web/vite.config.mjs'), build: { outDir: webSource } });
+    page = await browser.newPage({ viewport: { width: 1200, height: 850 } });
+    await page.route('**/api/**', async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const response = await app.inject({
+        method: request.method(),
+        url: url.pathname + url.search,
+        headers: await request.allHeaders(),
+        payload: request.postDataBuffer() ?? undefined,
+      });
+      await route.fulfill({ status: response.statusCode, headers: response.headers, body: response.body });
+    });
+    const openMenu = async (id) => {
+      if (!(await page.locator(id).isVisible())) await page.locator('#account-status').click();
+      await page.locator(id).click();
+    };
+    const closePanel = () => page.locator('dialog[open]').getByRole('button',{name:'关闭',exact:true}).click();
+    await page.goto(online);
+    await openMenu('#contribute');
+    await page.getByRole('button',{name:'去注册',exact:true}).click();
+    assert.equal(await page.locator('[data-password]').isVisible(),false);
+    assert.equal(await page.getByText('使用管理员签发的登录码',{exact:true}).isVisible(),false);
+    await page.getByRole('button',{name:'去登录',exact:true}).click();
+    assert.equal(await page.locator('[data-register]').isVisible(),false);
+    await page.getByRole('button',{name:'去注册',exact:true}).click();
+    const register = page.locator('[data-register]');
+    await register.locator('[name=email]').fill('fixture@example.test');
+    await register.locator('[name=displayName]').fill('普通测试账号');
+    await register.locator('[name=password]').fill('Fixture-only-pass-1234');
+    await register.locator('[name=confirm]').fill('Fixture-only-pass-1234');
+    await register.getByRole('button',{name:'注册并登录'}).click();
+    await page.waitForFunction(() => document.getElementById('account-status').textContent === '普通测试账号');
+    await page.getByText('修改密码',{exact:true}).click();
+    const changePassword = page.locator('[data-change-password]');
+    await changePassword.locator('[name=currentPassword]').fill('Fixture-only-pass-1234');
+    await changePassword.locator('[name=newPassword]').fill('Fixture-new-pass-2345');
+    await changePassword.locator('[name=confirm]').fill('Fixture-new-pass-2345');
+    await changePassword.getByRole('button',{name:'保存密码'}).click();
+    await page.getByText('密码已更新。',{exact:true}).waitFor();
+    await page.getByText('申请校内身份核验',{exact:true}).click();
+    await page.locator('[data-identity-apply] [name=note]').fill('测试身份申请');
+    await page.getByRole('button',{name:'提交核验申请'}).click();
+    await page.getByText('申请正在等待核验。',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'退出登录',exact:true}).click();
+    const passwordLogin = page.locator('[data-password]');
+    await passwordLogin.locator('[name=email]').fill('fixture@example.test');
+    await passwordLogin.locator('[name=password]').fill('Fixture-new-pass-2345');
+    await passwordLogin.getByRole('button',{name:'密码登录',exact:true}).click();
+    await page.waitForFunction(() => document.getElementById('account-status').textContent === '普通测试账号');
+    await closePanel();
+    assert.equal(await page.locator('#moderate-contributions').isVisible(),false);
+    await openMenu('#photo-contribution');
+    const photo = page.locator('[data-photo]');
+    await photo.waitFor();
+    assert.equal(await page.locator('#review-tab').isVisible(), false);
+    assert.equal(await page.locator('#travel-admin-tab').isVisible(), false);
+    assert.equal(await page.locator('.map-label[data-status]').count(),0);
+    const image = await page.evaluate(() => document.createElement('canvas').toDataURL('image/png').split(',')[1]);
+    await photo.locator('[name=files]').setInputFiles({ name:'fixture.png',mimeType:'image/png',buffer:Buffer.from(image,'base64') });
+    const mark = page.locator('#photo-map-step');
+    const canvas = page.locator('#map-canvas canvas');
+    await mark.getByText(/选拍摄点/).waitFor();
+    await canvas.click({position:{x:450,y:330}});
+    await mark.getByRole('button',{name:'下一步'}).click();
+    await mark.getByText(/选拍摄方向/).waitFor();
+    assert.equal(await mark.getByRole('button',{name:'下一步'}).isEnabled(),false);
+    await canvas.click({position:{x:500,y:330}});
+    await page.locator('.photo-direction').waitFor();
+    assert.equal(await page.locator('.photo-direction').evaluate((arrow) => arrow.getBoundingClientRect().height >= 24),true);
+    await mark.getByRole('button',{name:'下一步'}).click();
+    await mark.getByText(/选照片中的建筑/).waitFor();
+    await page.locator('#overview').click();
+    const mainLabel = page.locator('.map-label[data-building="b-w286743242"]');
+    await mainLabel.click();
+    await mark.getByText(/已选 1 项/).waitFor();
+    assert.equal(await mainLabel.getAttribute('aria-pressed'),'true');
+    const placeSearch = mark.getByRole('searchbox',{name:'搜索照片中的建筑或地标'});
+    await placeSearch.fill('体育馆');
+    await mark.getByRole('button',{name:'关联 体育馆',exact:true}).click();
+    await placeSearch.fill('羽毛球馆');
+    await mark.getByRole('button',{name:'关联 羽毛球馆',exact:true}).click();
+    await mark.getByText(/已选 3 项/).waitFor();
+    await mark.getByRole('button',{name:'移除 3. 羽毛球馆',exact:true}).click();
+    await mark.getByRole('button',{name:'移除 2. 体育馆',exact:true}).click();
+    await page.locator('#overview').click();
+    await mark.getByRole('button',{name:'移除 1. 主楼'}).click();
+    await mark.getByText(/已选 0 项/).waitFor();
+    assert.equal(await mainLabel.getAttribute('data-photo-marked'),null);
+    await mainLabel.click();
+    await mark.getByRole('button',{name:'完成标注'}).click();
+    await photo.waitFor();
+    await photo.locator('[name=description]').fill('立面样例');
+    await photo.getByRole('button',{name:'提交照片'}).click();
+    await page.getByText('照片已提交，等待审核。',{exact:true}).waitFor();
+    await closePanel();
+    await openMenu('#my-contributions');
+    await page.locator('[data-photos] li').waitFor();
+    assert.match(await page.locator('[data-photos]').textContent(), /待审/);
+    const firstMark = (await db.query('SELECT metadata FROM photos')).rows[0].metadata;
+    assert.deepEqual(firstMark.targetIds,['b-w286743242']);
+    assert.ok(Math.abs(firstMark.bearing - 90) < 20);
+    await page.getByRole('button',{name:'修改标注'}).click();
+    await photo.getByRole('button',{name:'修改地图标注'}).click();
+    await mark.getByRole('button',{name:'下一步'}).click();
+    await canvas.click({position:{x:450,y:475}});
+    await mark.getByRole('button',{name:'下一步'}).click();
+    await page.locator('#overview').click();
+    await mainLabel.click();
+    await mark.getByText(/已选 0 项/).waitFor();
+    await mark.getByRole('button',{name:'完成标注'}).click();
+    await photo.getByRole('button',{name:'保存标注'}).click();
+    await page.waitForFunction(() => document.querySelector('[data-feedback]').textContent.includes('标注已保存'));
+    const editedMark = (await db.query('SELECT metadata FROM photos')).rows[0].metadata;
+    assert.notEqual(editedMark.bearing,firstMark.bearing);
+    assert.deepEqual(editedMark.targetIds,[]);
+    await db.query("UPDATE photos SET state='approved'");
+    await closePanel();
+    await page.locator('#search').fill('主楼');
+    await page.locator('#search').press('Enter');
+    await page.getByRole('button',{name:'反馈这栋楼的问题'}).click();
+    const request = page.locator('[data-request]');
+    await request.waitFor();
+    assert.equal(await request.locator('[name=target]').inputValue(),'b-w286743242');
+    await request.locator('[name=kind]').selectOption('height');
+    await request.locator('[name=height]').fill('18');
+    await request.locator('[name=levels]').fill('5');
+    await request.locator('[name=text]').fill('阶段二测试楼层');
+    await request.locator('[data-attachments] summary').click();
+    await request.locator('[data-attachment-search]').fill('立面');
+    await request.locator('[data-attachment-results]').getByText('立面样例').waitFor();
+    await request.locator('[data-attachment-results]').getByRole('button',{name:'选择',exact:true}).click();
+    await request.locator('[data-attachment-selected] button').waitFor();
+    await request.locator('[data-attachments] summary').click();
+    await request.getByRole('button',{name:'提交反馈'}).click();
+    await page.getByText(/反馈已提交/).waitFor();
+    await request.locator('[name=kind]').selectOption('text');
+    await request.locator('[name=text]').fill('立面颜色建议');
+    await request.getByRole('button',{name:'提交反馈'}).click();
+    await page.getByText(/反馈已提交/).waitFor();
+    await closePanel();
+    await openMenu('#my-contributions');
+    await page.locator('[data-requests] li').filter({hasText:'阶段二测试楼层'}).waitFor();
+    assert.match(await page.locator('[data-requests]').textContent(), /待审/);
+    assert.equal((await db.query('SELECT * FROM assertions')).rows.length,0);
+    options.emailEnabled = false;
+    await page.context().clearCookies();
+    const invite = await bootstrapAdmin(db,options.secret,'administrator@example.test','试运行管理员');
+    await page.reload();
+    await page.locator('#loading').waitFor({state:'hidden'});
+    await openMenu('#contribute');
+    await page.getByText('使用管理员签发的登录码',{exact:true}).click();
+    await page.locator('[data-invite]').getByLabel('管理员签发的登录码',{exact:true}).fill(invite);
+    await page.getByRole('button',{name:'使用登录码登录'}).click();
+    await page.waitForFunction(() => document.getElementById('account-status').textContent === '试运行管理员');
+    await closePanel();
+    await openMenu('#manage-people');
+    await page.getByText('管理员签发登录码',{exact:true}).click();
+    const inviteForm = page.locator('[data-admin-invite]');
+    await inviteForm.locator('[name=email]').fill('fixture@example.test');
+    await inviteForm.getByRole('button',{name:'签发登录码'}).click();
+    await page.locator('[data-admin-code] input').waitFor();
+    await page.getByRole('button',{name:'新增审核员'}).click();
+    const roleForm = page.locator('[data-admin-role]');
+    await roleForm.locator('[name=q]').fill('fixture@example.test');
+    await roleForm.getByRole('button',{name:'搜索账号'}).click();
+    await page.locator('[data-staff-results]').getByRole('button',{name:'授予审核员权限'}).click();
+    const staffRow = page.locator('[data-staff-list] li').filter({hasText:'fixture@example.test'});
+    await staffRow.waitFor();
+    page.once('dialog',(dialog) => dialog.accept());
+    await staffRow.getByRole('button',{name:'移除',exact:true}).click();
+    await staffRow.waitFor({state:'hidden'});
+    const applicant = page.locator('[data-identity-queue] li').filter({hasText:'测试身份申请'});
+    await applicant.getByRole('button',{name:'同意',exact:true}).click();
+    await page.getByText('已保存核验结果。',{exact:true}).waitFor();
+    await page.getByText('直接授予校内身份',{exact:true}).click();
+    const grant = page.locator('[data-find-identity]');
+    await grant.locator('[name=q]').fill('普通测试账号');
+    await grant.getByRole('button',{name:'搜索账号'}).click();
+    await page.locator('[data-identity-results]').getByText(/已确认校内身份/).waitFor();
+    await closePanel();
+    await openMenu('#moderate-contributions');
+    assert.equal(await page.locator('[data-identity-queue]').isVisible(),false);
+    const submittedRequest = page.locator('[data-queue-results] li').filter({hasText:'阶段二测试楼层'});
+    await submittedRequest.getByLabel('采纳高度（米）').fill('');
+    await submittedRequest.getByLabel('采纳层数').fill('6');
+    await submittedRequest.getByRole('button',{name:'通过'}).click();
+    await submittedRequest.waitFor({state:'hidden'});
+    assert.deepEqual((await db.query('SELECT payload FROM assertions')).rows.map(({payload}) => payload.payload),[{height:null,levels:6}]);
+    const text = page.locator('[data-text-queue]').getByText(/立面颜色建议/);
+    await text.waitFor();
+    const exported = page.waitForEvent('download');
+    await page.getByRole('button',{name:'导出待处理文字'}).click();
+    assert.equal((await exported).suggestedFilename(),'campus-text-requests.json');
+    await closePanel();
+    await page.locator('#tabs-right').click();
+    await page.waitForFunction(() => document.getElementById('sidebar-tabs').scrollLeft > 0);
+    await page.locator('#travel-admin-tab').click();
+    const places = page.locator('#travel-admin fieldset');
+    assert.equal(await places.count(),7);
+    assert.equal(await page.locator('#travel-admin select').count(),0);
+    await places.first().locator('.travel-place-heading').click();
+    await places.first().getByRole('button',{name:'在地图上选落点'}).click();
+    const mapBounds = await canvas.boundingBox();
+    await canvas.click({position:{x:Math.round(mapBounds.width/2),y:Math.round(mapBounds.height/2)}});
+    await page.getByText(/落点已选，可微调坐标/).waitFor();
+    const east = places.first().getByLabel('向东（米）');
+    const tunedEast = Number((Number(await east.inputValue()) + 0.02).toFixed(2));
+    await east.fill(String(tunedEast));
+    await places.last().locator('.travel-place-heading').click();
+    await places.last().getByRole('button',{name:'移除'}).click();
+    await page.getByRole('button',{name:'保存配置'}).click();
+    await page.getByText('已保存地点及传送落点。',{exact:true}).waitFor();
+    const published = (await app.inject({method:'GET',url:'/api/travel'})).json();
+    assert.equal(published.revision,1);
+    assert.equal(published.points.length,6);
+    assert.equal(published.points[0].arrival[0],tunedEast);
+    const draftBuilding = page.locator('.map-label[data-building="b-w286743242"]');
+    await places.first().locator('.travel-place-heading').click();
+    await places.first().getByRole('button',{name:'移除'}).click();
+    await page.getByRole('button',{name:'在地图上添加地点'}).click();
+    await page.locator('#overview').click();
+    await draftBuilding.click();
+    await page.getByText('点选传送后要到达的位置。',{exact:true}).waitFor();
+    assert.equal(await places.last().getByLabel('向东（米）').isVisible(),true);
+    await page.getByRole('button',{name:'取消地图选择'}).click();
+    await page.getByRole('button',{name:'重新载入'}).click();
+    await page.getByText('已载入服务器配置。',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'在地图上添加地点'}).click();
+    await page.locator('#overview').click();
+    await page.locator('.map-label[data-landmark="track-field"]').click();
+    await page.getByText('点选传送后要到达的位置。',{exact:true}).waitFor();
+    assert.equal(await places.last().locator('.travel-place-heading').textContent(),'西运动场');
+    await canvas.click({position:{x:Math.round(mapBounds.width/2),y:Math.round(mapBounds.height/2)}});
+    await page.getByText(/落点已选，可微调坐标/).waitFor();
+    await page.getByRole('button',{name:'保存配置'}).click();
+    await page.getByText('已保存地点及传送落点。',{exact:true}).waitFor();
+    await page.locator('#guide-tab').click();
+    await page.locator('#search').fill('西运动场');
+    await page.getByRole('button',{name:'传送至西运动场',exact:true}).click();
+    await page.getByText('已到达西运动场附近。',{exact:true}).waitFor();
+    await page.locator('#search').press('Enter');
+    await page.getByRole('button',{name:'反馈这个地标的问题',exact:true}).click();
+    const landmarkFeedback = page.locator('[data-request]');
+    await landmarkFeedback.getByText('地标 · 西运动场',{exact:true}).waitFor();
+    await landmarkFeedback.getByLabel('具体情况').fill('测试地标反馈');
+    await landmarkFeedback.getByRole('button',{name:'提交反馈'}).click();
+    await page.getByText(/反馈已提交/).waitFor();
+    const landmarkRequest = await db.query('SELECT building_id,payload FROM requests WHERE original_text=$1',['测试地标反馈']);
+    assert.deepEqual(landmarkRequest.rows,[{building_id:null,payload:{landmarkId:'track-field'}}]);
+    await closePanel();
+    await page.locator('#review-tab').click();
+    assert.equal(await page.locator('#review-landmark-title').textContent(),'西运动场');
+    assert.equal(await page.locator('#review-landmark-form [type=text]').count(),0);
+    await page.locator('#review-landmark-note').fill('建议更名为测试西运动场');
+    await page.locator('#review-landmark-form').getByRole('button',{name:'保存核对',exact:true}).click();
+    await page.getByText('地标核对已保存，等待应用到地图。',{exact:true}).waitFor();
+    assert.equal(JSON.parse(await readFile(options.buildingChecksFile,'utf8')).landmarks[0].note,'建议更名为测试西运动场');
+    await page.locator('#guide-tab').click();
+    await page.locator('#search').fill('主楼');
+    await page.locator('#search').press('Enter');
+    await page.locator('#review-tab').click();
+    assert.equal(await page.locator('#review-membership').inputValue(),'campus');
+    const sites = page.locator('.demolished-map-marker');
+    assert.equal(await sites.count(),0);
+    const demolished = page.getByRole('button',{name:'显示已拆除建筑原址',exact:true});
+    await demolished.click();
+    assert.ok(await sites.count() > 0);
+    assert.equal(await page.locator('#labels-state').textContent(),'仅重要建筑');
+    await page.getByRole('button',{name:'隐藏已拆除建筑原址',exact:true}).click();
+    assert.equal(await sites.count(),0);
+    assert.equal(await mainLabel.getAttribute('data-status'),'unsure');
+    await page.locator('#review-verdict').selectOption('unsure');
+    await page.getByRole('button', { name: '保存核对' }).click();
+    await page.waitForFunction(() => document.getElementById('review-summary').textContent.includes('1 条待确认'));
+    assert.equal(await mainLabel.getAttribute('data-status'),'unsure');
+    await page.locator('#review-undo').click();
+    await page.waitForFunction(() => document.getElementById('review-summary').textContent.includes('0 条建筑核对'));
+    const sampleReview = {
+      reviews: [{ id: 'b-w286743242',verdict: 'keep',note: '构建测试记录' }],
+      missing: [{ id: 'fixture-missing',longitude: 122.05,latitude: 37.531,note: '构建测试点' }],
+    };
+    await page.evaluate((review) => localStorage.setItem('sdwh.campus.local-review.v1',JSON.stringify(review)),sampleReview);
+    await page.reload();
+    await page.locator('#review-tab').click();
+    await page.waitForFunction(() => document.querySelector('#review-summary').textContent.includes('1 条建筑核对'));
+    assert.match(await page.locator('#review-summary').textContent(), /1 个缺楼点/);
+    const persistedReview = JSON.parse(await readFile(options.buildingChecksFile,'utf8'));
+    assert.equal(persistedReview.reviews[0].note,'构建测试记录');
+    assert.equal(await page.evaluate(() => localStorage.getItem('sdwh.campus.local-review.v1')),null);
+    await page.locator('#review-missing').click();
+    await page.locator('#map-canvas canvas').click({ position: { x: 448, y: 415 } });
+    const missingForm = page.locator('#review-missing-form');
+    await missingForm.getByLabel('名称或备注').fill('测试缺楼');
+    await missingForm.getByRole('button',{name:'保存标记'}).click();
+    await page.waitForFunction(() => document.getElementById('review-summary').textContent.includes('2 个缺楼点'));
+    const marker = page.locator('.missing-map-marker').getByText('测试缺楼',{exact:true});
+    await marker.click();
+    assert.equal(await missingForm.getByLabel('名称或备注').inputValue(),'测试缺楼');
+    await page.locator('#overview').click();
+    await mainLabel.click();
+    assert.equal(await missingForm.isVisible(),false);
+    assert.equal(await page.locator('#review-target').textContent(),'主楼');
+    await page.locator('#review-undo').click();
+    await page.waitForFunction(() => document.getElementById('review-summary').textContent.includes('1 个缺楼点'));
+    await page.locator('#review-missing').click();
+    await canvas.click({position:{x:448,y:415}});
+    await missingForm.getByLabel('名称或备注').fill('照片关联缺楼');
+    await missingForm.getByRole('button',{name:'保存标记'}).click();
+    await page.getByText('遗漏建筑已保存。',{exact:true}).waitFor();
+    await page.locator('#review-new-landmark').click();
+    await canvas.click({position:{x:448,y:415}});
+    await missingForm.getByLabel('地标名称').fill('照片关联雕像');
+    await missingForm.getByRole('button',{name:'保存地标申请'}).click();
+    await page.getByText('新增地标申请已保存。',{exact:true}).waitFor();
+    const newChecks = JSON.parse(await readFile(options.buildingChecksFile,'utf8'));
+    const missingPlace = newChecks.missing.find(({note}) => note === '照片关联缺楼');
+    const pendingLandmark = newChecks.newLandmarks[0];
+    assert.equal(pendingLandmark.name,'照片关联雕像');
+    assert.equal(newChecks.landmarks[0].id,'track-field');
+    await openMenu('#photo-contribution');
+    await photo.locator('[name=files]').setInputFiles({name:'staff-fixture.png',mimeType:'image/png',buffer:Buffer.from(image,'base64')});
+    await mark.getByText(/选拍摄点/).waitFor();
+    await mark.getByRole('button',{name:'下一步'}).click();
+    await canvas.click({position:{x:500,y:330}});
+    await mark.getByRole('button',{name:'下一步'}).click();
+    await page.locator('#overview').click();
+    await mainLabel.click();
+    await page.locator('.map-label[data-landmark="track-field"]').click();
+    for (const target of [missingPlace,pendingLandmark]) {
+      const label = page.locator(`.map-label[data-pending-place="${target.id}"]`);
+      await label.click();
+      assert.equal(await label.getAttribute('aria-pressed'),'true');
+    }
+    await mark.getByText(/已选 4 项/).waitFor();
+    await mark.getByRole('button',{name:'移除 4. 照片关联雕像'}).waitFor();
+    await page.screenshot({path:join(output,'photo-place-selection.png')});
+    await mark.getByRole('button',{name:'完成标注'}).click();
+    await photo.getByRole('button',{name:'提交照片'}).click();
+    await page.getByText('照片已提交并通过。',{exact:true}).waitFor();
+    const staffMarks = (await db.query("SELECT metadata FROM photos WHERE metadata->'placeRefs' @> $1::jsonb",
+      [JSON.stringify([{kind:'new-landmark',id:pendingLandmark.id}])])).rows;
+    assert.deepEqual(staffMarks[0].metadata.placeRefs.map(({kind}) => kind),['building','landmark','missing-building','new-landmark']);
+    await closePanel();
+    assert.equal(await page.locator('#review-import, #review-export').count(),0);
+    await page.locator('#review-imagery').setInputFiles([
+      { name: 'fixture.png',mimeType: 'image/png',buffer: Buffer.from(image,'base64') },
+      { name: 'fixture-bounds.json',mimeType: 'application/json',buffer: Buffer.from(JSON.stringify({
+        west: 122.0415,east: 122.067,south: 37.522,north: 37.5395,
+      })) },
+    ]);
+    await page.locator('#imagery-credit').waitFor();
+    await page.screenshot({ path: join(output, 'imagery-review.png') });
+    await page.locator('#review-layer').click();
+    assert.equal(await page.locator('#imagery-credit').isVisible(), false);
+    await page.locator('#guide-tab').click();
+    await page.locator('#search').fill('主楼');
+    await page.locator('#search').press('Enter');
+    assert.equal(await page.locator('#imagery-credit').isVisible(), false);
+    await db.query("UPDATE photos SET metadata=jsonb_set(metadata,'{targetIds}','[\"b-w286743242\"]'::jsonb)");
+    const initial = (await app.inject({ method:'GET',url:'/api/scene' })).json();
+    if (!(await page.locator('#scene-review').isVisible())) await page.locator('#account-status').click();
+    await page.locator('#scene-review').click();
+    const publishDialog = page.getByRole('dialog',{name:'场景审阅与发布'});
+    const draftForm = publishDialog.locator('[data-draft]');
+    await publishDialog.getByText(/阶段二测试楼层/).waitFor();
+    const check = draftForm.locator('[name=checkAt]');
+    await draftForm.getByText('构建测试记录',{exact:true}).waitFor();
+    await check.check();
+    await draftForm.locator('[name=photos]').first().check();
+    await draftForm.locator('[name=measure]').selectOption('height');
+    await draftForm.locator('[name=value]').fill('24');
+    await draftForm.locator('[name=reason]').fill('测试用高度依据');
+    await draftForm.getByRole('button',{name:'构建草稿'}).click();
+    const preview = publishDialog.getByRole('link',{name:'打开三维草稿'});
+    await preview.waitFor();
+    await publishDialog.locator('[data-compare]').getByText('构建测试记录',{exact:true}).waitFor();
+    await publishDialog.getByRole('img',{name:'平面轮廓对照，左侧为基准，右侧为草稿。'}).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(output, 'scene-publication-review.png') });
+    assert.equal((await app.inject({ method:'GET',url:'/api/scene' })).json().version,initial.version);
+    const draftUrl = await preview.getAttribute('href');
+    await page.goto(draftUrl);
+    await page.getByText('待发布草稿 · 只读预览',{exact:true}).waitFor();
+    await page.locator('#place-details').getByText('24 米 · 人工审阅',{exact:true}).waitFor();
+    assert.equal(await page.locator('#scene-review').isVisible(),false);
+    await page.goto(online);
+    await page.locator('#account-status').click();
+    await page.locator('#scene-review').click();
+    await publishDialog.getByRole('button',{name:'主楼 · 查看草稿'}).click();
+    await publishDialog.locator('[data-publish] textarea').fill('测试发布');
+    await publishDialog.getByRole('button',{name:'确认发布草稿'}).click();
+    await page.waitForFunction(() => document.getElementById('data-caption').textContent.endsWith(' · v1'));
+    assert.equal((await app.inject({method:'GET',url:'/api/scene'})).json().scene.buildings
+      .find((row) => row.landmark === 'main').height,24);
+    await page.locator('#account-status').click();
+    await page.locator('#scene-review').click();
+    await publishDialog.getByRole('button',{name:'回滚此操作'}).click();
+    await publishDialog.locator('[data-publish] textarea').fill('测试回滚');
+    await publishDialog.getByRole('button',{name:'确认回滚',exact:true}).click();
+    await page.waitForFunction(() => document.getElementById('data-caption').textContent.endsWith(' · v2'));
+    assert.equal((await app.inject({method:'GET',url:'/api/scene'})).json().version,initial.version);
+    await page.locator('#account-status').click();
+    await page.locator('#scene-review').click();
+    await draftForm.locator('[name=target]').selectOption('new');
+    await draftForm.locator('[name=name]').fill('浏览器缺楼绘制测试');
+    await draftForm.getByRole('button',{name:'在地图上绘制轮廓'}).click();
+    const ground = page.locator('#map-canvas canvas');
+    for (const [x,y] of [[410,330],[460,330],[460,365],[410,365]]) await ground.click({position:{x,y}});
+    await page.getByRole('button',{name:'撤销一点'}).click();
+    await page.getByText('3 个顶点',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'完成轮廓'}).click();
+    await draftForm.locator('[name=measure]').selectOption('height');
+    await draftForm.locator('[name=value]').fill('6');
+    await draftForm.locator('[name=reason]').fill('测试缺楼绘制与撤销');
+    await draftForm.getByRole('button',{name:'构建草稿'}).click();
+    await preview.waitFor();
+    await publishDialog.getByRole('button',{name:'撤销此草稿'}).click();
+    await publishDialog.locator('[data-publish] textarea').fill('测试结束，撤销草稿');
+    await publishDialog.getByRole('button',{name:'确认撤销草稿'}).click();
+    await publishDialog.getByText('草稿已撤销。',{exact:true}).waitFor();
+    await page.close();
+    console.log('Browser online contribution, invite login, draft preview, publish and rollback passed.');
+  } finally {
+    webSource = web;
+    if (page && !page.isClosed()) await page.close();
+    await app.close();
+    if (dirname(work) === output) await rm(work,{recursive:true,force:true});
+  }
+}
+try {
+  await mkdir(output, { recursive: true });
+  browser = await chromium.launch({
+    executablePath: browserPath,
+    headless: true,
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+  const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errors = [];
+  desktop.on('pageerror', (error) => errors.push(error.message));
+  const start = Date.now();
+  assert.equal((await desktop.goto(online)).status(), 200);
+  await desktop.locator('#loading').waitFor({ state: 'hidden' });
+  await desktop.locator('#map-canvas canvas').waitFor();
+  const coldStartMs = Date.now() - start;
+  await desktop.locator('#walk-controls').waitFor();
+  await desktop.screenshot({ path: join(output, 'walk.png') });
+  assert.equal(await desktop.locator('#review-tab').isVisible(), false);
+  assert.equal(await desktop.locator('#minimap').isVisible(), true);
+  await desktop.locator('#sidebar-toggle').click();
+  assert.equal(await desktop.locator('#sidebar-content').isVisible(), false);
+  await desktop.locator('#sidebar-toggle').click();
+  await desktop.locator('#search').fill('校门');
+  assert.equal(await desktop.locator('#place-results .place').count(),1);
+  await desktop.locator('#place-results').getByText('南校门',{exact:true}).waitFor();
+  await desktop.locator('#search').fill('羽毛球馆');
+  await desktop.locator('#search').press('Enter');
+  await desktop.getByRole('button',{name:'查看馆内球场示意',exact:true}).click();
+  const courtPlan = desktop.getByRole('dialog',{name:'羽毛球馆 · 球场示意'});
+  await courtPlan.locator('canvas').waitFor();
+  await courtPlan.getByRole('button',{name:'关闭'}).click();
+  await desktop.locator('#guide-tab').click();
+
+  await desktop.locator('#search').fill('南辰楼');
+  await desktop.locator('#search').press('Enter');
+  assert.equal(await desktop.locator('#place-details h2').textContent(), '南辰楼');
+  assert.match(await desktop.locator('#place-details').textContent(), /人工核对/);
+  await desktop.locator('#guide-tab').click();
+  assert.equal(await desktop.getByRole('button',{name:'传送至南辰楼'}).count(),0);
+  await desktop.locator('#search').fill('风雨操场');
+  assert.equal(await desktop.locator('.place').count(),1);
+  await desktop.getByRole('button',{name:'传送至风雨操场'}).click();
+  assert.match(await desktop.locator('#guide-feedback').textContent(), /已到达风雨操场/);
+  await desktop.locator('#rotate').click();
+  await desktop.locator('#north').click();
+  await desktop.locator('#pitch-down').click();
+  await desktop.locator('#pitch-up').click();
+  await desktop.locator('#zoom-in').click();
+  await desktop.locator('#zoom-out').click();
+  await desktop.locator('#overview').click();
+  await desktop.screenshot({ path: join(output, 'overview.png') });
+  await desktop.locator('#search').fill('主楼');
+  await desktop.locator('#search').press('Enter');
+  await desktop.screenshot({ path: join(output, 'main-building.png') });
+  const entranceDialog = desktop.getByRole('dialog',{name:'主楼'});
+  await desktop.locator('#place-details').getByRole('button',{name:'查看图书馆南侧主入口',exact:true}).click();
+  await entranceDialog.getByText('室内场景尚未开放。',{exact:true}).waitFor();
+  await entranceDialog.getByRole('button',{name:'关闭'}).click();
+  const doorCanvas = desktop.locator('#map-canvas canvas');
+  const doorRect = await doorCanvas.boundingBox();
+  await doorCanvas.click({position:{x:doorRect.width/2,y:doorRect.height*.735}});
+  await entranceDialog.waitFor();
+  await entranceDialog.getByRole('button',{name:'关闭'}).click();
+  await desktop.getByText('设置',{exact:true}).click();
+  await desktop.locator('#toggle-labels').click();
+  assert.equal(await desktop.locator('#labels-state').textContent(),'不显示');
+  assert.equal(await desktop.locator('#landmarks-state').textContent(),'显示所有地标');
+  await desktop.locator('#toggle-labels').click();
+  assert.equal(await desktop.locator('#labels-state').textContent(),'显示所有建筑');
+  await desktop.locator('#toggle-labels').click();
+  assert.equal(await desktop.locator('#labels-state').textContent(),'仅重要建筑');
+  await desktop.locator('#toggle-landmarks').click();
+  assert.equal(await desktop.locator('#landmarks-state').textContent(),'仅重要地标');
+  await desktop.locator('#toggle-landmarks').click();
+  assert.equal(await desktop.locator('#landmarks-state').textContent(),'不显示');
+  assert.equal(await desktop.locator('#labels-state').textContent(),'仅重要建筑');
+  await desktop.locator('#toggle-landmarks').click();
+  assert.equal(await desktop.locator('#landmarks-state').textContent(),'显示所有地标');
+  await desktop.locator('#run-speed').fill('17');
+  assert.equal(await desktop.locator('#run-speed-value').textContent(),'17 米/秒');
+  assert.equal(await desktop.locator('#context-state').textContent(), '已开启');
+  await desktop.locator('#toggle-context').click();
+  assert.equal(await desktop.locator('#toggle-context').getAttribute('aria-pressed'), 'false');
+  assert.equal(await desktop.locator('#context-state').textContent(), '已关闭');
+  await desktop.locator('#toggle-context').click();
+  assert.equal(await desktop.locator('#context-state').textContent(), '已开启');
+  await desktop.getByText('设置',{exact:true}).click();
+  await desktop.locator('#guide-tab').click();
+  await desktop.locator('#search').fill('知行会堂');
+  await desktop.locator('#search').press('Enter');
+  assert.equal(await desktop.locator('#place-details h2').textContent(),'知行会堂');
+  await desktop.locator('#place-details').getByRole('button',{name:'查看知行会堂正门',exact:true}).waitFor();
+  await desktop.getByRole('button',{name:'查看知行楼'}).click();
+  for (const part of ['知行南楼','知行北楼','知行会堂']) {
+    assert.equal(await desktop.locator('#place-details').getByRole('button',{name:part,exact:true}).count(),1);
+  }
+  await desktop.locator('#place-details').getByRole('button',{name:'知行北楼',exact:true}).click();
+  const northDetails = desktop.locator('#place-details');
+  assert.equal(await northDetails.locator('.building-entrances button').count(),3);
+  await northDetails.getByRole('button',{name:'查看知行北楼东侧门',exact:true}).click();
+  const northDoor = desktop.getByRole('dialog',{name:'知行楼'});
+  await northDoor.getByText('知行北楼东侧门',{exact:true}).waitFor();
+  await northDoor.getByRole('button',{name:'关闭',exact:true}).click();
+  await northDetails.getByRole('button',{name:'查看知行楼',exact:true}).click();
+  await northDetails.getByRole('button',{name:'知行南楼',exact:true}).click();
+  assert.equal(await northDetails.locator('.building-entrances button').count(),2);
+  await desktop.locator('#guide-tab').click();
+  await desktop.locator('#search').fill('文心湖');
+  await desktop.locator('#place-results').getByText('文心湖（西）',{exact:true}).waitFor();
+  await desktop.locator('#place-results').getByText('文心湖（东）',{exact:true}).click();
+  assert.equal(await desktop.locator('#place-details h2').textContent(),'文心湖（东）');
+  assert.match(await desktop.locator('#place-details').textContent(),/水域/);
+  await desktop.locator('#header-reset').click();
+  await desktop.locator('#chat-toggle').click();
+  await desktop.locator('#chat-panel').waitFor();
+  await desktop.locator('#action-toggle').click();
+  assert.equal(await desktop.locator('#chat-panel').isVisible(),false);
+  await desktop.locator('#sit-action').click();
+  await desktop.waitForFunction(() => document.querySelector('#sit-action').getAttribute('aria-pressed') === 'true');
+  await desktop.locator('#sit-action').click();
+  await desktop.waitForFunction(() => document.querySelector('#sit-action').getAttribute('aria-pressed') === 'false');
+  await desktop.locator('#action-toggle').click();
+  const canvas = desktop.locator('#map-canvas canvas');
+  await canvas.focus();
+  const beforeWalk = await desktop.screenshot();
+  await desktop.keyboard.down('Shift');
+  await desktop.keyboard.down('s');
+  await desktop.waitForTimeout(350);
+  await desktop.keyboard.up('s');
+  await desktop.keyboard.up('Shift');
+  assert.notDeepEqual(await desktop.screenshot(), beforeWalk, 'Walking should move the camera');
+  await desktop.locator('#guide-tab').click();
+  await desktop.locator('#search').fill('主楼');
+  await desktop.getByRole('button',{name:'传送至主楼',exact:true}).click();
+  await canvas.focus();
+  await desktop.keyboard.down('w');
+  await desktop.keyboard.down('a');
+  try {
+    await desktop.locator('#nearby-entrance').waitFor({timeout:8000});
+  } finally {
+    await desktop.keyboard.up('a');
+    await desktop.keyboard.up('w');
+  }
+  await desktop.keyboard.press('f');
+  await entranceDialog.waitFor();
+  await entranceDialog.getByRole('button',{name:'关闭'}).click();
+  const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, offline: true });
+  const portable = await mobile.newPage();
+  const external = [];
+  portable.on('pageerror', (error) => errors.push(error.message));
+  portable.on('request', (request) => {
+    if (request.url().startsWith('http')) external.push(request.url());
+  });
+  await portable.goto(offline);
+  await portable.locator('#loading').waitFor({ state: 'hidden' });
+  await portable.locator('#walk-controls').waitFor();
+  assert.match(await portable.title(), /像素崴砖/);
+  assert.equal(await portable.locator('a[href]').count(), 0);
+  const offlinePolicy = await portable.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+  assert.match(offlinePolicy, /connect-src 'none'/);
+  assert.equal(await portable.locator('#review-tab').isVisible(), false);
+  await portable.locator('#search').fill('主楼');
+  await portable.locator('.place').first().tap();
+  assert.equal(await portable.locator('#place-details h2').textContent(), '主楼');
+  await portable.screenshot({ path: join(output, 'mobile-offline.png') });
+  assert.deepEqual(external, []);
+  assert.deepEqual(errors, []);
+  await testContribution(browser);
+  const scene = JSON.parse(await readFile(join(web,'scene.json'),'utf8'));
+  const walk = createWalkable(scene);
+  const bridge = [[455.6,-568.2],[461.7,-584.5],[465.3,-599.4],[469.7,-616.1]];
+  for (let i=1;i<bridge.length;i++) {
+    for (let t=0;t<=20;t++) assert.ok(walk(bridge[i-1].map((a,axis) => a+(bridge[i][axis]-a)*t/20)));
+  }
+  assert.ok([[244,-381],[260,-381],[279,-381],[259.5,-432.5],[268,-437]].every(walk));
+  assert.ok([[495.1,-592],[512,-555],[266,-390],[265,-429],[450,-595]].every((point) => !walk(point)));
+  for (const x of [-98,-90]) {
+    for (let y=219;y<247;y+=0.5) assert.ok(walk([x,y]), '闻天楼南侧架空门廊');
+  }
+  assert.ok(!walk([-93.4,230.2]));
+  for (const [from,to] of [
+    [[-114,-222],[-114,-153]],
+    [[149.8,-119.2],[132.9,-96.6]],
+    [[373,-207.5],[424,-207.5]],
+  ]) {
+    for (let t=0;t<=30;t++) assert.ok(walk(from.map((a,i)=>a+(to[i]-a)*t/30)));
+  }
+  assert.ok(!walk([-145,-204]) && !walk([-154,-143]) && !walk([144,-97]) && !walk([410,-217]));
+  const doors = campusEntrances(scene);
+  const expected = {
+    'b-w228341736':['main'],
+    'b-w228341941':['main','north-back','north-east','south-west','south-north'],
+    'b-w970258574':['main','north','west'],
+    'b-w970258575':['main','north'],
+    'b-w970258576':['main'],
+    'b-w286755081':['main'],
+    'b-w286743100':['main'],
+    'b-w286742457':['hotel','research'],
+    'b-local-badminton-hall':['pool','badminton'],
+    'b-local-materials-lab':['main'],
+    'b-w286743099':['main'],
+    'b-w286743132':['main'],
+    'b-w286743242':['main','west-ring','academy'],
+    'b-local-art-building':['main'],
+  };
+  for(const [building,ids] of Object.entries(expected)) for(const id of ids) {
+    const door = doors.find((entry) => entry.building.id === building && entry.id === id);
+    assert.ok(door?.recess && door.portal && walk(door.approach),
+      building + ' ' + id + ' should have a recessed entrance hall and reachable approach');
+    assert.ok(door.portal.doorWidth < door.width && door.portal.doorHeight < door.height);
+  }
+  assert.ok(doors.some(({id,landmarkId}) => id === 'auditorium' && landmarkId === 'zhixing-hall'));
+  assert.ok(!doors.some(({building}) => building.id === 'b-w424022835' || building.id === 'b-local-waste-station'));
+  const sceneGzipBytes = gzipSync(await readFile(join(web, 'scene.json'))).length;
+  assert(sceneGzipBytes < 150000);
+  console.log(JSON.stringify({ browser: browser.version(), coldStartMs, sceneGzipBytes, offlineNetworkRequests: external.length }));
+  console.log('Desktop, local review, and mobile offline smoke checks passed.');
+} finally {
+  await browser?.close();
+  server.close();
+}

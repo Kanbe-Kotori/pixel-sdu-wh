@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#162f2a">
+    <meta name="description" content="以轴测视角探索山东大学（威海）的像素风校园。">
+    <link rel="icon" href="data:,">
+    <title>像素崴砖 · 山东大学（威海）</title>
+  </head>
+  <body>
+    <header class="masthead">
+      <a class="brand" href="./" aria-label="像素崴砖首页">
+        <span class="brand-icon" aria-hidden="true">崴</span>
+        <span><b>像素崴砖</b><small>山东大学（威海）</small></span>
+      </a>
+      <div class="header-right">
+        <span class="presence" id="presence" title="多人服务尚未接入">在线 —</span>
+        <details class="header-menu">
+          <summary>设置</summary>
+          <div class="menu-panel">
+            <button type="button" id="toggle-landmarks">地标名称 <span id="landmarks-state">显示所有地标</span></button>
+            <button type="button" id="toggle-labels">建筑名称 <span id="labels-state">仅重要建筑</span></button>
+            <button type="button" id="toggle-context" aria-label="显示周边建筑" aria-pressed="true">显示周边建筑 <span id="context-state">已开启</span></button>
+            <label class="speed-setting" for="run-speed">跑步速度 <output id="run-speed-value" for="run-speed">12 米/秒</output></label>
+            <input id="run-speed" type="range" min="9" max="20" step="1" value="12">
+          </div>
+        </details>
+        <details class="header-menu">
+          <summary id="account-status">访客</summary>
+          <div class="menu-panel">
+            <span id="account-note">登录后可反馈问题和提交照片</span>
+            <button type="button" id="contribute" hidden>登录／注册</button>
+            <button type="button" id="submit-contribution" hidden>问题反馈</button>
+            <button type="button" id="photo-contribution" hidden>照片投稿</button>
+            <button type="button" id="my-contributions" hidden>我的反馈和照片</button>
+            <button type="button" id="moderate-contributions" hidden>审核反馈和照片</button>
+            <button type="button" id="manage-people" hidden>人员管理</button>
+            <button type="button" id="scene-review" hidden>场景审阅与发布</button>
+          </div>
+        </details>
+      </div>
+    </header>
+    <main class="workspace" id="workspace">
+      <aside class="directory" id="sidebar" aria-label="校园面板">
+        <div class="directory-bar">
+          <div class="directory-tab-row" id="sidebar-tab-row">
+          <button type="button" class="tab-scroll" id="tabs-left" aria-label="向左滚动标签" aria-controls="sidebar-tabs" hidden>‹</button>
+          <div class="directory-tabs" id="sidebar-tabs" role="tablist" aria-label="校园功能">
+            <button type="button" id="guide-tab" role="tab" aria-controls="guide" aria-selected="true">导览与传送</button>
+            <button type="button" id="building-tab" role="tab" aria-controls="building" aria-selected="false" tabindex="-1">地点资料</button>
+            <button type="button" id="review-tab" role="tab" aria-controls="review" aria-selected="false" tabindex="-1" hidden>地图核对</button>
+            <button type="button" id="travel-admin-tab" role="tab" aria-controls="travel-admin" aria-selected="false" tabindex="-1" hidden>地点管理</button>
+          </div>
+          <button type="button" class="tab-scroll" id="tabs-right" aria-label="向右滚动标签" aria-controls="sidebar-tabs" hidden>›</button>
+          </div>
+          <button type="button" id="sidebar-toggle" class="sidebar-toggle" aria-controls="sidebar-content" aria-expanded="true" aria-label="收起左栏">‹</button>
+        </div>
+        <div class="directory-content" id="sidebar-content">
+          <section id="guide" role="tabpanel" aria-labelledby="guide-tab">
+          <label class="search">
+            <span class="magnifier" aria-hidden="true"></span>
+            <input id="search" type="search" placeholder="搜索建筑或地标" aria-label="搜索建筑或地标" autocomplete="off">
+            <kbd id="search-key">/</kbd>
+          </label>
+          <div id="place-results" class="places" aria-live="polite"></div>
+          <p id="guide-feedback" class="empty" role="status"></p>
+          </section>
+          <section id="building" role="tabpanel" aria-labelledby="building-tab" hidden>
+          <p id="building-empty" class="empty">在地图上点选建筑或地标，也可以从导览中查找。</p>
+          <div id="place-details" class="details" hidden></div>
+          </section>
+          <section id="travel-admin" class="travel-admin" role="tabpanel" aria-labelledby="travel-admin-tab" hidden></section>
+          <section id="review" class="review" role="tabpanel" aria-labelledby="review-tab" hidden>
+            <p>点建筑核对现状和归属，点地标核对名称和位置。</p>
+            <div class="review-buttons">
+              <button type="button" id="review-layer" aria-pressed="false">查看卫星图</button>
+              <button type="button" id="review-demolished" aria-pressed="false">显示已拆除建筑原址</button>
+            </div>
+            <div class="review-legend" aria-label="建筑状态图例">
+              <span data-status="pending">待核对</span><span data-status="unsure">待确认</span>
+              <span data-status="footprint_off">轮廓偏差</span><span data-status="duplicate">重复</span>
+              <span data-status="under_construction">在建</span><span data-status="demolished">已拆除</span>
+            </div>
+            <p id="review-summary"></p>
+            <form id="review-form">
+              <fieldset id="review-fields" disabled>
+                <legend id="review-target">选择建筑</legend>
+                <label>现状
+                  <select id="review-verdict">
+                    <option value="">待核对</option><option value="keep">正常</option>
+                    <option value="demolished">已拆除</option><option value="under_construction">在建或新建</option>
+                    <option value="footprint_off">轮廓偏差</option><option value="unsure">待确认</option>
+                    <option value="duplicate">重复</option>
+                  </select>
+                </label>
+                <label>归属
+                  <select id="review-membership"><option value="campus">校内</option><option value="outside">校外</option></select>
+                </label>
+                <button type="button" id="review-duplicate" aria-pressed="false" hidden>在地图上选重复的建筑</button>
+                <label>核对备注<textarea id="review-note" rows="2" maxlength="1000"></textarea></label>
+                <button type="submit">保存核对</button>
+              </fieldset>
+            </form>
+            <form id="review-landmark-form" hidden>
+              <fieldset>
+                <legend id="review-landmark-title">地标核对</legend>
+                <p id="review-landmark-position"></p>
+                <button type="button" id="review-landmark-pick" aria-pressed="false">在地图上选位置</button>
+                <label>核对备注<textarea id="review-landmark-note" maxlength="1000" rows="2"></textarea></label>
+                <button type="submit">保存核对</button>
+              </fieldset>
+            </form>
+            <div class="review-buttons">
+              <button type="button" id="review-missing" aria-pressed="false">标记遗漏的建筑</button>
+              <button type="button" id="review-new-landmark" aria-pressed="false">申请新增地标</button>
+              <button type="button" id="review-undo" hidden>撤销上次保存</button>
+              <button type="button" id="review-reload" hidden>重新读取核对记录</button>
+            </div>
+            <p class="review-feedback" id="review-feedback" role="status"></p>
+            <section class="review-location-list" aria-label="遗漏建筑列表">
+              <strong>遗漏建筑</strong>
+              <div id="review-missing-list" class="review-buttons"></div>
+            </section>
+            <section class="review-location-list" aria-label="新增地标申请列表">
+              <strong>新增地标申请</strong>
+              <div id="review-new-landmark-list" class="review-buttons"></div>
+            </section>
+            <form id="review-missing-form" hidden>
+              <fieldset>
+                <legend id="review-pending-title">遗漏建筑</legend>
+                <p id="review-missing-coordinates"></p>
+                <label id="review-pending-name-label" hidden>地标名称<input id="review-pending-name" maxlength="80"></label>
+                <label><span id="review-pending-note-label">名称或备注</span><textarea id="review-missing-note" rows="2" maxlength="1000"></textarea></label>
+                <div class="review-buttons">
+                  <button type="submit" id="review-pending-save">保存标记</button>
+                  <button type="button" id="review-missing-move">在地图上重选位置</button>
+                  <button type="button" id="review-missing-close">关闭</button>
+                  <button type="button" id="review-missing-delete">移除标记</button>
+                </div>
+              </fieldset>
+            </form>
+            <label class="file-button" id="review-imagery-picker" hidden>选择卫星图和范围文件<input id="review-imagery" type="file" accept=".json,.jpg,.jpeg,.png,.webp" multiple></label>
+          </section>
+        </div>
+        <div class="sidebar-footer">
+          <span class="live-dot"></span><span id="data-caption">正在加载场景</span>
+        </div>
+      </aside>
+
+      <section class="map" id="map" aria-label="校园三维场景">
+        <div id="map-canvas" class="map-canvas"></div>
+        <div id="scene-draw" class="scene-draw" hidden>
+          <span data-point-count role="status"></span>
+          <button type="button" data-undo-point>撤销一点</button>
+          <button type="button" data-keep-outline>完成轮廓</button>
+          <button type="button" data-cancel-outline>取消绘制</button>
+        </div>
+        <div id="photo-map-step" class="scene-draw" hidden>
+          <div><strong data-step-title></strong><p data-step-help role="status"></p></div>
+          <img data-step-preview alt="正在标注的照片">
+          <div class="photo-place-search" data-place-search hidden>
+            <input type="search" data-place-query aria-label="搜索照片中的建筑或地标" placeholder="按名称找建筑或地标">
+            <div data-place-results aria-label="匹配地点"></div>
+          </div>
+          <div class="photo-selected-buildings" data-step-buildings role="group" aria-label="已选建筑和地标" hidden></div>
+          <div class="photo-step-actions">
+            <button type="button" data-step-back>上一步</button>
+            <button type="button" data-step-next>下一步</button>
+            <button type="button" data-step-cancel>返回照片</button>
+          </div>
+        </div>
+        <div class="map-title"><span class="live-dot"></span><b id="map-title">校园步行</b></div>
+        <button type="button" id="nearby-entrance" class="nearby-entrance" hidden><kbd>F</kbd><span></span></button>
+        <div id="map-labels" class="map-labels"></div>
+        <div id="missing-map-markers" class="map-labels"></div>
+        <div id="loading" class="map-message" role="status">正在载入校园</div>
+        <div class="map-tools" aria-label="地图操作">
+          <figure class="minimap" aria-label="北朝上的校园小地图">
+            <canvas id="minimap" width="160" height="130" aria-label="校园边界、道路和角色位置"></canvas><figcaption>N ↑</figcaption>
+          </figure>
+          <div class="camera-tools">
+          <button id="north" class="compass" type="button" aria-label="复位方向" title="复位方向"><span>N</span><i id="north-needle"></i></button>
+          <div class="tool-group">
+            <button id="zoom-in" type="button" aria-label="放大" title="放大">+</button>
+            <button id="zoom-out" type="button" aria-label="缩小" title="缩小">−</button>
+            <button id="rotate" type="button" aria-label="旋转视角" title="旋转视角">↻</button>
+            <button id="pitch-down" type="button" aria-label="降低俯角" title="降低俯角">⌄</button>
+            <button id="pitch-up" type="button" aria-label="提高俯角" title="提高俯角">⌃</button>
+          </div>
+          <button id="header-reset" class="camera-button" type="button" title="镜头回到角色">回到角色</button>
+          <button id="overview" class="camera-button" type="button" title="拉远镜头查看全校">全校视角</button>
+          </div>
+        </div>
+        <div class="map-bottom">
+          <span id="imagery-credit" class="credit" hidden>本地参考影像 · Esri World Imagery</span>
+        </div>
+        <div id="walk-controls" class="walk-controls" aria-label="步行方向" hidden>
+          <button type="button" data-walk="up" aria-label="向前">↑</button>
+          <button type="button" data-walk="left" aria-label="向左">←</button>
+          <button type="button" data-walk="down" aria-label="向后">↓</button>
+          <button type="button" data-walk="right" aria-label="向右">→</button>
+        </div>
+        <section id="social" class="social" aria-label="聊天室和动作">
+          <div class="social-panel" id="social-panel" hidden>
+            <div id="chat-panel" hidden><p id="chat-status">多人聊天尚未接入。</p></div>
+            <div id="action-panel" hidden><button type="button" id="sit-action" aria-pressed="false">坐下</button></div>
+          </div>
+          <div class="social-bar">
+            <button type="button" id="chat-toggle" aria-controls="chat-panel" aria-expanded="false">聊天室</button>
+            <button type="button" id="action-toggle" aria-controls="action-panel" aria-expanded="false">动作</button>
+          </div>
+        </section>
+      </section>
+    </main>
+    <dialog id="entrance-dialog" class="contribution-dialog entrance-dialog" aria-labelledby="entrance-title">
+      <h2 id="entrance-title"></h2>
+      <p id="entrance-name"></p>
+      <p id="entrance-estimate" hidden>入口位置待核对。</p>
+      <p>室内场景尚未开放。</p>
+      <form method="dialog"><button type="submit">关闭</button></form>
+    </dialog>
+    <dialog id="sports-dialog" class="contribution-dialog sports-dialog" aria-labelledby="sports-dialog-title">
+      <h2 id="sports-dialog-title"></h2>
+      <canvas id="sports-plan" aria-label="馆内球场线位示意"></canvas>
+      <p>球场数量参考学校公开资料，排列和入口位置待现场核对。</p>
+      <form method="dialog"><button type="submit">关闭</button></form>
+    </dialog>
+    <footer class="operation-bar" aria-label="操作说明">
+      <span class="desktop-help"><kbd>WASD</kbd> 或方向键移动 <span>·</span> <kbd>Shift</kbd> 跑步 <span>·</span> <kbd>F</kbd> 查看入口 <span>·</span> 左键拖动镜头 <span>·</span> 右键拖动旋转与俯仰 <span>·</span> 滚轮缩放</span>
+      <span class="touch-help">方向按钮移动 · 点击门查看入口 · 拖动镜头 · 双指缩放</span>
+      <span class="credit"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a href="https://docs.overturemaps.org/attribution/">Overture Maps</a> · Mapzen Terrain Tiles · <a href="https://doi.org/10.5281/zenodo.15487006">3D-GloBFP</a> · <a href="https://doi.org/10.5281/zenodo.7923866">CNBH-10m</a></span>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

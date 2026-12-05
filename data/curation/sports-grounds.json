@@ -1,0 +1,47 @@
+{
+  "terrainGrades": [
+    {"plan":[83.08,-386.75,110,131,4.25],"height":5.18,"blend":12},
+    {"plan":[-16.97,-31,91,65.4,0.4],"height":15.35,"blend":10},
+    {"plan":[-12.4,94.0,115,188,0.64],"height":21.8,"blend":11},
+    {"plan":[-121,194.3,108,32,0.4],"height":29.65,"blend":10},
+    {"plan":[-121,151.3,108,32,0.4],"height":27.0,"blend":10},
+    {"plan":[432.1,-353.9,71,129,0.8],"height":1.9,"blend":10}
+  ],
+  "grounds": [
+    {"id":"west-basketball-apron","kind":"surface","plan":[81.58,-366.61,107.5,87.9,4.25],"tone":"hard"},
+    {"id":"west-tennis-apron","kind":"surface","plan":[86.41,-431.63,107.5,39.3,4.25],"tone":"hard"},
+    {"id":"west-basketball-north","kind":"basketball","plan":[33.83,-341.98,12.6,26.8,4.25],"tone":"hard","repeat":{"count":6,"east":18.0,"north":1.338},"equipment":true},
+    {"id":"west-basketball-south","kind":"basketball","plan":[38.09,-399.32,12.6,23.4,4.25],"tone":"hard","repeat":{"count":6,"east":18.0,"north":1.338},"equipment":true},
+    {"id":"west-tennis","kind":"tennis","plan":[40.64,-433.72,10.97,23.77,4.25],"tone":"hard","repeat":{"count":6,"east":18.0,"north":1.338},"equipment":true},
+    {"id":"athletics-west-north","kind":"surface","plan":[-120.0,193.22,95.6,38.2,0.4],"tone":"hard"},
+    {"id":"athletics-west-south","kind":"surface","plan":[-119.72,153.02,95.6,36.6,0.4],"tone":"hard"},
+    {"id":"north-tennis-upper","kind":"tennis","plan":[-159.09,191.75,10.97,23.77,0.4],"tone":"hard","repeat":{"count":6,"east":15.48,"north":0.108},"equipment":true},
+    {"id":"north-tennis-lower","kind":"tennis","plan":[-158.82,152.45,10.97,23.77,0.4],"tone":"hard","repeat":{"count":6,"east":15.48,"north":0.108},"equipment":true},
+    {"id":"athletics-apron","kind":"surface","plan":[-10.33,94.2,111.4,182.7,0.64],"tone":"turquoise","shape":"oval"},
+    {"id":"athletics-track","kind":"track","plan":[-10.33,94.2,98.3,174.9,0.64],"tone":"rust"},
+    {"id":"athletics-football","kind":"football","plan":[-11.48,88.2,68,105,0.64],"tone":"grass","equipment":true},
+    {"id":"north-court-apron","kind":"surface","plan":[-16.97,-31,90.45,64.5,0.4],"tone":"turquoise"},
+    {"id":"north-volleyball","kind":"volleyball","plan":[-53.8,-18.95,9.0,18.0,0.4],"tone":"blue","repeat":{"count":5,"east":18.1,"north":0.126},"equipment":true},
+    {"id":"north-basketball","kind":"basketball","plan":[-53.4,-49.0,13.8,25.8,0.4],"tone":"blue","repeat":{"count":5,"east":18.1,"north":0.126},"equipment":true},
+    {"id":"east-north-apron","kind":"surface","plan":[431.58,-316.95,72,58.85,0.8],"tone":"grass"},
+    {"id":"east-mini-pitches","kind":"practice","plan":[409.09,-317.52,20.25,47.6,0.8],"tone":"grass","repeat":{"count":3,"east":21.698,"north":0.303},"equipment":true},
+    {"id":"east-tennis-apron","kind":"surface","plan":[432.24,-364.1,72,36,0.8],"tone":"blue"},
+    {"id":"east-tennis","kind":"tennis","plan":[406.35,-364.64,10.97,23.77,0.8],"tone":"blue","repeat":{"count":4,"east":16.668,"north":0.233},"equipment":true},
+    {"id":"east-basketball-apron","kind":"surface","plan":[432.75,-400.48,72,36.75,0.8],"tone":"rust"},
+    {"id":"east-basketball-1","kind":"basketball","plan":[417.6,-401.4,14.8,26.85,2.15],"tone":"grass","equipment":true},
+    {"id":"east-basketball-2","kind":"basketball","plan":[436.5,-401.95,14.8,26.85,2.15],"tone":"grass","equipment":true},
+    {"id":"east-basketball-3","kind":"basketball","plan":[453.85,-401.67,14.8,26.85,2.15],"tone":"grass","equipment":true},
+    {"id":"outdoor-badminton-small-apron","kind":"surface","plan":[-193,79.5,17.8,10.2,0.5],"tone":"sand"},
+    {"id":"outdoor-badminton-small-lines","kind":"badminton","plan":[-193,79.5,6.1,13.4,90.5],"tone":"sand","equipment":true},
+    {"id":"badminton-indoor-west","kind":"badminton","plan":[-98,9.2,6.1,13.4,0],"tone":"turquoise","buildingId":"b-local-badminton-hall","repeat":{"count":4,"east":0,"north":14}},
+    {"id":"badminton-indoor-east","kind":"badminton","plan":[-84,9.2,6.1,13.4,0],"tone":"turquoise","buildingId":"b-local-badminton-hall","repeat":{"count":4,"east":0,"north":14}}
+  ],
+  "replacedLandIds": ["osm:way/110498057", "osm:way/970258572", "osm:way/110498059", "osm:way/110498097", "osm:way/110498175", "osm:way/286743258", "osm:way/970258578", "osm:way/970258579", "osm:way/970258580"],
+  "landmarkDescriptions": {
+    "athletics-track": "红色田径跑道内是足球场，场南分设排球场和篮球场。跑道分道数和南侧受树木遮挡处的划线为估算。",
+    "east-sports-ground": "北端三片小足球场，中段四片网球场，南端三片篮球场。",
+    "track-field": "北侧两行小篮球场，南侧一行网球场。俯视图上每行可辨认六片。",
+    "north-tennis-courts": "体育馆与闻天楼之间有南北两组网球场。按现场照片中可见网柱的间距排布，两组远端片数待核对。",
+    "outdoor-badminton-small": "体育馆西侧路旁的室外羽毛球场。场线和球网位置按场面范围估算。"
+  }
+}
