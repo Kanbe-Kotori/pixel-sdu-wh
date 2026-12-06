@@ -1,6 +1,6 @@
 import {Color} from 'three';
 import {groundHeight, insideRing, type CampusScene, type Point} from '../../../packages/contracts/scene';
-import {stairPlan} from '../../../packages/contracts/site';
+import {createSiteElevation,stairPlan} from '../../../packages/contracts/site';
 import {color, interpolate, MeshBuilder, triangulate, vertex} from './mesh';
 import {stroke} from './ground-painter';
 import {texturedPaving} from './street-details';
@@ -8,6 +8,8 @@ import {texturedPaving} from './street-details';
 export function createSiteMesh(scene: CampusScene) {
   const mesh = new MeshBuilder();
   const finishes = {stone:new MeshBuilder(),turf:new MeshBuilder()};
+  const siteHeight = createSiteElevation(scene);
+  const pavedHeight = (point: Point) => siteHeight(point) ?? groundHeight(scene.terrain,...point) + .22;
   function beam(outline: Point[], base: number, top: number, tint: Color) {
     const corners = outline.map(point => vertex(point,top));
     mesh.quad(corners[0],corners[1],corners[2],corners[3],tint);
@@ -115,17 +117,45 @@ export function createSiteMesh(scene: CampusScene) {
       const length = Math.hypot(b[0] - a[0],b[1] - a[1]);
       if (length < .01) continue;
       const height = courtScreen ? 3.25 : .985;
-      beam(stroke(a,b,courtScreen ? .07 : .095),floor+height-.02,floor+height+.045,courtScreen ? iron : cap);
       const wires = courtScreen ? 12 : 4;
-      for (let k=1;k<=wires;k++) {
-        const level = floor+height*k/(wires+1);
-        beam(stroke(a,b,courtScreen ? .012 : .022),level,level+.016,wire);
-      }
       const bays = Math.ceil(length/(courtScreen ? 2.6 : 1.98));
-      for (let j = i === 1 ? 0 : 1; j <= bays; j++) {
-        const [x,y] = interpolate(a,b,j / bays);
-        beam([[x-.034,y-.034],[x+.034,y-.034],[x+.034,y+.034],[x-.034,y+.034]],floor,floor+height,iron);
+      for (let j=0;j<bays;j++) {
+        const start=interpolate(a,b,j/bays), end=interpolate(a,b,(j+1)/bays);
+        const low=floor ?? pavedHeight(start), high=floor ?? pavedHeight(end);
+        function rail(rise: number, width: number, thickness: number, tint: Color) {
+          const [p,q,r,s] = stroke(start,end,width);
+          mesh.quad(vertex(p,low+rise),vertex(q,high+rise),vertex(r,high+rise),vertex(s,low+rise),tint);
+          mesh.quad(vertex(p,low+rise-thickness),vertex(q,high+rise-thickness),vertex(q,high+rise),vertex(p,low+rise),tint);
+          mesh.quad(vertex(s,low+rise-thickness),vertex(r,high+rise-thickness),vertex(r,high+rise),vertex(s,low+rise),tint);
+        }
+        rail(height+.045,courtScreen ? .07 : .095,.065,courtScreen ? iron : cap);
+        for (let k=1;k<=wires;k++) rail(height*k/(wires+1),courtScreen ? .012 : .022,.016,wire);
+        const post = ([x,y]: Point, z: number) =>
+          beam([[x-.034,y-.034],[x+.034,y-.034],[x+.034,y+.034],[x-.034,y+.034]],z,z+height,iron);
+        if (i===1 && j===0) post(start,low);
+        post(end,high);
       }
+    }
+  }
+  const slabs = [0x9a968a,0xb3ab9a,0xa6a296].map(color);
+  for (const {points,spacing,width,shape} of scene.site?.stonePaths ?? []) {
+    let next = spacing/2, stone = 0;
+    for (let i=1;i<points.length;i++) {
+      const a=points[i-1], b=points[i], length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      if (!length) continue;
+      const angle=Math.atan2(b[1]-a[1],b[0]-a[0]);
+      for (;next<length;next+=spacing) {
+        const [x,y]=interpolate(a,b,next/length);
+        const corner=(u: number,v: number): Point => [x+u*Math.cos(angle)-v*Math.sin(angle),y+u*Math.sin(angle)+v*Math.cos(angle)];
+        const half=width/2, depth=spacing*.30;
+        const ring=shape==='round' ? Array.from({length:8},(_,j)=>
+          corner(Math.cos(j*Math.PI/4)*depth,Math.sin(j*Math.PI/4)*half))
+          : [corner(-depth,-half),corner(depth,-half),corner(depth,half),corner(-depth,half)];
+        const top=ring.map(point=>vertex(point,pavedHeight(point)+.027));
+        for (let j=1;j<top.length-1;j++) mesh.triangle(top[0],top[j],top[j+1],slabs[stone%slabs.length]);
+        stone++;
+      }
+      next-=length;
     }
   }
   const pads = [0x607b46,0x728b50,0x819151,0x6a834d].map(color);

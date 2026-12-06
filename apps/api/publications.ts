@@ -1,6 +1,7 @@
 import { fork } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { BuildingEdit, DraftSummary, HeightEdit, PublishedScene, SceneChange } from '../../packages/contracts/publication.ts';
 import type { BuildingChecks } from '../../packages/contracts/building-checks.ts';
@@ -146,6 +147,28 @@ async function head(db: Queryable, lock: '' | 'share' | 'update' = '') {
   );
   if (!rows[0]) throw new ApiError(503,'场景版本暂不可用。');
   return rows[0];
+}
+
+async function recordPublication(tx: Queryable, current: PublishedScene, target: string, kind: 'publish' | 'rollback',
+                                 actorId: string, reason: string) {
+  const revision = current.revision + 1;
+  await tx.query('UPDATE scene_head SET version=$1,revision=$2 WHERE singleton',[target,revision]);
+  await tx.query('INSERT INTO scene_publications (revision,version,previous_version,kind,actor_id,reason) VALUES ($1,$2,$3,$4,$5,$6)',
+    [revision,target,current.version,kind,actorId,reason]);
+  await audit(tx,actorId,kind + '_scene',target,{ revision, previousVersion: current.version, reason });
+  return { version: target, revision };
+}
+
+export async function syncWorkstationScene(db: CampusDatabase, source: CampusScene, actorId: string) {
+  return db.transaction(async (tx) => {
+    const current = await head(tx,'update');
+    if (isDeepStrictEqual(current.scene,source)) return { status:'current', revision:current.revision };
+    const id = randomUUID();
+    await tx.query('INSERT INTO scene_versions (id,base_version,base_revision,scene,author_id,published_at) ' +
+      'VALUES ($1,$2,$3,$4::jsonb,$5,now())',[id,current.version,current.revision,JSON.stringify(source),actorId]);
+    const {revision} = await recordPublication(tx,current,id,'publish',actorId,'从项目文件同步本机地图');
+    return { status:'updated', revision };
+  });
 }
 
 export function registerPublications(app: FastifyInstance, db: CampusDatabase, initial: CampusScene, authorize: Authorize,
@@ -332,12 +355,7 @@ export function registerPublications(app: FastifyInstance, db: CampusDatabase, i
         } else if (!next.published_at) {
           throw new ApiError(409,'只能切回已发布的版本。');
         }
-        const revision = expected + 1;
-        await tx.query('UPDATE scene_head SET version=$1,revision=$2 WHERE singleton',[target,revision]);
-        await tx.query('INSERT INTO scene_publications (revision,version,previous_version,kind,actor_id,reason) VALUES ($1,$2,$3,$4,$5,$6)',
-          [revision,target,current.version,kind,user.id,notes]);
-        await audit(tx,user.id,kind + '_scene',target,{ revision, previousVersion: current.version, reason: notes });
-        return { version: target, revision };
+        return recordPublication(tx,current,target,kind,user.id,notes);
       });
     });
   }

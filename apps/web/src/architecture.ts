@@ -512,6 +512,39 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
     }
     return;
   }
+  if (prop.kind === 'pavilion') {
+    block(-w,w,0,.14,-d,d,color(0xa6a194));
+    for (const u of [-w+.3,w-.3]) for (const v of [-d+.3,d-.3]) {
+      block(u-.085,u+.085,.14,h*.74,v-.085,v+.085,tint);
+    }
+    const roof = color(0x66584b), eaves = h*.74;
+    const corners = [at(-w,-d,eaves),at(w,-d,eaves),at(w,d,eaves),at(-w,d,eaves)];
+    const a = at(-w*.47,0,h), b = at(w*.47,0,h);
+    mesh.triangle(corners[0],corners[3],a,roof);
+    mesh.triangle(corners[1],b,corners[2],roof);
+    mesh.quad(corners[0],a,b,corners[1],roof);
+    mesh.quad(corners[3],corners[2],b,a,roof.clone().multiplyScalar(.86));
+    return;
+  }
+  if (prop.kind === 'parcel-lockers') {
+    block(-w,w,0,h,-d,d,tint);
+    const columns = Math.max(1,Math.round(prop.width/.36));
+    const pitch = prop.width/columns;
+    for (let column=0;column<columns;column++) {
+      const u=-w+pitch*column;
+      for (let row=0;row<4;row++) {
+        const z=h*(.075+row*.216);
+        block(u+.014,u+pitch-.014,z,z+h*.2,-d-.025,-d,color(row%3 ? 0xc2c1b7 : 0x9ea79f));
+      }
+    }
+    return;
+  }
+  if (prop.kind === 'gate-pier') {
+    block(-w,w,0,h*.13,-d,d,color(0xb7b2a9));
+    block(-w*.83,w*.83,h*.13,h*.91,-d*.85,d*.85,tint);
+    block(-w,w,h*.91,h,-d,d,color(0xc5c0b4));
+    return;
+  }
   if (prop.kind === 'flagpole') {
     block(-w,w,.82,1.39,-d,d,color(0x9b6358));
     block(-w*.81,w*.81,1.39,1.58,-d*.82,d*.82,color(0xb38170));

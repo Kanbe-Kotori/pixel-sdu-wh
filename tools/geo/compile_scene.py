@@ -307,7 +307,7 @@ def apply_campus_site(scene, curation):
         stairs.append({**stair, "top": terrace["height"]})
     scene["site"] = {"terraces": list(terraces.values()), "stairs": stairs, "treeRows": curation["treeRows"],
                      "railings": curation.get("railings", []),
-                     "waterPlants": curation.get("waterPlants", [])}
+                     "waterPlants": curation.get("waterPlants", []), "stonePaths": curation.get("stonePaths", [])}
     scene["groundDetails"].extend(curation["paving"])
 
 
@@ -406,6 +406,17 @@ def main():
     # retain their separate surveyed or estimated elevations.
     decimetres = [round(height * 5) for height in heights]
     scene["terrain"]["heights"] = [level // 5 if level % 5 == 0 else level / 5 for level in decimetres]
+    # Keep the first map download small without rounding the surveyed campus geometry.
+    def background_point(point):
+        values = [round(value, 1) for value in point]
+        return [int(value) if value == int(value) else value for value in values]
+
+    for building in scene["buildings"]:
+        if building["campus"] or "model" in building:
+            continue
+        polygons = [[[background_point(point) for point in ring] for ring in polygon] for polygon in building["polygons"]]
+        if all(len({tuple(point) for point in ring[:-1]}) == len(ring) - 1 for polygon in polygons for ring in polygon):
+            building.update(polygons=polygons, center=background_point(building["center"]))
     report["roads"] = len(scene["roads"])
     report["buildings"] = len(scene["buildings"])
     report["inCampus"] = sum(item["campus"] for item in scene["buildings"])

@@ -10,6 +10,7 @@ export interface EntranceSpec {
   width?: number;
   height?: number;
   threshold?: number;
+  floor?: number;
   estimated?: boolean;
   landmarkId?: string;
   recess?: number;
@@ -80,7 +81,7 @@ export function campusEntrances(scene: CampusScene): BuildingEntrance[] {
       building.height < 3 || building.entrances?.length === 0) return [];
 
     function resolve(spec?: EntranceSpec): BuildingEntrance | null {
-      const threshold = spec?.threshold ?? .96;
+      const threshold = spec?.floor === undefined ? (spec?.threshold ?? .96) : (spec.floor-building.base)/modelScale(building);
       const atDoorHeight = building.model?.volumes.filter((v) =>
         (v.bottom ?? 0) < threshold+.6 && v.top > threshold+1.65);
       const plans: WallPlan[] = atDoorHeight?.length
@@ -99,7 +100,7 @@ export function campusEntrances(scene: CampusScene): BuildingEntrance[] {
         if (plans.some(({polygon:other}) => other !== polygon && contains(here,other))) continue;
         const approach = [1.8,3,4.5].map((step) => offset(point,normal,step)).find(walkable);
         if (!approach) continue;
-        const base = groundHeight(scene.terrain,...point)+threshold;
+        const base = spec?.floor ?? groundHeight(scene.terrain,...point)+threshold;
         const height = spec?.height ?? Math.min(2.8,building.height*.78);
         if (spec?.recess && volume && building.base + volume.top*modelScale(building) < base+height+.10) continue;
         const alignment = normal[0]*direction[0]+normal[1]*direction[1];

@@ -1,6 +1,7 @@
 import {execFileSync} from 'node:child_process';
-import {cp, lstat, mkdir, mkdtemp, readFile, stat, writeFile} from 'node:fs/promises';
-import {basename, dirname, extname, join, resolve} from 'node:path';
+import {createHash, randomUUID} from 'node:crypto';
+import {cp, link, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, unlink, writeFile} from 'node:fs/promises';
+import {basename, dirname, extname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {lockLocalWorkspace} from './local-workspace-lock.mjs';
 
@@ -11,19 +12,25 @@ if (!['offline','online','full','source'].includes(mode) || extra.length) {
 }
 const destination = resolve(target ?? join(root,'local',mode === 'source' ? 'release' : 'exports'));
 const workspace = join(root,'local','workstation');
+const versionRegistry = 'local/export-versions';
 const manifest = JSON.parse(await readFile(join(root,'package.json'),'utf8'));
 const geodata = ['data/curation','data/inventory.json','data/sources/osm/campus-2026-12-03.json',
   'data/sources/overture/campus-environment-2026-11-18.geojson','data/sources/terrain/terrarium-campus.json'];
 const source = ['README.md','CHANGELOG.md','.env.example','.gitattributes','.gitignore',
   'package.json','package-lock.json','tsconfig.json','apps','packages','tools','deploy','help', ...geodata];
 const online = ['CHANGELOG.md','.env.example','package-lock.json','packages/contracts','apps/api',
-  'help/部署.md','help/数据与导出.md','deploy','dist/server','data/generated/scene.json',...geodata];
+  'help/部署.md','help/数据与导出.md','deploy',...geodata];
 const privatePaths = ['docs','data/intake','local/intake','local/reference','local/photo-modeling',
   'local/workstation/database','local/workstation/photos','local/workstation/building-checks.json',
   'local/workstation/review-archive'];
 const sourceTypes = new Set(['.md','.example','.json','.geojson','.html','.css','.js','.mjs','.ts','.py','.sql','.ps1']);
 const sourceDotfiles = new Set(['.gitignore','.gitattributes','.env.example']);
 const ignoredDirectories = new Set(['node_modules','__pycache__','.git','.idea','.venv','.agents','.codex']);
+const codePaths = ['.env.example','package.json','package-lock.json','tsconfig.json','apps','packages','tools','deploy'];
+
+function isSourceFile(name) {
+  return sourceDotfiles.has(name) || (!name.startsWith('.') && sourceTypes.has(extname(name).toLowerCase()) && name !== 'building-checks.json');
+}
 
 async function copyPath(out, path, privateCopy = false) {
   await mkdir(dirname(join(out,path)),{recursive:true});
@@ -38,30 +45,121 @@ async function copyPath(out, path, privateCopy = false) {
       if (sourceDotfiles.has(name)) return true;
       if (name.startsWith('.') || name === 'session-secret' || name === 'postmaster.pid') return false;
       if (privateCopy) return !path.includes(join('local','photo-modeling')) || extname(name) !== '.mjs';
-      return sourceTypes.has(extname(name).toLowerCase()) && name !== 'building-checks.json' &&
-        (mode !== 'online' || !name.endsWith('.test.ts'));
+      return isSourceFile(name) && (mode !== 'online' || !name.endsWith('.test.ts'));
     },
   });
 }
 
+async function codeVersion() {
+  const hash = createHash('sha256');
+  async function include(path) {
+    const name = basename(path);
+    const item = await lstat(path);
+    if (item.isSymbolicLink() || ignoredDirectories.has(name)) return;
+    if (item.isDirectory()) {
+      for (const entry of (await readdir(path)).sort()) await include(join(path,entry));
+    } else if (item.isFile() && isSourceFile(name) && extname(name) !== '.md') {
+      const contents = await readFile(path);
+      hash.update(relative(root,path).split(sep).join('/') + '\0' + contents.length + '\0').update(contents);
+    }
+  }
+  for (const path of codePaths) await include(join(root,path));
+  const sha256 = hash.digest('hex');
+  let gitCommit;
+  try {
+    gitCommit = execFileSync('git',['rev-parse','--verify','HEAD'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
+  } catch { /* Source archives also export without Git. */ }
+  return { id:`${manifest.version}-${sha256.slice(0,10)}`, sha256, gitCommit };
+}
+
+function mapVersion(scene) {
+  const ordered = JSON.stringify(scene,(_key,value) => value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map((key) => [key,value[key]])) : value);
+  const sha256 = createHash('sha256').update(ordered).digest('hex');
+  return { id:sha256.slice(0,12), sha256 };
+}
+
+async function backedUpMap(out) {
+  const {PGlite} = await import('@electric-sql/pglite');
+  const db = new PGlite(join(out,'local','workstation','database'));
+  try {
+    const {rows:[tables]} = await db.query("SELECT to_regclass('public.scene_head') IS NOT NULL AS has_head");
+    if (!tables.has_head) return;
+    const {rows:[active]} = await db.query('SELECT h.revision,h.version,v.scene FROM scene_head h JOIN scene_versions v ON v.id=h.version');
+    if (active) return {...mapVersion(active.scene), revision:active.revision, publicationId:active.version};
+  } finally {
+    await db.close();
+  }
+}
+
+async function reserveNumber(kind, value) {
+  const directory = join(root,versionRegistry,kind);
+  await mkdir(directory,{recursive:true});
+  const pending = join(directory,`.pending-${randomUUID()}`);
+  await writeFile(pending,value,{flag:'wx'});
+  try {
+    let number = 1;
+    while (true) {
+      const entry = join(directory,`${number}.txt`);
+      try {
+        if (await readFile(entry,'utf8') === value) return number;
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        try {
+          // Publish the complete entry atomically before another export can use this number.
+          await link(pending,entry);
+          return number;
+        } catch (conflict) {
+          if (conflict.code !== 'EEXIST') throw conflict;
+          continue;
+        }
+      }
+      number++;
+    }
+  } finally {
+    await unlink(pending);
+  }
+}
+
+function checkDestination(path) {
+  if ([...source,...privatePaths,versionRegistry].some((input) => {
+    const fromInput = relative(join(root,input),path);
+    return !fromInput || (!isAbsolute(fromInput) && fromInput !== '..' && !fromInput.startsWith('..' + sep));
+  })) throw new Error('请选择项目源码和本机数据目录以外的导出位置。');
+}
+
+checkDestination(destination);
 let unlock;
 if (mode === 'full') {
   await stat(join(workspace,'database','PG_VERSION'));
   unlock = lockLocalWorkspace(workspace);
 }
+let staging, exportParent;
 try {
-  if (mode === 'offline' || mode === 'online') {
-    execFileSync('python',[join(root,'tools','geo','compile_scene.py')],{cwd:root,stdio:'inherit'});
-    const {build} = await import('vite');
-    await build({configFile:join(root,'apps','web','vite.config.mjs'), mode:mode === 'online' ? 'server' : 'offline'});
-  }
   await mkdir(destination,{recursive:true});
-  const out = await mkdtemp(join(destination,`pixel-sdu-wh-${mode}-`));
+  exportParent = await realpath(destination);
+  checkDestination(exportParent);
+  staging = await mkdtemp(join(exportParent,'.pixel-sdu-wh-export-'));
+  const out = join(staging,'package');
+  await mkdir(out);
+  const included = [];
+  let code, projectMap, publishedMap, compiledScene;
+  if (mode !== 'source') {
+    code = await codeVersion();
+    const compilation = join(staging,'compiled');
+    compiledScene = join(compilation,'scene.json');
+    execFileSync('python',[join(root,'tools','geo','compile_scene.py'),'--output',compilation],{cwd:root,stdio:'inherit'});
+    projectMap = mapVersion(JSON.parse(await readFile(compiledScene,'utf8')));
+  }
+  if (mode === 'offline' || mode === 'online') {
+    const {build} = await import('vite');
+    process.env.CAMPUS_BUILD_SCENE_PATH = compiledScene;
+    await build({ configFile:join(root,'apps','web','vite.config.mjs'), mode:mode === 'online' ? 'server' : 'offline',
+      build:{outDir:mode === 'online' ? join(out,'dist','server') : out} });
+  }
   if (mode === 'offline') {
-    await cp(join(root,'dist','offline','index.html'),join(out,'index.html'));
-    console.log('离线版 ' + join(out,'index.html'));
+    included.push('index.html');
   } else {
-    const included = [];
     for (const path of mode === 'online' ? online : source) {
       await copyPath(out,path);
       included.push(path);
@@ -76,20 +174,53 @@ try {
         await copyPath(out,path,true);
         included.push(path);
       }
+      publishedMap = await backedUpMap(out);
     }
     if (mode === 'online') {
+      const scenePath = 'data/generated/scene.json';
+      await mkdir(dirname(join(out,scenePath)),{recursive:true});
+      await cp(compiledScene,join(out,scenePath));
       const scripts = Object.fromEntries(['start','admin:bootstrap','admin:create-user'].map(name => [name,manifest.scripts[name]]));
       await writeFile(join(out,'package.json'),JSON.stringify({...manifest,scripts},null,2)+'\n');
       await writeFile(join(out,'README.md'),'# 像素崴砖 · 在线版\n\n部署步骤见 [Windows 部署](help/部署.md)。\n');
-      included.push('package.json','README.md');
+      included.push(scenePath,'dist/server','package.json','README.md');
     }
-    if (mode !== 'source') {
-      await writeFile(join(out,'export-manifest.json'), JSON.stringify({
-        format:2, mode, version:manifest.version, createdAt:new Date().toISOString(), included,
-      },null,2)+'\n');
-    }
-    console.log('导出目录 ' + out);
   }
+  const suffix = basename(staging).slice('.pixel-sdu-wh-export-'.length);
+  let folder = `pixel-sdu-wh-${mode}-${suffix}`;
+  if (mode !== 'source') {
+    projectMap.number = await reserveNumber('map',projectMap.sha256);
+    if (publishedMap) publishedMap.number = await reserveNumber('map',publishedMap.sha256);
+    code.number = await reserveNumber('code',code.sha256);
+    const map = publishedMap ?? projectMap;
+    const exportNumber = await reserveNumber('export',randomUUID());
+    const formatNumber = (number, width = 4) => String(number).padStart(width,'0');
+    folder = `pixel-sdu-wh-${formatNumber(exportNumber,6)}-${mode}-map-${formatNumber(map.number)}-code-${formatNumber(code.number)}`;
+    if (mode === 'full') {
+      await copyPath(out,versionRegistry,true);
+      included.push(versionRegistry);
+    }
+    await writeFile(join(out,'export-manifest.json'), JSON.stringify({
+      format:4, mode, exportNumber, version:manifest.version, map, projectMap, code, createdAt:new Date().toISOString(), included,
+    },null,2)+'\n');
+  }
+  let name = join(exportParent,folder);
+  // A restored backup can share an output folder with the original workspace.
+  if (mode !== 'source') {
+    const existing = await lstat(name).catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (existing) name += '-' + BigInt('0x' + Buffer.from(suffix).toString('hex'));
+  }
+  await rename(out,name);
+  console.log('导出目录 ' + name);
+  if (mode === 'offline') console.log('离线版 ' + join(name,'index.html'));
 } finally {
-  unlock?.();
+  try {
+    if (staging && dirname(staging) === exportParent && basename(staging).startsWith('.pixel-sdu-wh-export-')) {
+      await rm(staging,{recursive:true,force:true});
+    }
+  } finally {
+    unlock?.();
+  }
 }

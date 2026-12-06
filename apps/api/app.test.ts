@@ -1,14 +1,75 @@
 import assert from 'node:assert/strict';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, scryptSync } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
+import Fastify from 'fastify';
 import { createApp } from './app.ts';
-import { bootstrapAdmin, inviteDigest } from './auth.ts';
+import { bootstrapAdmin, inviteDigest, registerAuth, startLocalAdminSession } from './auth.ts';
 import { initialize, type CampusDatabase } from './db.ts';
+import { syncWorkstationScene } from './publications.ts';
 import type { Building, CampusScene, Point } from '../../packages/contracts/scene.ts';
+
+test('the workstation administrator only accepts a command-issued loopback session', async (context) => {
+  const engine = new PGlite();
+  const db: CampusDatabase = {
+    query: (query,values) => engine.query(query,values),
+    transaction: (run) => engine.transaction(run),
+    close: () => engine.close(),
+  };
+  const app = Fastify(), deployed = Fastify();
+  context.after(async () => {
+    await Promise.all([app.close(),deployed.close()]);
+    await db.close();
+  });
+  await initialize(db);
+  const secret = 'workstation-fixture-secret-not-for-use';
+  const email = 'admin@local.campus.test';
+  const id = randomUUID(), legacySession = randomBytes(32).toString('hex');
+  const invite = randomBytes(32).toString('hex');
+  const digest = (value: string) => createHmac('sha256',secret).update(value).digest('hex');
+  const legacyPassword = 'workstation-fixture-password';
+  const salt = randomBytes(16).toString('hex');
+  const legacyDigest = salt + ':' + scryptSync(legacyPassword,salt,64).toString('hex');
+  await db.query("INSERT INTO users (id,email,display_name,role,password_digest) VALUES ($1,$2,'admin','admin',$3)",
+    [id,email,legacyDigest]);
+  await db.query("INSERT INTO sessions VALUES ($1,$2,now()+interval '1 day')",[digest(legacySession),id]);
+  await db.query("INSERT INTO login_invites VALUES ($1,$2,'admin','registered',now()+interval '1 day')",[inviteDigest(secret,invite),email]);
+  await db.query("INSERT INTO login_codes (purpose,email,owner,digest,expires_at) VALUES ('login',$1,'',$2,now()+interval '1 day')",
+    [email,digest(['login',email,'','123456'].join('\n'))]);
+  const settings = {secret,secureCookies:false,emailEnabled:true,campusDomains:[],async deliver() { assert.fail('No email should be sent'); }};
+  registerAuth(app,db,{...settings,allowLocalAdminSession:true});
+  registerAuth(deployed,db,settings);
+  const call = (url: string,payload?: object,cookie?: string) => app.inject({
+    method:payload ? 'POST' : 'GET',url,payload,headers:cookie ? {cookie} : {},remoteAddress:'127.0.0.1',
+  });
+  assert.equal((await call('/api/auth/password',{email:'admin',password:legacyPassword})).statusCode,401);
+  assert.equal((await call('/api/auth/password',{email,password:legacyPassword})).statusCode,401);
+  assert.equal((await call('/api/auth/confirm',{email,code:'123456'})).statusCode,409);
+  assert.equal((await call('/api/auth/invite',{invite})).statusCode,400);
+  assert.equal((await call('/api/auth/code',{email})).statusCode,409);
+  assert.equal((await call('/api/auth/register',{email,displayName:'测试',password:'test-password-only'})).statusCode,409);
+  await assert.rejects(bootstrapAdmin(db,secret,email,'admin'),/只能从终端进入/);
+  const session = await startLocalAdminSession(db,secret);
+  const cookie = session.name + '=' + session.value;
+  assert.deepEqual((await db.query('SELECT id,password_digest FROM users WHERE email=$1',[email])).rows,[{id,password_digest:null}]);
+  assert.equal((await db.query('SELECT digest FROM login_invites WHERE email=$1',[email])).rows.length,0);
+  assert.equal((await db.query('SELECT digest FROM login_codes WHERE email=$1',[email])).rows.length,0);
+  assert.equal((await call('/api/auth/me',undefined,'campus_session='+legacySession)).json().user,null);
+  const {user} = (await call('/api/auth/me',undefined,cookie)).json();
+  assert.equal(user.id,id);
+  assert.equal(user.role,'admin');
+  assert.equal(user.commandOnly,true);
+  assert.equal((await call('/api/auth/password/change',{newPassword:'test-password-only'},cookie)).statusCode,409);
+  assert.equal((await call('/api/admin/invites',{email},cookie)).statusCode,409);
+  assert.equal((await app.inject({url:'/api/auth/me',headers:{cookie},remoteAddress:'192.0.2.1'})).json().user,null);
+  assert.equal((await deployed.inject({url:'/api/auth/me',headers:{cookie}})).json().user,null);
+  const next = await startLocalAdminSession(db,secret);
+  assert.equal((await call('/api/auth/me',undefined,cookie)).json().user,null);
+  assert.equal((await call('/api/auth/me',undefined,next.name+'='+next.value)).json().user.id,id);
+});
 
 test('account, photo, request and approval boundaries', async (context) => {
   const storage = await mkdtemp(join(tmpdir(), 'campus-api-test-'));
@@ -249,6 +310,7 @@ test('account, photo, request and approval boundaries', async (context) => {
   assert.equal((await call('POST','/api/review/requests/' + requestId,{state:'approved'},admin.cookie)).statusCode,409);
 
   const initialScene = (await call('GET','/api/scene')).json();
+  const updatedSource = { ...scene, sourceDate:'2026-12-06' };
   const buildingId = request.buildingId;
   const reviewPath = '/api/review/scene/';
   const draftInput = { revision:0,buildingId,assertionIds:[reviewed.json().assertion],reason:'核对楼层依据',
@@ -346,4 +408,23 @@ test('account, photo, request and approval boundaries', async (context) => {
   assert.equal(entry.landmark,'测试运动场');
   assert.equal((await call('POST','/api/auth/logout-all',{},regular.cookie)).statusCode,200);
   assert.equal((await call('GET','/api/photos',undefined,regular.cookie)).statusCode,401);
+
+  assert.deepEqual(await syncWorkstationScene(db,updatedSource,admin.user.id),{status:'updated',revision:3});
+  assert.deepEqual(await syncWorkstationScene(db,updatedSource,admin.user.id),{status:'current',revision:3});
+  assert.equal((await call('POST',reviewPath + 'publish',{
+    revision:3,version:testDraft.json().draft.id,reason:'尝试发布同步前的草稿',
+  },admin.cookie)).statusCode,409);
+  const localEdit = await call('POST',reviewPath + 'drafts',{
+    revision:3,buildingId,reason:'临时核对楼高',edits:{height:{measure:'height',value:21}},
+  },admin.cookie);
+  assert.equal(localEdit.statusCode,200,localEdit.body);
+  const localVersion = localEdit.json().draft.id;
+  assert.equal((await call('POST',reviewPath + 'publish',{
+    revision:3,version:localVersion,reason:'临时发布网页审核结果',
+  },admin.cookie)).statusCode,200);
+  assert.equal((await call('GET','/api/scene')).json().scene.buildings[0].height,21);
+  const newSource = { ...updatedSource, sourceDate:'2026-12-07' };
+  assert.deepEqual(await syncWorkstationScene(db,newSource,admin.user.id),{status:'updated',revision:5});
+  assert.deepEqual((await call('GET','/api/scene')).json().scene,newSource);
+  assert.equal((await call('GET',reviewPath + 'versions/' + localVersion,undefined,admin.cookie)).json().scene.buildings[0].height,21);
 });

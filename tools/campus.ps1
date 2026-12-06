@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('install', 'dev', 'build', 'build:server', 'start', 'admin:bootstrap', 'admin:create-user', 'preview', 'dev:api', 'dev:admin', 'dev:trial', 'dev:local', 'export:offline', 'export:online', 'export:full', 'export:project', 'compile:scene', 'typecheck', 'test:geo', 'test:browser', 'test:api')]
+    [ValidateSet('install', 'dev', 'build', 'build:server', 'start', 'admin:bootstrap', 'admin:create-user', 'preview', 'dev:api', 'dev:admin', 'dev:trial', 'dev:local', 'dev:local:admin', 'export:offline', 'export:online', 'export:full', 'export:project', 'compile:scene', 'typecheck', 'test:geo', 'test:browser', 'test:api')]
     [string] $Task,
     [Parameter(ValueFromRemainingArguments)]
     [string[]] $TaskArguments

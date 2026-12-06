@@ -123,7 +123,8 @@ export interface CampusScene {
   site?: {
     terraces: Terrace[];
     stairs: SiteStairs[];
-    railings?: {points: Point[]; floor: number; courtScreen?: boolean}[];
+    railings?: {points: Point[]; floor?: number; courtScreen?: boolean}[];
+    stonePaths?: {points: Point[]; spacing: number; width: number; shape?: 'round'}[];
     waterPlants?: {lakeId: string; center: Point; size: Point}[];
     treeRows: {points: Point[]; spacing: number; type: 'deciduous' | 'conifer' | 'hedge' | 'street-tree'; size?: number}[];
   };

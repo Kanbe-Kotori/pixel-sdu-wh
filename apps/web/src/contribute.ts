@@ -2,7 +2,7 @@ import { gps, parse } from 'exifr';
 import { gateForBuilding, projectLonLat, unproject, type Building, type CampusScene, type Landmark, type Point } from '../../../packages/contracts/scene';
 import { photoPlaceKey, type PendingPhotoPlace, type PhotoPlaceRef } from '../../../packages/contracts/photo-places';
 
-interface Session { id: string; displayName: string; role: string; verified: boolean }
+interface Session { id: string; displayName: string; role: string; verified: boolean; commandOnly?: boolean }
 interface Person extends Session {email:string}
 interface IdentityApplication {user_id:string;email:string;display_name:string;note:string;state?:string;decision_note?:string}
 interface Photo {
@@ -110,7 +110,6 @@ export class ContributionPanel {
   private attachmentLoad = 0;
   private readonly attachments = new Map<string,Photo>();
   private authMode: 'login' | 'register' = 'login';
-  private localTestAdmin = false;
 
   constructor(private readonly scene: CampusScene, private readonly selected: () => Building | Landmark | null,
               private readonly emailEnabled: boolean, private readonly accountChanged: () => Promise<void>,
@@ -124,7 +123,7 @@ export class ContributionPanel {
       <div data-auth>
         <section data-auth-login>
         <form data-password>
-          <label><span data-password-identity>邮箱</span><input name="email" type="email" autocomplete="username" required></label>
+          <label>邮箱<input name="email" type="email" autocomplete="username" required></label>
           <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
           <button type="submit">密码登录</button>
         </form>
@@ -155,7 +154,8 @@ export class ContributionPanel {
       <div data-work hidden>
         <section data-panel="account">
         <div class="contribution-user"><b data-user></b><button type="button" data-logout>退出登录</button></div>
-        <details><summary>修改密码</summary>
+        <p data-command-account hidden>此账号由本机终端启动。</p>
+        <details data-password-settings><summary>修改密码</summary>
           <form data-change-password>
             <label>当前密码（首次设置可留空）<input name="currentPassword" type="password" autocomplete="current-password" maxlength="128"></label>
             <label>新密码<input name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
@@ -363,10 +363,9 @@ export class ContributionPanel {
     this.paintPanels();
     if (!this.dialog.open) this.dialog.showModal();
     void this.run(async () => {
-      const state = await api<{ user: Session | null; localTestAdmin: boolean }>('auth/me');
+      const state = await api<{ user: Session | null }>('auth/me');
       if (this.user?.id !== state.user?.id) this.resetAttachments();
       this.user = state.user;
-      this.localTestAdmin = state.localTestAdmin;
       await this.refresh();
       if (this.mode === 'review' && this.user && this.user.role !== 'registered') await this.queue();
     });
@@ -375,8 +374,6 @@ export class ContributionPanel {
   private paintAuth() {
     this.find('[data-auth-login]').hidden = this.authMode !== 'login';
     this.find('[data-auth-register]').hidden = this.authMode !== 'register';
-    this.find<HTMLFormElement>('[data-password]').querySelector<HTMLInputElement>('[name=email]')!.type = this.localTestAdmin ? 'text' : 'email';
-    this.find('[data-password-identity]').textContent = this.localTestAdmin ? '邮箱或测试用户名' : '邮箱';
     if (!this.user) {
       const title = this.authMode === 'register' ? '注册' : '登录';
       this.find('[data-title]').textContent = title;
@@ -403,6 +400,8 @@ export class ContributionPanel {
     }
     if (!this.user) return;
     this.find('[data-user]').textContent = this.user.displayName + (this.user.verified ? ' · 已认证' : '');
+    this.find('[data-command-account]').hidden = !this.user.commandOnly;
+    this.find('[data-password-settings]').hidden = !!this.user.commandOnly;
     this.find('[data-review]').hidden = this.mode !== 'review' || this.user.role === 'registered';
     this.find('[data-panel="people"]').hidden = this.mode !== 'people' || this.user.role === 'registered';
     this.find('[data-text-export]').hidden = this.user.role !== 'admin';

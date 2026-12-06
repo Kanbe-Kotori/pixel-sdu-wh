@@ -10,6 +10,7 @@
     "dev:admin": "node apps/api/bootstrap-admin.ts",
     "dev:trial": "node tools/qa/trial.mjs",
     "dev:local": "node tools/qa/trial.mjs local-admin",
+    "dev:local:admin": "node tools/qa/trial.mjs local-admin",
     "export:offline": "node tools/export-project.mjs offline",
     "export:online": "node tools/export-project.mjs online",
     "export:full": "node tools/export-project.mjs full",

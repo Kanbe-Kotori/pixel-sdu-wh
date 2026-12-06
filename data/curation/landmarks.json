@@ -22,6 +22,18 @@
   {"id": "library-east-teaching", "name": "图东教学楼", "kind": "building-part", "buildingId": "b-w286743242", "point": [252.3, -48.13], "description": "主楼东侧教学楼。"},
   {"id": "linglong-academy", "name": "玲珑学堂", "kind": "building-part", "buildingId": "b-w286743242", "point": [187.21, -16.58], "description": "主楼北面的半圆形学堂，两侧有小路通至图书馆一侧。"},
   {"id": "confucius-statue", "name": "孔子像", "kind": "sculpture", "point": [371.52, -27.08], "description": "文学楼南侧轴线的孔子像。"},
-  {"id":"xuesi-southwest","name":"学思楼西南角","aliases":["海洋学院"],"kind":"building-part","buildingId":"b-w228341736","point":[260.5,-431],"description":"学思楼西南角的弧形玻璃入口，2022 年航拍标注为海洋学院。"},
-  {"id":"xuesi-northwest","name":"学思楼西北角","aliases":["商学院"],"kind":"building-part","buildingId":"b-w228341736","point":[254.8,-318],"description":"学思楼西北角的弧形入口，2022 年航拍标注为商学院。"}
+  {"id":"xuesi-southwest","name":"海洋学院","kind":"building-part","buildingId":"b-w228341736","point":[260.5,-431],"description":"学思楼西南侧，设有弧形玻璃入口。"},
+  {"id":"xuesi-northwest","name":"商学院","kind":"building-part","buildingId":"b-w228341736","point":[254.8,-318],"description":"学思楼西北侧，设有弧形入口。"},
+  {"id":"dorm-11","name":"学11","kind":"building-part","buildingId":"b-w286742094","point":[-220.9,-363.1]},
+  {"id":"dorm-12","name":"学12","kind":"building-part","buildingId":"b-w286742094","point":[-179,-372.4]},
+  {"id":"dorm-13","name":"学13","kind":"building-part","buildingId":"b-w286742094","point":[-213.3,-408.3]},
+  {"id":"dorm-15","name":"学15","kind":"building-part","buildingId":"b-w286742094","point":[-214.3,-456.9]},
+  {"id":"dorm-16","name":"学16","kind":"building-part","buildingId":"b-w286742094","point":[-245.1,-481.6]},
+  {"id":"dorm-17","name":"学17","kind":"building-part","buildingId":"b-w286742094","point":[-210.5,-505.1]},
+  {"id":"dorm-18","name":"学18","kind":"building-part","buildingId":"b-w286742094","point":[-170,-482.5]},
+  {"id":"dorm-19","name":"学19","kind":"building-part","buildingId":"b-w228342815","point":[-77.8,-499.8]},
+  {"id":"dorm-20","name":"学20","kind":"building-part","buildingId":"b-w228342815","point":[-23.2,-503.7]},
+  {"id":"dorm-21","name":"学21","kind":"building-part","buildingId":"b-w228342815","point":[-30.8,-461]},
+  {"id":"dorm-22","name":"学22","kind":"building-part","buildingId":"b-w228342815","point":[-30.6,-420.7]},
+  {"id":"wenhuayuan-gate","name":"文华苑校门","kind":"gate","point":[-373.1,-595.2]}
 ]

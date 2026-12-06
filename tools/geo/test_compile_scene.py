@@ -75,14 +75,14 @@ class RebuildTest(unittest.TestCase):
             self.assertEqual(quality["missingGeometry"], [])
             scene = json.loads((left / "scene.json").read_bytes())
             buildings = scene["buildings"]
-            self.assertEqual(quality["buildingNotes"], 27)
+            self.assertEqual(quality["buildingNotes"], 29)
             by_source = {building["sourceId"]: building for building in buildings}
             self.assertEqual(by_source["osm:way/970258576"]["name"], "南辰楼")
             self.assertIn("临时图书馆", by_source["osm:way/286755081"]["aliases"])
             self.assertEqual(by_source["osm:way/286742960"]["name"], "风雨操场")
             self.assertNotIn("风雨操场", by_source["osm:way/426074847"].get("aliases", []))
             self.assertEqual(quality["campusHeightSources"], {
-                "3d_globfp": 4, "estimate": 56, "osm_levels": 2, "photo_estimate": 37,
+                "3d_globfp": 4, "estimate": 47, "osm_levels": 2, "photo_estimate": 46,
             })
             self.assertEqual(sum(building.get("checked", False) for building in buildings), 57)
             self.assertEqual(by_source["osm:way/286743132"]["name"], "学2")
@@ -125,6 +125,10 @@ class RebuildTest(unittest.TestCase):
             self.assertEqual(len(stands), 5)
             self.assertTrue(all(stand["top"] == platform["height"] for stand in stands))
             self.assertGreater(platform["height"], max(turf) + 3)
+            west_access = next(stairs for stairs in site["stairs"] if stairs["top"] == platform["height"] and stairs["lower"][0] < -130)
+            self.assertLess(west_access["lower"][0], west_access["upper"][0])
+            self.assertEqual(west_access["lower"][1], west_access["upper"][1])
+            self.assertEqual(next(t["height"] for t in site["terraces"] if t["id"] == "badminton-west-deck"), platform["height"])
             hill_levels = [sample_height(scene["terrain"], -126, north) for north in (193, 218, 250, 290)]
             self.assertTrue(all(a + 2 < b for a, b in zip(hill_levels, hill_levels[1:])))
             streets = scene["streets"]

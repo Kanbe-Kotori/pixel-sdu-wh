@@ -4,10 +4,10 @@ import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
 const root = fileURLToPath(new URL('./', import.meta.url));
-const scene = fileURLToPath(new URL('../../data/generated/scene.json', import.meta.url));
+const defaultScene = fileURLToPath(new URL('../../data/generated/scene.json', import.meta.url));
 const moduleId = '\0virtual:campus-scene';
 
-function campusScene(offline) {
+function campusScene(offline, scene) {
   return {
     name: 'campus-scene',
     resolveId(id) {
@@ -66,9 +66,10 @@ export default defineConfig(({ mode }) => {
     root,
     base: './',
     define: { __CAMPUS_CONTRIBUTION__: JSON.stringify(contribution), __CAMPUS_OFFLINE__: JSON.stringify(offline) },
-    server: { fs: { allow: [fileURLToPath(new URL('../../', import.meta.url))] }, proxy },
+    server: { fs: { allow: [root, ...['packages','node_modules'].map((dir) =>
+      fileURLToPath(new URL('../../' + dir + '/',import.meta.url))) ] }, proxy },
     preview: { proxy },
-    plugins: [campusScene(offline), ...(offline ? [offlinePage(), viteSingleFile()] : [])],
+    plugins: [campusScene(offline, process.env.CAMPUS_BUILD_SCENE_PATH || defaultScene), ...(offline ? [offlinePage(), viteSingleFile()] : [])],
     build: {
       outDir: fileURLToPath(new URL(offline ? '../../dist/offline/' : serverBuild ? '../../dist/server/' : '../../dist/web/', import.meta.url)),
       emptyOutDir: true,

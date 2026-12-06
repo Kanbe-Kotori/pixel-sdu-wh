@@ -12,7 +12,7 @@ import { createApp } from '../../apps/api/app.ts';
 import { bootstrapAdmin } from '../../apps/api/auth.ts';
 import { initialize } from '../../apps/api/db.ts';
 import { campusEntrances } from '../../packages/contracts/entrances.ts';
-import { createWalkable } from '../../packages/contracts/navigation.ts';
+import { createWalkable, createWalkElevation } from '../../packages/contracts/navigation.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const browserPath = [
@@ -526,8 +526,9 @@ try {
   assert.equal(await desktop.locator('#sidebar-content').isVisible(), false);
   await desktop.locator('#sidebar-toggle').click();
   await desktop.locator('#search').fill('校门');
-  assert.equal(await desktop.locator('#place-results .place').count(),1);
+  assert.equal(await desktop.locator('#place-results .place').count(),2);
   await desktop.locator('#place-results').getByText('南校门',{exact:true}).waitFor();
+  await desktop.locator('#place-results').getByText('文华苑校门',{exact:true}).waitFor();
   await desktop.locator('#search').fill('羽毛球馆');
   await desktop.locator('#search').press('Enter');
   await desktop.getByRole('button',{name:'查看馆内球场示意',exact:true}).click();
@@ -685,6 +686,8 @@ try {
   assert.ok(!walk([-93.4,230.2]));
   for (const [from,to] of [
     [[-114,-222],[-114,-153]],
+    [[-249.9,-391.1],[-228,-391.1]],
+    [[-250,-448],[-226,-448]],
     [[149.8,-119.2],[132.9,-96.6]],
     [[373,-207.5],[424,-207.5]],
   ]) {
@@ -692,6 +695,26 @@ try {
   }
   assert.ok(!walk([-145,-204]) && !walk([-154,-143]) && !walk([144,-97]) && !walk([410,-217]));
   const doors = campusEntrances(scene);
+  const walkElevation = createWalkElevation(scene);
+  for (const {points} of scene.site.stonePaths) {
+    let priorHeight = walkElevation(points[0]);
+    for (let index=1;index<points.length;index++) {
+      const [from,to] = [points[index-1],points[index]];
+      const steps = Math.ceil(Math.hypot(to[0]-from[0],to[1]-from[1])/.5);
+      for (let step=0;step<=steps;step++) {
+        const point = from.map((value,axis)=>value+(to[axis]-value)*step/steps);
+        const height = walkElevation(point);
+        assert.ok(walk(point) && Math.abs(height-priorHeight)<.95,'Shore paths remain walkable at ' + point);
+        priorHeight = height;
+      }
+    }
+  }
+  const gymDoor = doors.find(entry => entry.building.id === 'b-local-gymnasium' && entry.id === 'main');
+  const badmintonDoor = doors.find(entry => entry.building.id === 'b-local-badminton-hall' && entry.id === 'badminton');
+  for (const door of [gymDoor,badmintonDoor]) {
+    assert.ok(door?.recess && walk(door.approach));
+    assert.equal(walkElevation(door.approach),door.base);
+  }
   const expected = {
     'b-w228341736':['main','northwest'],
     'b-w228341941':['main','north-back','north-east','south-west','south-north','auditorium'],

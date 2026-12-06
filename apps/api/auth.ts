@@ -38,7 +38,7 @@ export type AuthOptions = {
   secret: string;
   secureCookies: boolean;
   emailEnabled?: boolean;
-  localTestAdmin?: boolean;
+  allowLocalAdminSession?: boolean;
   campusDomains: string[];
   deliver: (email: string, code: string, purpose: 'login' | 'campus') => Promise<void>;
 };
@@ -80,6 +80,14 @@ export function inviteDigest(secret: string, invite: string) {
   return createHmac('sha256',secret).update('login-invite\n' + invite).digest('hex');
 }
 
+function sessionDigest(secret: string, token: string) {
+  return createHmac('sha256',secret).update(token).digest('hex');
+}
+
+function requireWebAccount(email: string) {
+  if (email === localAdminEmail) throw new ApiError(409,'本机管理员只能从终端进入。');
+}
+
 async function issueInvite(db: Queryable, secret: string, email: string, name: string) {
   if (secret.length < 32) throw new Error('CAMPUS_AUTH_SECRET must have at least 32 characters');
   const invite = randomBytes(32).toString('hex');
@@ -91,6 +99,7 @@ async function issueInvite(db: Queryable, secret: string, email: string, name: s
 
 export async function bootstrapAdmin(db: CampusDatabase, secret: string, address: unknown, name: string) {
   const email = emailAddress(address);
+  requireWebAccount(email);
   const displayName = name.trim().slice(0,32) || '校园管理员';
   return db.transaction(async (tx) => {
     await tx.query('LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE');
@@ -110,6 +119,7 @@ export async function bootstrapAdmin(db: CampusDatabase, secret: string, address
 
 export async function provisionAccount(tx: Queryable, secret: string, address: unknown, name: string) {
   const email = emailAddress(address), displayName = name.trim().slice(0,32) || '校园访客';
+  requireWebAccount(email);
   const {rows} = await tx.query<Pick<User,'id' | 'role'>>(
     "INSERT INTO users (id,email,display_name,role) VALUES ($1,$2,$3,'registered') " +
     'ON CONFLICT(email) DO UPDATE SET email=EXCLUDED.email RETURNING id,role', [randomUUID(),email,displayName],
@@ -119,25 +129,34 @@ export async function provisionAccount(tx: Queryable, secret: string, address: u
   return { invite,id:rows[0].id };
 }
 
-export async function seedLocalTestAdmin(db: CampusDatabase, secret: string, password?: string) {
-  const existing = await db.query(
-    "SELECT id FROM users WHERE email=$1 AND role='admin' AND password_digest IS NOT NULL", [localAdminEmail],
-  );
-  if (existing.rows.length) return;
-  if (!password) throw new Error('首次启动请在本机设置 CAMPUS_LOCAL_TEST_ADMIN_PASSWORD。');
-  const invite = await bootstrapAdmin(db,secret,localAdminEmail,'admin');
-  const digest = await makePasswordDigest(password);
-  await db.query("UPDATE users SET password_digest=$1 WHERE email=$2 AND role='admin' AND password_digest IS NULL",[digest,localAdminEmail]);
-  return invite;
+export async function startLocalAdminSession(db: CampusDatabase, secret: string) {
+  if (secret.length < 32) throw new Error('CAMPUS_AUTH_SECRET must have at least 32 characters');
+  const value = randomBytes(32).toString('hex');
+  const userId = await db.transaction(async (tx) => {
+    await tx.query("INSERT INTO users (id,email,display_name,role) VALUES ($1,$2,'admin','admin') ON CONFLICT(email) DO NOTHING",
+      [randomUUID(),localAdminEmail]);
+    const {rows:[user]} = await tx.query<Pick<User,'id' | 'role'>>('SELECT id,role FROM users WHERE email=$1 FOR UPDATE',[localAdminEmail]);
+    if (user.role !== 'admin') throw new ApiError(409,'本机管理员邮箱已被其他角色占用。');
+    await tx.query('UPDATE users SET password_digest=NULL WHERE id=$1 AND password_digest IS NOT NULL',[user.id]);
+    await tx.query('DELETE FROM login_invites WHERE email=$1',[localAdminEmail]);
+    await tx.query("DELETE FROM login_codes WHERE email=$1 AND purpose='login'",[localAdminEmail]);
+    await tx.query('DELETE FROM sessions WHERE user_id=$1',[user.id]);
+    await tx.query("INSERT INTO sessions (digest,user_id,expires_at) VALUES ($1,$2,now()+interval '7 days')",
+      [sessionDigest(secret,value),user.id]);
+    await audit(tx,user.id,'start_local_admin_session',user.id,{});
+    return user.id;
+  });
+  return {name:cookieName,value,userId};
 }
 
 export function publicUser(u: User) {
-  return { id: u.id, email: u.email, displayName: u.display_name, role: u.role, verified: !!u.verified_at };
+  return { id: u.id, email: u.email, displayName: u.display_name, role: u.role, verified: !!u.verified_at,
+    ...(u.email === localAdminEmail ? {commandOnly:true} : {}) };
 }
 
 export function registerAuth(app: FastifyInstance, db: CampusDatabase, options: AuthOptions) {
   if (options.secret.length < 32) throw new Error('CAMPUS_AUTH_SECRET must have at least 32 characters');
-  const hash = (text: string) => createHmac('sha256', options.secret).update(text).digest('hex');
+  const hash = (text: string) => sessionDigest(options.secret,text);
   const sessionCookie = (token: string, maxAge: number) => cookieName + '=' + token +
     '; HttpOnly; SameSite=Lax; Path=/; Max-Age=' + maxAge + (options.secureCookies ? '; Secure' : '');
   const token = (request: FastifyRequest) => request.headers.cookie?.split(';')
@@ -152,7 +171,10 @@ export function registerAuth(app: FastifyInstance, db: CampusDatabase, options: 
       'SELECT u.* FROM users u JOIN sessions s ON u.id=s.user_id WHERE s.digest=$1 AND s.expires_at > now()',
       [hash(value)],
     );
-    return result.rows[0];
+    const user = result.rows[0];
+    if (user?.email === localAdminEmail && (!options.allowLocalAdminSession || user.role !== 'admin' ||
+        !['127.0.0.1','::1','::ffff:127.0.0.1'].includes(request.ip))) return undefined;
+    return user;
   }
 
   async function requireUser(request: FastifyRequest, reviewer = false) {
@@ -160,10 +182,6 @@ export function registerAuth(app: FastifyInstance, db: CampusDatabase, options: 
     if (!user) throw new ApiError(401, '请先登录。');
     if (reviewer && user.role === 'registered') throw new ApiError(403, '此操作需要审核权限。');
     return user;
-  }
-
-  function localAdminEnabled(request: FastifyRequest) {
-    return !!options.localTestAdmin && ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(request.ip);
   }
 
   function limitAttempt(request: FastifyRequest) {
@@ -211,12 +229,12 @@ export function registerAuth(app: FastifyInstance, db: CampusDatabase, options: 
 
   app.get('/api/auth/me', async (request) => {
     const user = await optional(request);
-    return { user: user ? publicUser(user) : null, emailEnabled: !!options.emailEnabled, localTestAdmin:localAdminEnabled(request) };
+    return { user: user ? publicUser(user) : null, emailEnabled: !!options.emailEnabled };
   });
   app.post('/api/auth/register', async (request,reply) => {
     limitAttempt(request);
     const data = body(request), email = emailAddress(data.email), password = passwordInput(data.password);
-    if (email === localAdminEmail) throw new ApiError(409,'该邮箱保留给本机测试环境。');
+    requireWebAccount(email);
     const name = typeof data.displayName === 'string' ? data.displayName.trim().slice(0,32) : '';
     if (!name) throw new ApiError(400,'请填写昵称。');
     const digest = await makePasswordDigest(password);
@@ -238,9 +256,9 @@ export function registerAuth(app: FastifyInstance, db: CampusDatabase, options: 
     limitAttempt(request);
     const data = body(request), password = passwordInput(data.password,1);
     const alias = typeof data.email === 'string' && data.email.trim().toLowerCase() === 'admin';
-    if (alias && !localAdminEnabled(request)) throw new ApiError(401,'邮箱或密码无效。');
-    const email = alias ? localAdminEmail : emailAddress(data.email);
-    if (email === localAdminEmail && !localAdminEnabled(request)) throw new ApiError(401,'邮箱或密码无效。');
+    if (alias) throw new ApiError(401,'邮箱或密码无效。');
+    const email = emailAddress(data.email);
+    if (email === localAdminEmail) throw new ApiError(401,'邮箱或密码无效。');
     const {rows} = await db.query<User & {password_digest: string | null}>(
       'SELECT ' + userColumns + ',password_digest FROM users WHERE email=$1',[email]);
     const user = rows[0];
@@ -255,6 +273,7 @@ export function registerAuth(app: FastifyInstance, db: CampusDatabase, options: 
   });
   app.post('/api/auth/password/change', async (request) => {
     const user = await requireUser(request);
+    requireWebAccount(user.email);
     limitAttempt(request);
     const data = body(request), password = passwordInput(data.newPassword);
     const digest = await makePasswordDigest(password);
@@ -274,12 +293,15 @@ export function registerAuth(app: FastifyInstance, db: CampusDatabase, options: 
   });
   app.post('/api/auth/code', async (request) => {
     requireEmail();
-    await issue(request, emailAddress(body(request).email), 'login');
+    const email = emailAddress(body(request).email);
+    requireWebAccount(email);
+    await issue(request,email,'login');
     return { sent: true };
   });
   app.post('/api/auth/confirm', async (request, reply) => {
     requireEmail();
     const data = body(request), email = emailAddress(data.email);
+    requireWebAccount(email);
     const session = randomBytes(32).toString('hex');
     const user = await db.transaction(async (connection) => {
       if (!await consume(connection, 'login', email, '', data.code)) return null;
@@ -307,7 +329,7 @@ export function registerAuth(app: FastifyInstance, db: CampusDatabase, options: 
         [inviteDigest(options.secret,invite)],
       );
       const grant = result.rows[0];
-      if (!grant) throw new ApiError(400,'邀请码无效或已过期。');
+      if (!grant || grant.email === localAdminEmail) throw new ApiError(400,'邀请码无效或已过期。');
       await connection.query("INSERT INTO users (id,email,display_name,role) VALUES ($1,$2,$3,'registered') ON CONFLICT(email) DO NOTHING",
         [randomUUID(),grant.email,grant.display_name]);
       const {rows} = await connection.query<User>('SELECT ' + userColumns + ' FROM users WHERE email=$1 FOR SHARE',[grant.email]);
