@@ -163,7 +163,9 @@ export class CampusWalker {
     const x = (right * Math.cos(angle) - forward * Math.sin(angle)) * stride;
     const y = (right * Math.sin(angle) + forward * Math.cos(angle)) * stride;
     const candidate: Point = [this.point[0] + x, this.point[1] + y];
-    if (!this.permits(candidate)) return;
+    const midpoint: Point = [this.point[0] + x / 2, this.point[1] + y / 2];
+    if (!this.permits(candidate) || (stride > .55 && !this.permits(midpoint)) ||
+        Math.abs(this.elevation(candidate) - this.elevation(this.point)) > .95) return;
     this.point = candidate;
     this.avatar.rotation.y = Math.atan2(-x, y);
     this.place();
@@ -178,7 +180,7 @@ export class CampusWalker {
     const depth = nearby ? entranceCoordinates(nearby,this.point)[1] : 2;
     const blend = THREE.MathUtils.clamp(depth/1.55,0,1);
     this.avatar.scale.setScalar(THREE.MathUtils.lerp(.9,1.8,THREE.MathUtils.clamp(depth/2,0,1)));
-    const grade=this.elevation(this.point)+.96;
+    const grade=this.elevation(this.point);
     this.avatar.position.set(x,nearby ? THREE.MathUtils.lerp(nearby.base,grade,blend) : grade,-y);
     this.moveCamera(this.avatar.position);
   }

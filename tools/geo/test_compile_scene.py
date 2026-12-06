@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from compile_scene import building_height
-from geometry import area_and_center, closed_ring, oriented_ring, osm_polygons, signed_twice_area
+from geometry import area_and_center, closed_ring, contains, oriented_ring, osm_polygons, signed_twice_area
 from terrain import clean_terrain, sample_height
 
 
@@ -46,7 +46,9 @@ class GeometryTest(unittest.TestCase):
         )
         self.assertEqual(len(repairs), 1)
         self.assertEqual(terrain["heights"], [8, 4, 8, 16])
-        self.assertEqual(sample_height(terrain, 1, 1), 9)
+        self.assertEqual(sample_height(terrain, 1, 1), 12)
+        self.assertEqual(sample_height(terrain, 1.5, 1.5), 8)
+        self.assertEqual(sample_height(terrain, .5, .5), 10)
 
 
 class RebuildTest(unittest.TestCase):
@@ -80,7 +82,7 @@ class RebuildTest(unittest.TestCase):
             self.assertEqual(by_source["osm:way/286742960"]["name"], "风雨操场")
             self.assertNotIn("风雨操场", by_source["osm:way/426074847"].get("aliases", []))
             self.assertEqual(quality["campusHeightSources"], {
-                "3d_globfp": 4, "estimate": 59, "osm_levels": 2, "photo_estimate": 34,
+                "3d_globfp": 4, "estimate": 56, "osm_levels": 2, "photo_estimate": 37,
             })
             self.assertEqual(sum(building.get("checked", False) for building in buildings), 57)
             self.assertEqual(by_source["osm:way/286743132"]["name"], "学2")
@@ -117,6 +119,54 @@ class RebuildTest(unittest.TestCase):
                                max(ground["plan"][1] for ground in rows[4][1]) + 25)
             turf = [sample_height(scene["terrain"], x, y) for x in [-36, 15] for y in [47, 130]]
             self.assertLess(max(turf) - min(turf), 0.35)
+            site = scene["site"]
+            platform = next(terrace for terrace in site["terraces"] if terrace["id"] == "gym-forecourt")
+            stands = [stairs for stairs in site["stairs"] if "seating" in stairs]
+            self.assertEqual(len(stands), 5)
+            self.assertTrue(all(stand["top"] == platform["height"] for stand in stands))
+            self.assertGreater(platform["height"], max(turf) + 3)
+            hill_levels = [sample_height(scene["terrain"], -126, north) for north in (193, 218, 250, 290)]
+            self.assertTrue(all(a + 2 < b for a, b in zip(hill_levels, hill_levels[1:])))
+            streets = scene["streets"]
+            self.assertTrue({"osm:way/658166237", "osm:way/658166238"} <= set(streets["coveredRoads"]))
+            paving = [closed_ring(map(tuple, surface["outline"])) for surface in streets["surfaces"]
+                      if surface["material"] in ("stone", "mosaic")]
+            for south, north in [((199.4, -431), (198.45, -393)), ((198.45, -393), (197.8, -370)),
+                                 ((197.8, -370), (196.0, -319)), ((196.0, -319), (195.8, -307))]:
+                for i in range(101):
+                    point = tuple(a + (b - a) * i / 100 for a, b in zip(south, north))
+                    self.assertTrue(any(contains(point, outline) for outline in paving), point)
+            avenue = next(road for road in scene["roads"] if road["id"] == "south-gate-avenue")
+            self.assertTrue(streets["roads"][avenue["id"]]["fourLanes"])
+            outside = next(road for road in scene["roads"] if road["id"] == "osm:way/528931777")
+            self.assertEqual(avenue["points"][0], outside["points"][0])
+            self.assertEqual(sum(rail.get("courtScreen", False) for rail in site["railings"]), 2)
+            waterfront = next(terrace for terrace in site["terraces"] if terrace.get("overWater"))
+            self.assertGreater(waterfront["height"], scene["waterLevels"]["osm:way/110497597"])
+            plaza_steps = [flight for flight in site["stairs"] if "lowerEdge" in flight and flight["lower"][1] > -205]
+            self.assertEqual(len(plaza_steps), 2)
+            self.assertEqual(plaza_steps[0]["top"], plaza_steps[1]["bottom"])
+            self.assertTrue(all(len(flight["lowerEdge"]) > 4 for flight in plaza_steps))
+            roofs = by_source["osm:way/228341941"]["model"]["volumes"]
+            self.assertEqual(sum("roofRise" in volume for volume in roofs), 1)
+            wentian = by_source["osm:way/286743100"]["model"]["volumes"]
+            beds = [(bed, closed_ring(map(tuple, volume["ring"])))
+                    for volume in wentian for bed in volume.get("roofBeds", [])]
+            self.assertEqual(len(beds), 16)
+            self.assertTrue(all(contains(point, outline) for bed, outline in beds for point in bed))
+            courts = {terrace["id"]: terrace for terrace in site["terraces"]}
+            self.assertLess(courts["xuesi-court-stair-turn"]["height"],courts["xuesi-court-landing"]["height"])
+            self.assertLess(courts["wentian-lower-court"]["height"],courts["wentian-upper-court"]["height"])
+            self.assertTrue(any(road["id"] == "haiyang-campus-road" for road in scene["roads"]))
+            self.assertTrue(any(volume.get("hemisphericalRoof")
+                                for volume in by_source["osm:way/431877035"]["model"]["volumes"]))
+            for steps in (flight for flight in site["stairs"] if flight.get("stoneSides")):
+                self.assertGreater(steps["top"] - steps["bottom"], .5)
+                for i in range(steps["steps"]):
+                    progress = (i + .5) / steps["steps"]
+                    point = [a + (b - a) * progress for a, b in zip(steps["lower"], steps["upper"])]
+                    tread = steps["bottom"] + (steps["top"] - steps["bottom"]) * (i + 1) / steps["steps"]
+                    self.assertLess(sample_height(scene["terrain"], *point), tread)
             self.assertTrue(by_source["osm:way/424022835"]["campus"])
             self.assertEqual(by_source["osm:way/424022835"]["entrances"], [])
             self.assertTrue({"track", "football", "tennis", "basketball"}.issubset(

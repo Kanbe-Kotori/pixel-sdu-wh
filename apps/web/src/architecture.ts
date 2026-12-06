@@ -1,9 +1,10 @@
 import {CanvasTexture, Color, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace} from 'three';
 import {boxRing, modelScale, volumePolygons, type BuildingVolume, type CampusFixture, type CampusSign} from '../../../packages/contracts/architecture';
 import {entranceCoordinates, entrancePosition, type BuildingEntrance} from '../../../packages/contracts/entrances';
-import {groundHeight, type Building, type CampusScene, type Point} from '../../../packages/contracts/scene';
+import {groundHeight, insideRing, type Building, type CampusScene, type Point} from '../../../packages/contracts/scene';
 import {MeshBuilder, closeTo, color, interpolate, triangulate, vertex, type Vertex} from './mesh';
 import {avatarParts} from './avatar';
+import {groundPainter, stroke} from './ground-painter';
 
 type WallRect = {left:number; right:number; low:number; high:number};
 const samePoint = (a: Point,b: Point) => closeTo(a,b) < .02;
@@ -80,7 +81,7 @@ function facade(
             band(start+inset,end-inset,bottom,jamb,tint,offset);
             for (let step=0;step<6;step++) {
               const upper=(step+.5)/6, cap=width*(1-Math.sqrt(1-upper*upper))*.5;
-              band(start+inset+cap,end-inset-cap,jamb+(head-jamb)*step/6,jamb+(head-jamb)*upper,tint,offset);
+              band(start+inset+cap,end-inset-cap,jamb+(head-jamb)*step/6,jamb+(head-jamb)*(step+1)/6,tint,offset);
             }
           };
           arch(0,low,high,wall.clone().multiplyScalar(.83*light),.07);
@@ -155,6 +156,108 @@ function overhang(ring: Point[], distance: number): Point[] {
   return [...outer,outer[0]];
 }
 
+function drawOpenGallery(mesh: MeshBuilder, a: Point, b: Point, base: number, top: number,
+  ground: (point: Point) => number, wall: Color, glass: Color, volume: BuildingVolume, scale: number) {
+  const length=closeTo(a,b);
+  const depth=1.65;
+  const floors=volume.floors ?? 2;
+  const upper=base+(volume.galleryFloor ?? (top-base)/floors/scale)*scale;
+  const storey=(top-upper)/(floors-1);
+  const edge=(t: number,y: number,inset=0) => {
+    const [x,z]=interpolate(a,b,t);
+    return vertex([x-(b[1]-a[1])*inset/length,z+(b[0]-a[0])*inset/length],y);
+  };
+  const face=(left: number,right: number,low: number,high: number,inset: number,tint: Color) =>
+    mesh.quad(edge(left,low,inset),edge(right,low,inset),edge(right,high,inset),edge(left,high,inset),tint);
+  mesh.quad(vertex(a,ground(a)),vertex(b,ground(b)),edge(1,upper),edge(0,upper),wall);
+  face(.13,.87,base+.92,upper-.45,-.05,glass);
+  const access=volume.galleryAccess;
+  const along=access ? ((access.point[0]-a[0])*(b[0]-a[0])+(access.point[1]-a[1])*(b[1]-a[1]))/(length*length) : -1;
+  const onEdge=access&&along>0&&along<1&&closeTo(access.point,interpolate(a,b,along))<.48;
+  for(let i=1;i<floors;i++) {
+    const floor=upper+(i-1)*storey, ceiling=floor+storey-.27;
+    const outer=.40;
+    face(0,1,floor,floor+outer,0,wall);
+    face(0,1,ceiling,ceiling+.27,0,wall);
+    face(0,1,floor,ceiling,depth,wall.clone().multiplyScalar(.63));
+    face(.12,.88,floor+.32,ceiling-.39,depth-.055,glass.clone().multiplyScalar(.7));
+    mesh.quad(edge(0,floor+outer),edge(1,floor+outer),edge(1,floor+outer,depth),edge(0,floor+outer,depth),wall);
+    const halfPost=Math.min(.045,.15/length), spans=Math.ceil(length/7);
+    const opening=(t: number) => i===1&&onEdge&&Math.abs(t-along)<(access.width/2+.17)/length;
+    for(let post=0;post<=spans;post++) {
+      const t=post/spans;
+      if(opening(t)) continue;
+      const left=Math.max(0,t-halfPost),right=Math.min(1,t+halfPost);
+      face(left,right,floor+outer,ceiling,0,wall);
+      mesh.quad(edge(right,floor+outer),edge(right,floor+outer,depth),edge(right,ceiling,depth),edge(right,ceiling),wall);
+    }
+    const trim=color(0x76817b);
+    const railSections=i===1&&onEdge ? [[.035,along-access.width/(2*length)],[along+access.width/(2*length),.965]] : [[.035,.965]];
+    for(const [from,to] of railSections) {
+      if(to<=from) continue;
+      for(const rise of [.60,.79,.98]) face(from,to,floor+rise,floor+rise+.045,.08,trim);
+      const posts=Math.ceil((to-from)*length/2.05);
+      for(let post=0;post<=posts;post++) {
+        const t=from+(to-from)*post/posts;
+        const width=.031/length;
+        face(t-width,t+width,floor+outer,floor+1.025,.08,trim);
+      }
+    }
+  }
+}
+
+function drawRoofProfile(mesh: MeshBuilder, ring: Point[], base: number, top: number, wall: Color, roof: Color, profile: NonNullable<BuildingVolume['profile']>) {
+  const corners = ring.slice(0,-1);
+  const center = interpolate(corners[0],corners[2],.5);
+  const inset = (rate: number) => corners.map(point => interpolate(point,center,rate));
+  function solid(lower: Point[], upper: Point[], low: number, high: number) {
+    for (let i=0;i<4;i++) {
+      const next = (i+1)%4;
+      mesh.quad(vertex(lower[i],low),vertex(lower[next],low),vertex(upper[next],high),vertex(upper[i],high),
+        wall.clone().multiplyScalar(1-i%2*.12));
+    }
+    const [a,b,c,d] = upper.map(point => vertex(point,high));
+    mesh.quad(a,b,c,d,roof);
+  }
+  if (profile === 'hip') {
+    solid(corners,inset(.78),base,top);
+    return;
+  }
+  if (profile === 'splayed-piers') {
+    const head = inset(.49), ledge = base+(top-base)*.77;
+    const pier = (edge: Point[], i: number) => {
+      const a = edge[i], b = interpolate(a,edge[(i+1)%4],.19), d = interpolate(a,edge[(i+3)%4],.19);
+      return [a,b,[b[0]+d[0]-a[0],b[1]+d[1]-a[1]] as Point,d];
+    };
+    for (let i=0;i<4;i++) solid(pier(corners,i),pier(head,i),base,ledge);
+    solid(head,inset(.53),ledge,top);
+    return;
+  }
+  const spring = base+(top-base)*.64, archRise = (top-base)*.24;
+  const inside = inset(.135);
+  for (let i=0;i<4;i++) {
+    const j = (i+1)%4;
+    const edge = (t: number, height: number, inner = false) =>
+      vertex(interpolate(inner ? inside[i] : corners[i],inner ? inside[j] : corners[j],t),height);
+    const shade = wall.clone().multiplyScalar(1-i%2*.13);
+    for (const [from,to] of [[0,.17],[.83,1]]) {
+      mesh.quad(edge(from,base),edge(to,base),edge(to,top),edge(from,top),shade);
+    }
+    for (const t of [.17,.83]) {
+      mesh.quad(edge(t,base),edge(t,base,true),edge(t,spring,true),edge(t,spring),shade);
+    }
+    for (let segment=0;segment<10;segment++) {
+      const t = segment*Math.PI/10, u = (segment+1)*Math.PI/10;
+      const a = .5-.33*Math.cos(t), b = .5-.33*Math.cos(u);
+      const low = spring+Math.sin(t)*archRise, high = spring+Math.sin(u)*archRise;
+      mesh.quad(edge(a,low),edge(b,high),edge(b,top),edge(a,top),shade);
+      mesh.quad(edge(a,low),edge(a,low,true),edge(b,high,true),edge(b,high),shade.clone().multiplyScalar(.8));
+    }
+  }
+  const [a,b,c,d] = corners.map(point => vertex(point,top));
+  mesh.quad(a,b,c,d,roof);
+}
+
 export function drawArchitecture(mesh: MeshBuilder, building: Building, terrain: CampusScene['terrain'], entrances: BuildingEntrance[]) {
   const model = building.model!;
   const scale = modelScale(building);
@@ -173,10 +276,56 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, terrain:
     const top = building.base + volume.top*scale;
     const wall = new Color(volume.wall ?? model.wall);
     const roof = new Color(volume.roof ?? model.roof);
+    if (volume.profile && volume.box) {
+      drawRoofProfile(mesh,boxRing(volume.box),base,top,wall,roof,volume.profile);
+      continue;
+    }
     for (const polygon of volumePolygons(building,volume)) {
       const [shell,...holes] = polygon;
       const roofRings = volume.eaves ? [overhang(shell,volume.eaves),...holes] : polygon;
-      for (const [a,b,c] of triangulate(roofRings)) mesh.triangle(vertex(a,top),vertex(b,top),vertex(c,top),roof);
+      if (volume.roofRise) {
+        const ring = roofRings[0];
+        const middle: Point = ring.slice(0,-1).reduce(([x,y], [u,v]) =>
+          [x+u/(ring.length-1),y+v/(ring.length-1)], [0,0] as Point);
+        const bands = volume.hemisphericalRoof ? [0,.309,.588,.809,.951,1] : [0,.22,.43,.64,.81,.96,1];
+        const rise = volume.roofRise * scale;
+        const roofPoint = (edge: Point, radius: number) => {
+          const lift = volume.hemisphericalRoof ? Math.sqrt(1-radius*radius) : Math.cos(radius*Math.PI/2);
+          return vertex(interpolate(middle,edge,radius),top+lift*rise);
+        };
+        for (let band=1;band<bands.length;band++) {
+          const from = bands[band-1], to = bands[band];
+          for (let i=1;i<ring.length;i++) {
+            const a = ring[i-1], b = ring[i];
+            const [dx,dy] = interpolate(a,b,.5).map((value, index) => value - middle[index]);
+            const edge = Math.hypot(dx,dy) || 1;
+            const lighting = 1 + (.13 * dy - .22 * dx) / edge * (from + to) * .5;
+            const tint = band === bands.length-1 ? color(0xafb9b7) : roof.clone().multiplyScalar(lighting);
+            if (!from) mesh.triangle(roofPoint(a,0),roofPoint(a,to),roofPoint(b,to),tint);
+            else mesh.quad(roofPoint(a,from),roofPoint(a,to),roofPoint(b,to),roofPoint(b,from),tint);
+          }
+        }
+      } else {
+        for (const [a,b,c] of triangulate(roofRings)) mesh.triangle(vertex(a,top),vertex(b,top),vertex(c,top),roof);
+      }
+      for (const [index,bed] of (volume.roofBeds ?? []).entries()) {
+        const ring = [...bed,bed[0]];
+        const lip = overhang(ring,.2);
+        const grass = color([0x758951,0x83915a,0x8f8b57][index%3]);
+        const border = color(0xb0afa2);
+        for (const [a,b,c] of triangulate([ring])) {
+          mesh.triangle(vertex(a,top+.13),vertex(b,top+.13),vertex(c,top+.13),grass);
+        }
+        for (let i=1;i<ring.length;i++) {
+          mesh.quad(vertex(lip[i-1],top+.19),vertex(lip[i],top+.19),vertex(ring[i],top+.19),vertex(ring[i-1],top+.19),border);
+          mesh.quad(vertex(lip[i-1],top),vertex(lip[i],top),vertex(lip[i],top+.19),vertex(lip[i-1],top+.19),border.clone().multiplyScalar(.75));
+        }
+      }
+      for (const [foot,anchor,rise] of volume.canopyStays ?? []) {
+        const [a,b,c,d] = stroke(foot,anchor,.13);
+        mesh.quad(vertex(a,top),vertex(b,top+rise*scale),vertex(c,top+rise*scale),vertex(d,top),color(0xb3b9b6));
+        mesh.quad(vertex(a,top-.07),vertex(b,top+rise*scale-.07),vertex(b,top+rise*scale),vertex(a,top),color(0x7a8988));
+      }
       if (volume.bottom) {
         for (const [a,b,c] of triangulate(polygon)) mesh.triangle(vertex(a,base),vertex(b,base),vertex(c,base),wall.clone().multiplyScalar(0.62));
       }
@@ -189,6 +338,12 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, terrain:
           const ground = (point: Point) => volume.bottom ? base : Math.min(base-0.15,groundHeight(terrain,...point)-0.25);
           const cuts = portals.flatMap((entry) => portalCut(a,b,entry) ?? []);
           const tint = wall.clone().multiplyScalar(light);
+          const gallery = volume.galleryEdges?.some(([p,q]) =>
+            (samePoint(a,p)&&samePoint(b,q))||(samePoint(a,q)&&samePoint(b,p)));
+          if (gallery && volume.floors && !cuts.length) {
+            drawOpenGallery(mesh,a,b,base,top,ground,tint,glass,volume,scale);
+            continue;
+          }
           for (const entry of entrances) {
             if (entry.recess?.volume !== volume || !samePoint(a,entry.recess.edge[0]) || !samePoint(b,entry.recess.edge[1])) continue;
             const along = closeTo(a,entry.point)/length;
@@ -235,7 +390,10 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, terrain:
 
 function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
   const [x,y] = prop.at;
-  const base = groundHeight(scene.terrain,x,y) + 0.12;
+  const axisMonument = scene.streets && (prop.landmarkId === 'hang-sculpture' || prop.landmarkId === 'motto-stone');
+  const floor = scene.site?.terraces.find(({outline}) => insideRing(prop.at,outline))?.height;
+  const base = floor === undefined ? groundHeight(scene.terrain,x,y) + (axisMonument || prop.kind === 'pergola' ? .99 : .12)
+    : floor - (prop.kind === 'flagpole' ? .82 : 0);
   const angle = (prop.bearing ?? 0)*Math.PI/180;
   const c = Math.cos(angle), s = Math.sin(angle);
   const w = prop.width/2, d = prop.depth/2, h = prop.height;
@@ -250,34 +408,107 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
     }
   }
   const tint = prop.tint ? new Color(prop.tint) : color(0xb8a594);
-  if (prop.kind === 'plaza-star' || prop.kind === 'plaza-compass') {
-    const compass = prop.kind === 'plaza-compass';
-    const mark = (angle:number, radius:number, raise:number) => {
-      const point: Point = [x+Math.cos(angle)*w*radius,y+Math.sin(angle)*d*radius];
-      return vertex(point,groundHeight(scene.terrain,...point)+raise);
-    };
-    if (compass) {
-      const slate = color(0x626465);
-      for (let i=0;i<32;i++) {
-        const a=i*Math.PI/16, b=(i+1)*Math.PI/16;
-        mesh.quad(mark(a,.953,1.13),mark(a,1,1.13),mark(b,1,1.13),mark(b,.953,1.13),slate);
-      }
-      for (let i=0;i<8;i++) {
-        const a=i*Math.PI/4;
-        for (let j=0;j<6;j++) {
-          const near=.30+j*.109, far=near+.109;
-          const edge=(radius:number)=>.025+.01*(.954-radius)/.654;
-          mesh.quad(mark(a-edge(near),near,1.14),mark(a-edge(far),far,1.14),
-            mark(a+edge(far),far,1.14),mark(a+edge(near),near,1.14),slate);
-        }
+  if (prop.kind === 'streetlight' || prop.kind === 'plaza-light') {
+    const silver = color(0xb6b9ae), light = color(0xe3dfc9);
+    if (prop.kind === 'plaza-light') {
+      block(-.065,.065,0,h-.1,-.065,.065,silver);
+      block(-w,w,h-.22,h,-d,d,color(0x565e5c));
+      block(-w*.86,w*.86,h-.235,h-.219,-d*.81,d*.81,light);
+    } else {
+      block(-w,-w+.15,0,h,-.07,.07,silver);
+      block(-w-.018,-w+.168,.52,h*.4,-.087,.087,color(0x496a87));
+      block(-w,w*.72,h-.11,h,-.063,.063,silver);
+      block(w*.38,w,h-.185,h-.05,-d,d,color(0x555f5e));
+      block(w*.42,w*.97,h-.21,h-.183,-d*.82,d*.82,light);
+    }
+    return;
+  }
+  if (prop.kind === 'plaza-compass') {
+    const paint = groundPainter(mesh,scene.terrain);
+    const slate = color(0x4d5051), rim = color(0x837e72), granite = color(0xb8b3a7);
+    const polar = (radius: number, angle: number): Point => [x + w * radius * Math.cos(angle),y + d * radius * Math.sin(angle)];
+    const sector = (a: number,b: number,lo: number,hi: number,rise: number,tone: Color) =>
+      paint([polar(lo,a),polar(hi,a),polar(hi,b),polar(lo,b)],rise,tone);
+    paint([[x-w*1.11,y-d*1.11],[x+w*1.11,y-d*1.11],[x+w*1.11,y+d*1.11],[x-w*1.11,y+d*1.11]],1.037,color(0xc6c1b4));
+    for (const side of [-1,1]) {
+      for (let i=-4;i<=4;i++) {
+        const inset = i*.249;
+        const square = (a: number,b: number) => paint([[a-.19,b-.21],[a+.19,b-.21],[a+.19,b+.21],[a-.19,b+.21]],1.046,rim);
+        square(x+w*inset,y+side*d*1.084);
+        if (Math.abs(i)<4) square(x+side*w*1.084,y+d*inset);
       }
     }
-    const radius = compass ? .335 : 1;
+    const delta = Math.PI / 32;
+    for (let i=0;i<64;i++) {
+      const a=i*delta, b=a+delta;
+      sector(a,b,.951,1,1.11,slate);
+      sector(a+.008,b-.008,.966,.985,1.118,rim);
+      sector(a,b,.709,.733,1.111,slate);
+      sector(a,b,.276,.337,1.112,slate);
+      sector(a,b,.075,.275,1.075,granite);
+      sector(a,b,0,.071,1.11,slate);
+    }
+    for (let i=0;i<8;i++) {
+      const a = i*Math.PI/4;
+      sector(a-.036,a+.036,.315,.728,1.113,slate);
+      for (let mark=0;mark<3;mark++) {
+        const tick = a + .14 + mark * .195;
+        sector(tick-.012,tick+.012,.766,mark===1?.928:.877,1.112,slate);
+      }
+      const center=polar(.538,a+Math.PI/8);
+      const corners = i%2 ? 4 : 12;
+      const grate=Array.from({length:corners},(_,j):Point=>{
+        const angle = j*2*Math.PI/corners+(i%2 ? Math.PI/4 : 0);
+        return [center[0]+.81*Math.cos(angle),center[1]+.81*Math.sin(angle)];
+      });
+      paint(grate,1.112,slate);
+      paint(grate.map(point => interpolate(center,point,.61)),1.117,rim);
+      paint(grate.map(point => interpolate(center,point,.43)),1.12,slate);
+    }
+    for (let i=0;i<12;i++) {
+      const a=i*Math.PI/6;
+      paint([[x,y],polar(.157,a-.23),polar(.252,a-.115),polar(.268,a),polar(.252,a+.115),polar(.157,a+.23)],1.093,tint);
+    }
+    return;
+  }
+  if (prop.kind === 'plaza-star') {
+    const mark = (angle:number, radius:number, raise:number) => {
+      const point: Point = [x+Math.cos(angle)*w*radius,y+Math.sin(angle)*d*radius];
+      return vertex(point,floor === undefined ? groundHeight(scene.terrain,...point)+raise : floor+.021);
+    };
+    const radius = 1;
     for (let i=0;i<8;i++) {
       const a=i*Math.PI/4;
       const p=mark(a,0,1.11), outer=mark(a,radius*(i%2 ? .81 : 1),1.11);
       mesh.triangle(p,mark(a-Math.PI/8,radius*.41,1.11),outer,tint);
       mesh.triangle(p,outer,mark(a+Math.PI/8,radius*.41,1.11),tint.clone().multiplyScalar(1.18));
+    }
+    return;
+  }
+  if (prop.kind === 'bench') {
+    const iron = color(0x565851), wood = color(0x765e4e);
+    for (const leg of [-w*.66,w*.66]) {
+      block(leg-.07,leg+.07,0,h*.48,-d*.68,d*.74,iron);
+      block(leg-.06,leg+.06,h*.43,h,-d,-d*.71,iron);
+    }
+    for (const position of [-.56,-.19,.19,.56]) block(-w,w,h*.47,h*.54,(position-.15)*d,(position+.15)*d,wood);
+    for (const rise of [.69,.82,.95]) block(-w,w,(rise-.045)*h,(rise+.04)*h,-d,-d*.75,wood);
+    return;
+  }
+  if (prop.kind === 'pergola') {
+    const stem = color(0xb5a793), trellis = color(0x81745f);
+    const foliage = [0x62764a,0x73824c,0x778348].map(color);
+    for (const side of [-1,1]) {
+      const u=side*(w-.18);
+      for (const v of [-.92,-.31,.31,.92]) block(u-.13,u+.13,0,h-.15,v*d-.13,v*d+.13,stem);
+      block(u-.09,u+.09,h-.26,h-.12,-d,d,trellis);
+    }
+    for (let i=0;i<13;i++) {
+      const v=-d+2*d*i/12;
+      block(-w,w,h-.13,h-.015,v-.066,v+.066,trellis);
+      if (i%4===3) continue;
+      const u=i%3===0 ? -w+.17 : 0;
+      block(u-w*.66,u+w*.66,h-.025,h+.08+(i%3)*.07,v-.26,v+.32,foliage[i%3]);
     }
     return;
   }
@@ -384,16 +615,19 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
     return;
   }
   if (prop.kind === 'hang') {
-    block(-w,w,0,0.85,-d,d,color(0x555351));
+    block(-w*1.04,w*1.04,0,.16,-d*1.04,d*1.04,color(0x626267));
+    block(-w,w,.16,.96,-d,d,color(0x3e4040));
     const red = color(0xa82939);
     const curves = [
       [[-.22,.12,.27],[-.64,.28,.23],[-.72,.48,.19],[-.59,.64,.15],[-.31,.77,.12],[.01,.86,.078],[.33,.93,.046],[.56,1,.01]],
       [[-.2,.10,.29],[.37,.19,.25],[.58,.34,.21],[.42,.51,.15],[.12,.68,.092],[-.26,.83,.012]],
+      [[.02,.11,.16],[.47,.25,.14],[.72,.44,.12],[.68,.56,.09],[.55,.69,.015]],
     ];
     curves.forEach((curve,side) => {
       const face = (i: number, edge: number, thickness: number) => {
         const [u,z,radius] = curve[i];
-        return at((u + edge*radius)*w,thickness*d*(0.68-z*0.36)+(side ? 0.24 : -0.24)*d,z*h);
+        const offset = [-.24,.24,.46][side];
+        return at((u + edge*radius)*w,thickness*d*((side === 2 ? .49 : .68)-z*.36)+offset*d,z*h);
       };
       for (let i = 1; i < curve.length; i++) {
         for (const back of [-1,1]) mesh.quad(face(i-1,-1,back),face(i-1,1,back),face(i,1,back),face(i,-1,back),
@@ -425,7 +659,7 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
   }
 }
 
-function signMesh(scene: CampusScene, sign: CampusSign) {
+function signMesh(sign: CampusSign, base: number) {
   const [width,height] = sign.size;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(width*48);
@@ -447,7 +681,7 @@ function signMesh(scene: CampusScene, sign: CampusSign) {
   texture.magFilter = NearestFilter;
   const [x,y] = sign.at;
   const signFace = new Mesh(new PlaneGeometry(width,height),new MeshBasicMaterial({map:texture,alphaTest:.36}));
-  signFace.position.set(x,groundHeight(scene.terrain,x,y)+sign.elevation,-y);
+  signFace.position.set(x,base+sign.elevation,-y);
   signFace.rotation.y = (sign.bearing ?? 0)*Math.PI/180;
   return signFace;
 }
@@ -456,6 +690,9 @@ export function createFixtures(scene: CampusScene) {
   const mesh = new MeshBuilder();
   for (const prop of scene.fixtures ?? []) fixture(mesh,scene,prop);
   const group = mesh.chunked();
-  group.add(...(scene.signs ?? []).map((sign) => signMesh(scene,sign)));
+  for (const sign of scene.signs ?? []) {
+    const building = sign.buildingId && scene.buildings.find(({id}) => id === sign.buildingId);
+    group.add(signMesh(sign,building ? building.base : groundHeight(scene.terrain,...sign.at)));
+  }
   return group;
 }

@@ -4,11 +4,12 @@ import argparse
 from collections import Counter
 from hashlib import sha256
 import json
+from math import hypot
 from pathlib import Path
 import re
 
 from geometry import area_and_center, contains, local_projection, oriented_ring, osm_coordinates, osm_polygons
-from terrain import clean_terrain, grade_sports_terrain, sample_height
+from terrain import clean_terrain, cut_terrain, grade_avenue, grade_sports_terrain, sample_height, subdivide_terrain
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
@@ -69,16 +70,27 @@ def land_kind(tags):
     return None
 
 
-def build(osm, dem, configuration, ownership, environment, notes, travel_points, open_heights, landmarks, sports_grades=()):
+def build(osm, dem, configuration, ownership, environment, notes, travel_points, open_heights, landmarks, sports_grades=(), site_cuts=(), waterfront=None):
     origin = configuration["origin"]
     project = local_projection(origin)
     terrain, repairs = clean_terrain(dem, project)
     terrain = grade_sports_terrain(terrain, sports_grades)
+    if site_cuts:
+        terrain = grade_sports_terrain(subdivide_terrain(terrain), site_cuts, cut_only=True)
     features = sorted(osm["elements"], key=osm_key)
     by_key = {osm_key(feature): feature for feature in features}
     way_geometry = {
         feature["id"]: feature.get("geometry") for feature in features if feature["type"] == "way"
     }
+    if waterfront:
+        for source, level in waterfront['waterLevels'].items():
+            for polygon in osm_polygons(by_key[source], way_geometry):
+                ring = [project(*point) for point in polygon[0]]
+                terrain = cut_terrain(terrain, ring, level - .28, 7, closed=True)
+        for path in waterfront['promenades']:
+            terrain = cut_terrain(terrain, path['points'], path['height'] - .28, 4.5, clearance=4)
+        approach, gate, *_ = [project(*point) for point in osm_coordinates(by_key[waterfront['splitRoad']]['geometry'])]
+        terrain = grade_avenue(terrain, gate, approach, waterfront['roadProfile']['width'] / 2)
     boundary = [project(*point) for point in osm_polygons(by_key[configuration["campusBoundary"]], way_geometry)[0][0]]
     buildings, roads, land, id_map = [], [], [], {}
     missing_geometry = []
@@ -236,12 +248,14 @@ def apply_photo_models(scene, curation):
                 raise ValueError(f"Photo model volume is inverted: {key}")
             if "ring" in volume:
                 volume["ring"] = ring(volume["ring"])
+            if "roofBeds" in volume:
+                volume["roofBeds"] = [ring(points)[:-1] for points in volume["roofBeds"]]
         if "passages" in model:
             model["passages"] = [ring(points) for points in model["passages"]]
         building["model"] = model
         prefer_observed_levels = key in photo_height_preferred and building["heightSource"] == "3d_globfp"
         if prefer_observed_levels or building["heightSource"] in ("estimate", "photo_estimate", "imagery_estimate"):
-            building["height"] = max(volume["top"] for volume in model["volumes"])
+            building["height"] = max(volume["top"] + volume.get("roofRise", 0) for volume in model["volumes"])
             if prefer_observed_levels or building["heightSource"] == "estimate":
                 building["heightSource"] = "photo_estimate"
 
@@ -281,11 +295,93 @@ def apply_sports_grounds(scene, curation):
                 "plan": [round(x + i*repeat["east"], 2), round(y + i*repeat["north"], 2), *rest]})
 
 
+def apply_campus_site(scene, curation):
+    scene["terrain"] = grade_sports_terrain(scene["terrain"], curation.get("courtyardGrades", ()))
+    terraces = {terrace["id"]: terrace for terrace in curation["terraces"]}
+    stairs = []
+    for entry in curation["stairs"]:
+        stair = entry.copy()
+        terrace = terraces[stair.pop("terrace")]
+        if stair["bottom"] >= terrace["height"] or stair["steps"] < 1 or stair["lower"] == stair["upper"]:
+            raise ValueError(f"Invalid stair leading to {terrace['id']}")
+        stairs.append({**stair, "top": terrace["height"]})
+    scene["site"] = {"terraces": list(terraces.values()), "stairs": stairs, "treeRows": curation["treeRows"],
+                     "railings": curation.get("railings", []),
+                     "waterPlants": curation.get("waterPlants", [])}
+    scene["groundDetails"].extend(curation["paving"])
+
+
+def apply_street_details(scene, curation):
+    overrides = curation["roadAlignments"]
+    roads = {road["id"]: road for road in scene["roads"]}
+    for road in curation.get("addedRoads", []):
+        if road["id"] in roads or len(road["points"]) < 2:
+            raise ValueError(f"Invalid new road: {road['id']}")
+        scene["roads"].append(road)
+        roads[road["id"]] = road
+    for key, points in overrides.items():
+        roads[key]["points"] = points
+    for key in (*curation["roads"], *curation["coveredRoads"]):
+        if key not in roads:
+            raise ValueError(f"Missing road for street detail: {key}")
+    scene["streets"] = {key: value for key, value in curation.items()
+                        if key not in {"roadAlignments", "addedRoads", "fixtures", "treeRows"}}
+    scene["fixtures"].extend(curation["fixtures"])
+    scene["site"]["treeRows"].extend(curation["treeRows"])
+
+
+def apply_south_gate(scene, source):
+    scene['waterLevels'] = source['waterLevels']
+    land = {feature['id']: feature for feature in scene['land']}
+    for lake_id, park_id in source['lakeParks'].items():
+        for shoreline, *_ in land[lake_id]['polygons']:
+            park = next((polygon for polygon in land[park_id]['polygons']
+                         if all(contains(point, polygon[0]) for point in shoreline)), None)
+            if park is None:
+                raise ValueError(f"The landscaped area does not surround {lake_id}")
+            park.append(oriented_ring(shoreline, False))
+    road = next(road for road in scene['roads'] if road['id'] == source['splitRoad'])
+    approach, gate, *outside = road['points']
+    road['points'] = [gate, *outside]
+    connector = next(road for road in scene['roads'] if road['id'] == source['connector'])
+    scene['roads'].append({**road, 'id': 'south-gate-avenue', 'points': [gate, approach, connector['points'][0]]})
+    scene['streets']['roads']['south-gate-avenue'] = source['roadProfile']
+    scene['streets']['coveredRoads'].append(connector['id'])
+    scene['streets']['surfaces'].extend(source['surfaces'])
+    scene['streets']['crossings'].extend(source['crossings'])
+    scene['site']['treeRows'].extend(source['treeRows'])
+    scene['fixtures'].extend(source['fixtures'])
+    terrain = scene['terrain']
+    for path in source['promenades']:
+        points, width, level = path['points'], path['width'], path['height']
+        half = width / 2
+        def bank_edge(offset):
+            outline = []
+            for i, (x, y) in enumerate(points):
+                ax, ay = points[max(0, i - 1)]
+                bx, by = points[min(len(points) - 1, i + 1)]
+                dx, dy = bx - ax, by - ay
+                span = hypot(dx, dy)
+                outline.append([round(x - dy / span * offset, 2), round(y + dx / span * offset, 2)])
+            return outline
+        scene['site']['terraces'].append({'id': path['id'], 'height': level, 'color': '#b8ad96',
+                                          'outline': bank_edge(half) + bank_edge(-half)[::-1]})
+        scene['site']['railings'].append({'points': bank_edge(path['railSide'] * (half - .16)), 'floor': level})
+        flight = path['stair']
+        top = round(sample_height(terrain, *flight['upper']) + 1.08, 2)
+        if top <= level:
+            raise ValueError(f"The approach to {path['id']} should slope down")
+        scene['site']['stairs'].append({**flight, 'bottom': level, 'top': top,
+                                        'steps': max(3, round((top - level) / .17))})
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=DATA / "generated")
     args = parser.parse_args()
     sports = read(DATA / "curation" / "sports-grounds.json")
+    site = read(DATA / "curation" / "campus-site.json")
+    south_gate = read(DATA / "curation" / "south-gate.json")
     scene, report, ids = build(
         read(DATA / "sources" / "osm" / "campus-2026-12-03.json"),
         read(DATA / "sources" / "terrain" / "terrarium-campus.json"),
@@ -297,9 +393,20 @@ def main():
         read(DATA / "curation" / "open-building-heights-2020.json")["buildings"],
         read(DATA / "curation" / "landmarks.json"),
         sports.get("terrainGrades", ()),
+        site.get("cuts", ()),
+        south_gate,
     )
     apply_photo_models(scene, read(DATA / "curation" / "photo-models.json"))
     apply_sports_grounds(scene, sports)
+    apply_campus_site(scene, site)
+    apply_street_details(scene, read(DATA / "curation" / "street-details.json"))
+    apply_south_gate(scene, south_gate)
+    heights = scene["terrain"]["heights"]
+    # Match the DEM grid's 20 cm vertical sampling. Authored platforms and stairs
+    # retain their separate surveyed or estimated elevations.
+    decimetres = [round(height * 5) for height in heights]
+    scene["terrain"]["heights"] = [level // 5 if level % 5 == 0 else level / 5 for level in decimetres]
+    report["roads"] = len(scene["roads"])
     report["buildings"] = len(scene["buildings"])
     report["inCampus"] = sum(item["campus"] for item in scene["buildings"])
     report["campusHeightSources"] = dict(sorted(Counter(

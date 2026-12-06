@@ -1,13 +1,18 @@
 import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   groundHeight, insideRing, type Building, type CampusScene, type Point, type Polygon,
 } from '../../../packages/contracts/scene';
 
 import {MeshBuilder, closeTo, color, interpolate, tileKey, triangulate, vertex, type Vertex} from './mesh';
 import {drawArchitecture, createFixtures} from './architecture';
+import {boxRing} from '../../../packages/contracts/architecture';
 import {createEntranceMesh} from './entrance-mesh';
 import type {BuildingEntrance} from '../../../packages/contracts/entrances';
 import {drawSportsGrounds} from './sports';
+import {createSiteMesh} from './site';
+import {groundPainter, stroke} from './ground-painter';
+import {addCurb, createStreetDetails} from './street-details';
 
 const courtyardRoadId = 'osm:way/970258577';
 const trackId = 'osm:way/110498057';
@@ -32,10 +37,12 @@ function createTerrain(scene: CampusScene) {
       const a = at(x, y), b = at(x + 1, y), c = at(x + 1, y + 1), d = at(x, y + 1);
       const height = (a[1] + b[1] + c[1] + d[1]) / 4;
       const campus = insideRing([(a[0] + c[0]) / 2, -(a[2] + c[2]) / 2], scene.boundary);
-      const tint = color(campus ? 0xb7c98e : 0xb6c6aa).lerp(
-        color(0x628963), Math.max(0, Math.min(0.72, (height - 14) / 95)),
+      const tint = color(campus ? 0xa8b687 : 0xb1bea8).lerp(
+        color(0x6b8257), Math.max(0, Math.min(0.75, (height - 14) / 85)),
       );
-      tint.multiplyScalar(1 + Math.max(-0.1, Math.min(0.1, (a[1] - c[1]) * 0.012)));
+      const dx = (b[1] + c[1] - a[1] - d[1]) / 2;
+      const dy = (c[1] + d[1] - a[1] - b[1]) / 2;
+      tint.multiplyScalar(1 + Math.max(-.18, Math.min(.18, (dx * .6 - dy * .7) * .047)));
       mesh.quad(a, b, c, d, tint);
     }
   }
@@ -44,6 +51,7 @@ function createTerrain(scene: CampusScene) {
 
 function createSurfaces(scene: CampusScene) {
   const mesh = new MeshBuilder();
+  const paint = groundPainter(mesh, scene.terrain);
   const level = (point: Point, extra: number) => vertex(point, groundHeight(scene.terrain, ...point) + extra);
   function triangle(a: Point, b: Point, c: Point, tint: THREE.Color, raise: number, depth: number, maxEdge = 34) {
     if (depth && Math.max(closeTo(a, b), closeTo(b, c), closeTo(c, a)) > maxEdge) {
@@ -56,18 +64,30 @@ function createSurfaces(scene: CampusScene) {
       mesh.triangle(level(a, raise), level(b, raise), level(c, raise), tint);
     }
   }
-  const palette = { water: 0x619699, green: 0x9ab66f, wood: 0x77985e, pitch: 0x6e985e, coast: 0x7ba8a9, sand: 0xdccda7 };
+  const palette = { water: 0x619699, green: 0x98ae75, wood: 0x7e9467, pitch: 0x6e985e, coast: 0x7ba8a9, sand: 0xdccda7 };
   const elevation = { water: 0.84, green: 0.4, wood: 0.5, pitch: 0.67, coast: 1.1, sand: 0.92 };
   const soccer = scene.land.find((feature) => feature.id === soccerId)?.polygons[0][0];
   const replaced = new Set(scene.sportSurfaceLandIds);
   for (const land of scene.land) {
     if (replaced.has(land.id)) continue;
+    const waterLevel = scene.waterLevels?.[land.id];
+    if (waterLevel !== undefined) {
+      for (const polygon of land.polygons) {
+        for (const [a,b,c] of triangulate(polygon)) {
+          mesh.triangle(vertex(a,waterLevel),vertex(b,waterLevel),vertex(c,waterLevel),color(0x64888a));
+        }
+      }
+      continue;
+    }
     const track = land.id === trackId;
     const tint = color(track && !scene.sportsGrounds ? 0xa86a52 : palette[land.kind]);
     const raise = track ? 0.56 : elevation[land.kind];
     for (const polygon of land.polygons) {
       const shape = track && soccer?.every((point) => insideRing(point, polygon[0])) ? [...polygon, soccer] : polygon;
-      for (const [a, b, c] of triangulate(shape)) triangle(a, b, c, tint, raise, 5);
+      for (const face of triangulate(shape)) {
+        if (land.kind === 'green') paint([...face], raise, tint);
+        else triangle(...face, tint, raise, 5);
+      }
     }
   }
   const courtyard = scene.roads.find((road) => road.id === courtyardRoadId);
@@ -78,7 +98,26 @@ function createSurfaces(scene: CampusScene) {
     if (detail.kind !== 'paving') continue;
     const ring = [...detail.points,detail.points[0]];
     const tint = new THREE.Color(detail.tint);
-    for (const [a,b,c] of triangulate([ring])) triangle(a,b,c,tint,detail.rise ?? 1,5,5);
+    const rise = detail.rise ?? 1;
+    const hedge = detail.hedgeHeight ?? 0;
+    if (!hedge) {
+      for (const face of triangulate([ring])) paint([...face], rise, tint);
+      continue;
+    }
+    const center = detail.points.reduce(([x,y],[u,v]) =>
+      [x+u/detail.points.length,y+v/detail.points.length] as Point, [0,0] as Point);
+    const crown = ring.map(point => interpolate(point,center,.09));
+    for (const face of triangulate([crown])) paint([...face], rise + hedge, tint.clone().multiplyScalar(1.16));
+    for (let i = 1; i < ring.length; i++) {
+      const a = ring[i-1], b = ring[i], c = crown[i], d = crown[i-1];
+      const length = closeTo(a,b);
+      const sides = Math.max(1,Math.ceil(length/1.7));
+      for (let j=0;j<sides;j++) {
+        const u=j/sides, v=(j+1)/sides;
+        mesh.quad(level(interpolate(a,b,u),rise),level(interpolate(a,b,v),rise),
+          level(interpolate(d,c,v),rise+hedge),level(interpolate(d,c,u),rise+hedge),tint.clone().multiplyScalar(i%2 ? .82 : .94));
+      }
+    }
   }
   return mesh.chunked();
 }
@@ -142,12 +181,21 @@ function createGroundDetails(scene: CampusScene) {
       const normal: Point = [(b[1]-a[1])/length,(a[0]-b[0])/length];
       const side = ([x,y]: Point,offset: number): Point => [x+normal[0]*offset,y+normal[1]*offset];
       if (kind === 'parking') {
-        const painted = color(0xeae6d9);
+        const painted = detail.tint ? new THREE.Color(detail.tint) : color(0xeae6d9);
+        const rise = detail.rise ?? 1.20;
+        const floor = detail.floor;
         const slots = Math.max(1,Math.round(length/2.65));
-        groundStripe(mesh,scene,a,b,0.13,1.20,painted);
+        const stripe = (from: Point,to: Point) => {
+          if (floor === undefined) groundStripe(mesh,scene,from,to,.13,rise,painted);
+          else {
+            const [a,b,c,d] = stroke(from,to,.13).map(point => vertex(point,floor+.016));
+            mesh.quad(a,b,c,d,painted);
+          }
+        };
+        stripe(a,b);
         for (let j = 0; j <= slots; j++) {
           const start = interpolate(a,b,j/slots);
-          groundStripe(mesh,scene,start,side(start,width),0.13,1.20,painted);
+          stripe(start,side(start,width));
         }
         continue;
       }
@@ -176,32 +224,63 @@ function roadWidth(kind: string) {
 
 function createRoads(scene: CampusScene) {
   const mesh = new MeshBuilder();
+  const paint = groundPainter(mesh, scene.terrain);
+  const coveredRoads = new Set(scene.streets?.coveredRoads);
+  function join(point: Point, radius: number) {
+    return Array.from({length: 12}, (_, index): Point => {
+      const angle = index * Math.PI / 6;
+      return [point[0] + Math.cos(angle) * radius, point[1] + Math.sin(angle) * radius];
+    });
+  }
   for (const road of scene.roads) {
     if (road.id === courtyardRoadId && hasPavedCourtyard(scene,road.points)) continue;
-    const width = roadWidth(road.kind);
+    if (coveredRoads.has(road.id)) continue;
+    const profile = scene.streets?.roads[road.id];
+    const width = profile?.width ?? roadWidth(road.kind);
+    const shoulder = profile?.sidewalk ?? .8;
     const path = width < 4;
-    const pavement = color(path ? 0xd6c4a3 : 0x64756e);
-    const curb = color(path ? 0xc3c3a4 : 0xd0c7a5);
+    const pavement = color(profile ? 0x515957 : path ? 0xc9b99e : 0x59635e);
+    const curb = color(path ? 0xb7b698 : 0xc3bca9);
     const marking = color(0xdfd9b1);
+    // Round off bends and caps on the terrain itself. Independent strips leave triangular gaps.
+    for (const point of road.points) {
+      paint(join(point, width / 2 + shoulder), .84, curb);
+      paint(join(point, width / 2), .93, pavement);
+    }
     for (let i = 1; i < road.points.length; i++) {
       const a = road.points[i - 1], b = road.points[i];
       const length = closeTo(a, b);
       if (length < 0.02) continue;
-      const normal = [(b[1] - a[1]) / length, (a[0] - b[0]) / length];
-      const steps = Math.ceil(length / 5);
-      function strip(p: Point, q: Point, half: number, rise: number, tint: THREE.Color) {
-        const at = (point: Point, sign: number) => {
-          const offset: Point = [point[0] + normal[0] * half * sign, point[1] + normal[1] * half * sign];
-          return vertex(offset, groundHeight(scene.terrain, ...offset) + rise);
-        };
-        mesh.quad(at(p, 1), at(q, 1), at(q, -1), at(p, -1), tint);
-      }
-      for (let j = 0; j < steps; j++) {
-        const p = interpolate(a, b, j / steps);
-        const q = interpolate(a, b, (j + 1) / steps);
-        strip(p, q, width / 2 + 0.8, 0.84, curb);
-        strip(p, q, width / 2, 0.93, pavement);
-        if (width >= 10 && j % 2 === 0) strip(p, interpolate(p, q, 0.62), 0.12, 1.03, marking);
+      paint(stroke(a, b, width + 2 * shoulder), .84, curb);
+      paint(stroke(a, b, width), .93, pavement);
+      if (profile) {
+        const nx = (b[1] - a[1]) / length, ny = (a[0] - b[0]) / length;
+        const offset = ([x,y]: Point, d: number): Point => [x + nx * d, y + ny * d];
+        for (const side of [-1,1]) {
+          const middle = (width + shoulder) / 2 * side;
+          const sidewalk = profile.fourLanes ? 1.1 : 1.025;
+          paint(stroke(offset(a,middle),offset(b,middle),shoulder),sidewalk,curb);
+          addCurb(mesh,scene,offset(a,width * .5 * side),offset(b,width * .5 * side),.15,.91,sidewalk - .91 + .015);
+          if (profile.edgeLines) {
+            const edge = side * (width / 2 - .48);
+            paint(stroke(offset(a,edge),offset(b,edge),.12),.964,color(0xe5e3d5));
+          }
+          if (profile.fourLanes) {
+            paint(stroke(offset(a,side * .19),offset(b,side * .19),.155),.977,color(0xe1ba50));
+            paint(stroke(offset(a,side * (width / 2 - .33)),offset(b,side * (width / 2 - .33)),.12),.977,marking);
+            const laneDivider = side * (width / 4);
+            for (let start = 2.3; start < length - 1.5; start += 8.4) {
+              const from = offset(interpolate(a,b,start / length),laneDivider);
+              const to = offset(interpolate(a,b,Math.min(length - .4,start + 3.15) / length),laneDivider);
+              paint(stroke(from,to,.145),.978,marking);
+            }
+          }
+        }
+        if (profile.centerLine) paint(stroke(a,b,.13),.958,color(0xbfa35e));
+      } else if (width >= 10) {
+        for (let start = 3; start + 2.3 < length - 2; start += 9) {
+          paint(stroke(interpolate(a, b, start / length), interpolate(a, b, (start + 2.3) / length), .24), 1.03, marking);
+        }
       }
     }
   }
@@ -330,8 +409,9 @@ function createBuildingShadows(scene: CampusScene) {
   }));
 }
 
-function offPaving(point: Point, paving: {points: Point[]; radius: number}[]) {
-  return paving.every(({points, radius}) => {
+function offPaving(point: Point, paving: {points: Point[]; radius: number}[], inset: number) {
+  return paving.every(({points, radius: fullRadius}) => {
+    const radius = fullRadius - inset;
     return points.slice(1).every((end, index) => {
       const start = points[index];
       if (point[0] < Math.min(start[0], end[0]) - radius || point[0] > Math.max(start[0], end[0]) + radius ||
@@ -344,15 +424,21 @@ function offPaving(point: Point, paving: {points: Point[]; radius: number}[]) {
 }
 
 function createTrees(scene: CampusScene) {
-  const points: Point[] = [];
+  type Tree = {point: Point; type: NonNullable<CampusScene['site']>['treeRows'][number]['type']; size?: number};
+  const points: Tree[] = [];
   const buildings = scene.buildings;
-  const lakes = scene.land.filter((land) => ['water', 'pitch', 'coast', 'sand'].includes(land.kind));
+  const replacedPitch = new Set(scene.sportSurfaceLandIds);
+  const noPlanting = scene.land.filter((land) => ['water', 'pitch', 'coast', 'sand'].includes(land.kind) && !replacedPitch.has(land.id));
+  const sports = (scene.sportsGrounds ?? []).filter(({buildingId}) => !buildingId).map(({plan}) => boxRing(plan));
   const woods = scene.land.filter((land) => land.kind === 'wood');
   const courtyard = scene.roads.find((road) => road.id === courtyardRoadId);
   const details = scene.groundDetails ?? [];
   const pavedAreas = details.filter(detail => detail.kind === 'paving');
+  const streetPaving = (scene.streets?.surfaces ?? []).filter(({material}) => material !== 'turf' && material !== 'planting');
+  const pavedTerraces = (scene.site?.terraces ?? []).filter(terrace => terrace.paving !== 'turf');
+  const plantedTerraces = (scene.site?.terraces ?? []).filter(terrace => terrace.paving === 'turf');
   const paving = [
-    ...scene.roads.map(({points, kind}) => ({points, radius: roadWidth(kind) / 2 + 3})),
+    ...scene.roads.map(({id,points,kind}) => ({points, radius:(scene.streets?.roads[id]?.width ?? roadWidth(kind)) / 2 + 3})),
     ...details.flatMap(detail => detail.kind === 'paving' ? [] : [{points:detail.points,radius:detail.width/2+2.5}]),
   ];
   const [west, south, east, north] = scene.terrain.bounds;
@@ -363,32 +449,59 @@ function createTrees(scene: CampusScene) {
   const inPolygons = (point: Point, polygons: Polygon[]) => polygons.some(
     ([outer, ...holes]) => insideRing(point, outer) && !holes.some((hole) => insideRing(point, hole)),
   );
-  for (let x = west + 30; x < east - 30; x += 17) {
-    for (let y = south + 30; y < north - 30; y += 17) {
-      const point: Point = [x + random(x, y) * 12, y + random(y, x) * 12];
-      const ground = groundHeight(scene.terrain, ...point);
-      const inCampus = insideRing(point, scene.boundary);
-      const wooded = woods.some((land) => inPolygons(point, land.polygons));
-      if (ground < 2 || (!inCampus && ground < 30 && !wooded) ||
-          random(y * 2, x) < (wooded ? 0.09 : ground > 28 ? 0.24 : 0.78)) continue;
-      if (buildings.some((b) => closeTo(b.center, point) < Math.sqrt(b.area) * 1.12 &&
-        inPolygons(point, b.polygons))) continue;
-      if (lakes.some((land) => inPolygons(point, land.polygons))) continue;
-      if (courtyard && insideRing(point, courtyard.points)) continue;
-      if (pavedAreas.some(({points}) => insideRing(point,points))) continue;
-      points.push(point);
+  function canPlant(point: Point, type: Tree['type'], inPlanter = false) {
+    return !buildings.some((b) => closeTo(b.center, point) < Math.sqrt(b.area) * 1.12 && inPolygons(point, b.polygons)) &&
+      !noPlanting.some((land) => inPolygons(point, land.polygons)) &&
+      !sports.some((ring) => insideRing(point, ring)) &&
+      !(courtyard && insideRing(point, courtyard.points)) &&
+      !pavedAreas.some(({points}) => insideRing(point, points)) &&
+      (inPlanter || !streetPaving.some(({outline}) => insideRing(point, outline))) &&
+      !pavedTerraces.some(({outline}) => insideRing(point, outline)) &&
+      offPaving(point, paving, type === 'street-tree' ? 1.5 : type === 'hedge' ? 1.3 : 0);
+  }
+  for (const row of scene.site?.treeRows ?? []) {
+    const planter = row.points.length === 1 && scene.streets?.planters?.some(({at}) => closeTo(at,row.points[0]) < .35);
+    if (row.points.length === 1 && canPlant(row.points[0],row.type,planter)) {
+      points.push({point:row.points[0],type:row.type,size:row.size});
+    }
+    for (let i = 1; i < row.points.length; i++) {
+      const a = row.points[i - 1], b = row.points[i], length = closeTo(a, b);
+      for (let distance = row.spacing / 2; distance < length; distance += row.spacing) {
+        const point = interpolate(a, b, distance / length);
+        if (canPlant(point, row.type)) points.push({point, type: row.type, size:row.size});
+      }
     }
   }
-  const tiles = new Map<string, Point[]>();
-  for (const point of points) {
-    if (!offPaving(point, paving)) continue;
-    const key = tileKey(...point);
+  const planted = points.slice();
+  for (let x = west + 30; x < east - 30; x += 13.5) {
+    for (let y = south + 30; y < north - 30; y += 13.5) {
+      const point: Point = [x + random(x, y) * 8, y + random(y, x) * 8];
+      const ground = groundHeight(scene.terrain, ...point);
+      const wooded = woods.some((land) => inPolygons(point, land.polygons));
+      if (ground < 2 || !wooded || random(y * 2, x) < .11) continue;
+      const type = random(y, x) < .43 ? 'conifer' : 'deciduous';
+      if (!canPlant(point, type) || planted.some((tree) => closeTo(point, tree.point) < 5)) continue;
+      points.push({point, type});
+    }
+  }
+  const tiles = new Map<string, Tree[]>();
+  for (const tree of points) {
+    const key = tree.type + ':' + tileKey(...tree.point);
     const tile = tiles.get(key);
-    if (tile) tile.push(point);
-    else tiles.set(key, [point]);
+    if (tile) tile.push(tree);
+    else tiles.set(key, [tree]);
   }
   const canopy = new THREE.IcosahedronGeometry(1, 0);
   canopy.rotateY(0.25);
+  const avenueCanopy = mergeGeometries([
+    new THREE.IcosahedronGeometry(1,1).scale(.91,.91,.84).translate(0,.28,0),
+    new THREE.IcosahedronGeometry(1,0).scale(.72,.68,.71).translate(-.42,-.02,.09),
+    new THREE.IcosahedronGeometry(1,0).scale(.7,.69,.75).translate(.45,-.03,-.05),
+  ]);
+  const conifer = mergeGeometries([
+    new THREE.ConeGeometry(1, 1.55, 6).translate(0,-.35,0),
+    new THREE.ConeGeometry(.74, 1.7, 6).translate(0,.43,0),
+  ]);
   const bark = new THREE.BoxGeometry();
   const foliage = new THREE.MeshLambertMaterial({ flatShading: true });
   const wood = new THREE.MeshLambertMaterial({ color: 0x76694e });
@@ -396,22 +509,34 @@ function createTrees(scene: CampusScene) {
   const leafColors = [0x547e50, 0x6c974e, 0x779d52, 0x80a96a, 0x48825c].map(color);
   const forest = new THREE.Group();
   for (const tile of tiles.values()) {
-    const trees = new THREE.InstancedMesh(canopy, foliage, tile.length);
+    const narrow = tile[0].type === 'conifer';
+    const hedge = tile[0].type === 'hedge', avenue = tile[0].type === 'street-tree';
+    const trees = new THREE.InstancedMesh(narrow ? conifer : avenue ? avenueCanopy : canopy, foliage, tile.length);
     const trunks = new THREE.InstancedMesh(bark, wood, tile.length);
-    tile.forEach(([x, y], index) => {
-      const base = groundHeight(scene.terrain, x, y);
-      const size = 1.75 + random(x, y) * 2.1;
-      pose.position.set(x, base + size * 1.55, -y);
-      pose.scale.set(size, size * 1.23, size);
+    const whitewash = avenue ? new THREE.InstancedMesh(bark, new THREE.MeshLambertMaterial({color: 0xd8d5c7}),tile.length) : null;
+    tile.forEach(({point: [x,y],size: plantedSize}, index) => {
+      const base = plantedTerraces.find(({outline}) => insideRing([x,y],outline))?.height ?? groundHeight(scene.terrain,x,y);
+      const size = plantedSize ?? (hedge ? .82 + random(x,y) * .12 : avenue ? 2.32 + random(x,y) * .38 : 1.75 + random(x, y) * 2.1);
+      pose.position.set(x, base + size * (hedge ? .93 : 1.55), -y);
+      pose.scale.set(size * (narrow ? .73 : 1), size * (hedge ? .64 : narrow ? 1.55 : 1.15), size * (narrow ? .73 : 1));
       pose.updateMatrix();
       trees.setMatrixAt(index, pose.matrix);
       trees.setColorAt(index, leafColors[Math.floor(random(y, x) * leafColors.length)]);
+      if (hedge) return;
       pose.position.y = base + size * 0.55;
       pose.scale.set(0.38, size * 1.1, 0.38);
       pose.updateMatrix();
       trunks.setMatrixAt(index, pose.matrix);
+      if (whitewash) {
+        pose.position.y = base + .82;
+        pose.scale.set(.41,1.12,.41);
+        pose.updateMatrix();
+        whitewash.setMatrixAt(index, pose.matrix);
+      }
     });
-    forest.add(trees, trunks);
+    forest.add(trees);
+    if (!hedge) forest.add(trunks);
+    if (whitewash) forest.add(whitewash);
   }
   return forest;
 }
@@ -423,9 +548,10 @@ export function createWorld(model: CampusScene) {
   sunshine.position.set(-600, 900, 430);
   scene.add(new THREE.HemisphereLight(0xfffbec, 0x758f73, 1.85), sunshine);
   const terrain = createTerrain(model);
+  if (model.site) terrain.add(createSiteMesh(model));
   const doors = createEntranceMesh(model);
   const groups = createBuildings(model,doors.entrances);
-  scene.add(terrain, createSurfaces(model), createRoads(model), createGroundDetails(model),
+  scene.add(terrain, createSurfaces(model), createRoads(model), createGroundDetails(model), createStreetDetails(model),
     createBuildingShadows(model), ...groups.map((group) => group.mesh), doors.mesh, createFixtures(model), createTrees(model));
   return { scene, groups, terrain, doors };
 }

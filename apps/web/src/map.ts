@@ -7,7 +7,7 @@ import { CampusWalker } from './walk';
 
 const defaultYaw = -0.52;
 const defaultPitch = 0.86;
-const minimumSpan = 49;
+const minimumSpan = 25;
 const maximumSpan = 2500;
 const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -354,7 +354,7 @@ export class CampusMap {
     }
     const scale = modelScale(building);
     return building.model.volumes.filter(({top}) => top >= 2.5).flatMap((volume) =>
-      volumePolygons(building,volume).map((polygon) => ({polygon,top:building.base+volume.top*scale})));
+      volumePolygons(building,volume).map((polygon) => ({polygon,top:building.base+(volume.top+(volume.roofRise ?? 0))*scale})));
   }
 
   screenPosition(building: Building) {

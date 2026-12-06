@@ -2,6 +2,7 @@
 
 from math import cos, hypot, radians, sin
 from statistics import median
+from geometry import contains, edges
 
 
 def clean_terrain(source, project):
@@ -41,12 +42,32 @@ def sample_height(terrain, x, y):
     i, j = min(int(col), width - 2), min(int(row), height - 2)
     fx, fy = col - i, row - j
     values = terrain["heights"]
-    a = values[j * width + i] * (1 - fx) + values[j * width + i + 1] * fx
-    b = values[(j + 1) * width + i] * (1 - fx) + values[(j + 1) * width + i + 1] * fx
-    return a * (1 - fy) + b * fy
+    a, b = values[j * width + i: j * width + i + 2]
+    d, c = values[(j + 1) * width + i: (j + 1) * width + i + 2]
+    if fx >= fy:
+        return a + (b - a) * fx + (c - b) * fy
+    return a + (c - d) * fx + (d - a) * fy
 
 
-def grade_sports_terrain(terrain, grades):
+def subdivide_terrain(terrain):
+    """Insert midpoints on the existing mesh before applying local grading."""
+    columns, rows = terrain["size"]
+    width, height = columns * 2 - 1, rows * 2 - 1
+    west, south, east, north = terrain["bounds"]
+    dx, dy = (east - west) / (width - 1), (north - south) / (height - 1)
+    original = terrain["heights"]
+
+    def midpoint(row, col):
+        if row % 2 == 0 and col % 2 == 0:
+            return original[row // 2 * columns + col // 2]
+        # The inserted points interpolate a coarse DEM. Keep them to 20 cm so the scene stays within budget.
+        return round(sample_height(terrain, west + col * dx, north - row * dy) * 5) / 5
+
+    heights = [midpoint(row, col) for row in range(height) for col in range(width)]
+    return {**terrain, "size": [width, height], "heights": heights}
+
+
+def grade_sports_terrain(terrain, grades, *, cut_only=False):
     """Level each playing surface locally and blend into the surrounding DEM."""
     columns, rows = terrain["size"]
     west, south, east, north = terrain["bounds"]
@@ -70,5 +91,59 @@ def grade_sports_terrain(terrain, grades):
                 if weight:
                     index = row * columns + col
                     weight = weight * weight * (3 - 2 * weight)
-                    heights[index] = round(heights[index] * (1 - weight) + target * weight, 2)
+                    if not cut_only or heights[index] > target:
+                        heights[index] = round(heights[index] * (1 - weight) + target * weight, 2)
     return {**terrain, "heights": heights}
+
+
+def distance_to_segments(point, segments):
+    x, y = point
+    distance = float('inf')
+    for (ax, ay), (bx, by) in segments:
+        dx, dy = bx - ax, by - ay
+        fraction = min(1, max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy or 1)))
+        distance = min(distance, hypot(x - ax - dx * fraction, y - ay - dy * fraction))
+    return distance
+
+
+def cut_terrain(terrain, points, level, blend, *, closed=False, clearance=0):
+    columns, rows = terrain['size']
+    west, south, east, north = terrain['bounds']
+    dx, dy = (east - west) / (columns - 1), (north - south) / (rows - 1)
+    heights = terrain['heights'].copy()
+    xs, ys = zip(*points)
+    margin = blend + clearance
+    segments = list(edges(points))
+    for row in range(max(0, int((north - max(ys) - margin) / dy)), min(rows, int((north - min(ys) + margin) / dy) + 1)):
+        for col in range(max(0, int((min(xs) - west - margin) / dx)), min(columns, int((max(xs) - west + margin) / dx) + 1)):
+            index = row * columns + col
+            if heights[index] <= level:
+                continue
+            point = (west + col * dx, north - row * dy)
+            distance = 0 if closed and contains(point, points) else distance_to_segments(point, segments)
+            weight = max(0, min(1, 1 - (distance - clearance) / blend))
+            if weight:
+                heights[index] = round(heights[index] + (level - heights[index]) * weight * weight * (3 - 2 * weight), 2)
+    return {**terrain, 'heights': heights}
+
+
+def grade_avenue(terrain, south, north, half_width):
+    """Preserve the longitudinal profile and give the pavement a shallow crown."""
+    cols, rows = terrain['size']
+    west, bottom, east, top = terrain['bounds']
+    sx, sy = south
+    dx, dy = north[0] - sx, north[1] - sy
+    length = hypot(dx, dy)
+    step_x, step_y = (east - west) / (cols - 1), (top - bottom) / (rows - 1)
+    radius = half_width + 3
+    heights = terrain['heights'].copy()
+    for row in range(max(0, int((top - north[1] - radius) / step_y)), min(rows, int((top - sy + radius) / step_y) + 1)):
+        for col in range(max(0, int((min(sx, north[0]) - radius - west) / step_x)), min(cols, int((max(sx, north[0]) + radius - west) / step_x) + 1)):
+            u, v = west + col * step_x - sx, top - row * step_y - sy
+            along, across = (u * dx + v * dy) / length, abs(u * dy - v * dx) / length
+            weight = max(0, min(1, (radius - across) / 3, along / 9, (length - along) / 9))
+            if weight:
+                center = sample_height(terrain, sx + along / length * dx, sy + along / length * dy)
+                index = row * cols + col
+                heights[index] = round(heights[index] + (center - across * .012 - heights[index]) * weight, 2)
+    return {**terrain, 'heights': heights}

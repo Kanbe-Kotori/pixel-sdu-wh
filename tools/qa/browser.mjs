@@ -693,8 +693,8 @@ try {
   assert.ok(!walk([-145,-204]) && !walk([-154,-143]) && !walk([144,-97]) && !walk([410,-217]));
   const doors = campusEntrances(scene);
   const expected = {
-    'b-w228341736':['main'],
-    'b-w228341941':['main','north-back','north-east','south-west','south-north'],
+    'b-w228341736':['main','northwest'],
+    'b-w228341941':['main','north-back','north-east','south-west','south-north','auditorium'],
     'b-w970258574':['main','north','west'],
     'b-w970258575':['main','north'],
     'b-w970258576':['main'],

@@ -1,0 +1,38 @@
+{
+  "splitRoad": "osm:way/528931777",
+  "connector": "osm:way/289148988",
+  "roadProfile": {"width":19.8,"sidewalk":2.45,"fourLanes":true},
+  "waterLevels": {"osm:way/110497597":1.95,"osm:way/110497599":1.95},
+  "lakeParks": {"osm:way/110497597":"osm:way/431872223","osm:way/110497599":"osm:way/431872221"},
+  "promenades": [
+    {"id":"west-lake-path","width":2.45,"height":3.24,"railSide":1,"points":[[179.2,-645.2],[182,-641.4],[183.5,-633.3],[183.64,-627.2],[183.5,-609],[182.6,-589],[180.33,-580],[175.4,-565],[172.2,-553],[169.5,-541]],"stair":{"lower":[184.45,-629.5],"upper":[189.55,-629.55],"width":3.45,"stoneSides":true}},
+    {"id":"east-lake-path","width":2.5,"height":3.07,"railSide":-1,"points":[[231.2,-643.2],[226.5,-639.1],[222.25,-633.1],[221.25,-625.5],[220.95,-613],[220.35,-595.4],[220.05,-584.3],[223.15,-574.5],[225.15,-569.65],[227,-561.8],[226.9,-551.5],[228.3,-536]],"stair":{"lower":[220.1,-622.2],"upper":[216.45,-622.2],"width":3.6,"stoneSides":true}}
+  ],
+  "surfaces": [
+    {"material":"stone","rise":1.09,"outline":[[189.35,-631.28],[191.35,-631.28],[191.35,-627.82],[189.35,-627.82]]},
+    {"material":"stone","rise":1.09,"outline":[[214.65,-623.98],[216.65,-623.98],[216.65,-620.42],[214.65,-620.42]]}
+  ],
+  "crossings": [{"from":[200.35,-481.05],"to":[200.35,-475.77],"width":18.75}],
+  "fixtures": [
+    {"kind":"streetlight","at":[192,-639],"width":2.15,"depth":0.28,"height":7.6,"bearing":0},
+    {"kind":"streetlight","at":[215.4,-638.6],"width":2.15,"depth":0.28,"height":7.6,"bearing":180},
+    {"kind":"streetlight","at":[190.8,-603],"width":2.15,"depth":0.28,"height":7.6,"bearing":0},
+    {"kind":"streetlight","at":[215,-602.6],"width":2.15,"depth":0.28,"height":7.6,"bearing":180},
+    {"kind":"streetlight","at":[190.5,-567],"width":2.15,"depth":0.28,"height":7.6,"bearing":0},
+    {"kind":"streetlight","at":[214.4,-566.7],"width":2.15,"depth":0.28,"height":7.6,"bearing":180},
+    {"kind":"streetlight","at":[189.8,-530],"width":2.15,"depth":0.28,"height":7.6,"bearing":0},
+    {"kind":"streetlight","at":[213.5,-529.6],"width":2.15,"depth":0.28,"height":7.6,"bearing":180},
+    {"kind":"streetlight","at":[189.3,-493],"width":2.15,"depth":0.28,"height":7.6,"bearing":0},
+    {"kind":"streetlight","at":[213,-492.7],"width":2.15,"depth":0.28,"height":7.6,"bearing":180}
+  ],
+  "treeRows": [
+    {"type":"street-tree","spacing":7.8,"points":[[190.2,-651.5],[190,-635]]},
+    {"type":"street-tree","spacing":7.8,"points":[[189.7,-624.4],[188.1,-485]]},
+    {"type":"street-tree","spacing":7.8,"points":[[215.7,-652],[215.4,-628]]},
+    {"type":"street-tree","spacing":7.8,"points":[[215.15,-617.8],[212.5,-485]]},
+    {"type":"hedge","spacing":1.22,"points":[[188.5,-651],[187.4,-632]]},
+    {"type":"hedge","spacing":1.22,"points":[[187.4,-627],[185.6,-487]]},
+    {"type":"hedge","spacing":1.22,"points":[[217.8,-652],[217.15,-624.65]]},
+    {"type":"hedge","spacing":1.22,"points":[[217.05,-619.65],[214.7,-487]]}
+  ]
+}

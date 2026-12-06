@@ -26,12 +26,20 @@ export interface BuildingVolume {
   top: number;
   floors?: number;
   facade?: Facade;
+  profile?: 'arcade' | 'splayed-piers' | 'hip';
   spacing?: number;
   wall?: string;
   roof?: string;
   eaves?: number;
+  roofRise?: number;
+  hemisphericalRoof?: boolean;
+  roofBeds?: Point[][];
+  canopyStays?: [foot:Point, anchor:Point, rise:number][];
   walkableTop?: boolean;
   facades?: FacadeOverride[];
+  galleryEdges?: [Point,Point][];
+  galleryFloor?: number;
+  galleryAccess?: {point:Point; width:number};
 }
 
 export interface BuildingModel {
@@ -46,7 +54,7 @@ export interface BuildingModel {
 export interface CampusFixture {
   kind: 'granite' | 'motto' | 'hang' | 'map-board' | 'display' | 'bust' | 'tablet' | 'quotation'
     | 'glass-kiosk' | 'utility-room' | 'figure' | 'seated-figure' | 'loop' | 'road-sign' | 'bleachers'
-    | 'plaza-star' | 'plaza-compass' | 'flagpole';
+    | 'plaza-star' | 'plaza-compass' | 'flagpole' | 'streetlight' | 'plaza-light' | 'bench' | 'pergola';
   at: Point;
   width: number;
   depth: number;
@@ -57,12 +65,14 @@ export interface CampusFixture {
 }
 
 export type CampusGroundDetail =
-  | {kind:'path' | 'steps' | 'parking' | 'plaza'; points:Point[]; width:number}
-  | {kind:'paving'; points:Point[]; tint:string; rise?:number};
+  | {kind:'path' | 'steps' | 'plaza'; points:Point[]; width:number}
+  | {kind:'parking'; points:Point[]; width:number; tint?:string; rise?:number; floor?:number}
+  | {kind:'paving'; points:Point[]; tint:string; rise?:number; hedgeHeight?:number};
 
 export interface CampusSign {
   at: Point;
   elevation: number;
+  buildingId?: string;
   size: [width:number, height:number];
   text: string;
   bearing?: number;
@@ -79,6 +89,8 @@ export interface SportGround {
   buildingId?: string;
   shape?: 'oval';
   equipment?: boolean;
+  keyTone?: SportGround['tone'];
+  marked?: boolean;
 }
 
 export function boxRing([x,y,width,depth,bearing = 0]: BoxPlan): Point[] {
@@ -96,5 +108,5 @@ export function volumePolygons(building: Building, volume: BuildingVolume): Poly
 }
 
 export function modelScale(building: Building) {
-  return building.model ? building.height / Math.max(...building.model.volumes.map(({top}) => top)) : 1;
+  return building.model ? building.height / Math.max(...building.model.volumes.map(({top,roofRise = 0}) => top + roofRise)) : 1;
 }

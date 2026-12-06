@@ -65,6 +65,42 @@ export interface Land {
   polygons: Polygon[];
 }
 
+export interface Terrace {
+  id: string;
+  height: number;
+  outline: Point[];
+  color: string;
+  paving?: 'stone' | 'turf';
+  overWater?: boolean;
+  slab?: number;
+}
+
+export interface SiteStairs {
+  lower: Point;
+  upper: Point;
+  width: number;
+  bottom: number;
+  top: number;
+  steps: number;
+  seating?: string;
+  stoneSides?: boolean;
+  lowerEdge?: Point[];
+  tint?: string;
+  open?: boolean;
+  handrail?: boolean;
+}
+
+export interface StreetDetails {
+  roads: Record<string, {width: number; sidewalk: number; centerLine?: boolean; edgeLines?: boolean; fourLanes?: boolean}>;
+  coveredRoads: string[];
+  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting'; rise: number}[];
+  curbs: {points: Point[]; width: number; height: number; base: number}[];
+  crossings: {from: Point; to: Point; width: number}[];
+  diamondLines: {from: Point; to: Point; size: number; rise: number}[];
+  markings?: {from: Point; to: Point; width: number; rise: number; tint: string}[];
+  planters?: {at: Point; radius: number; base: number; height: number; rim?: string}[];
+}
+
 export interface CampusScene {
   schema: 1;
   origin: [longitude: number, latitude: number];
@@ -82,6 +118,15 @@ export interface CampusScene {
   signs?: CampusSign[];
   sportsGrounds?: SportGround[];
   sportSurfaceLandIds?: string[];
+  waterLevels?: Record<string, number>;
+  streets?: StreetDetails;
+  site?: {
+    terraces: Terrace[];
+    stairs: SiteStairs[];
+    railings?: {points: Point[]; floor: number; courtScreen?: boolean}[];
+    waterPlants?: {lakeId: string; center: Point; size: Point}[];
+    treeRows: {points: Point[]; spacing: number; type: 'deciduous' | 'conifer' | 'hedge' | 'street-tree'; size?: number}[];
+  };
 }
 
 export function gateForBuilding(scene: CampusScene, buildingId: string) {
@@ -141,8 +186,8 @@ export function groundHeight(terrain: Terrain, x: number, y: number) {
   const fy = row - j;
   const index = j * width + i;
   const values = terrain.heights;
-  const a = values[index] * (1 - fx) + values[index + 1] * fx;
-  const b = values[index + width] * (1 - fx) + values[index + width + 1] * fx;
-  return a * (1 - fy) + b * fy;
+  const a = values[index], c = values[index + width + 1];
+  const b = values[index + 1], d = values[index + width];
+  return fx >= fy ? a + (b - a) * fx + (c - b) * fy : a + (c - d) * fx + (d - a) * fy;
 }
 

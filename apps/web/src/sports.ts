@@ -1,7 +1,8 @@
 import type {Color} from 'three';
 import {boxRing, type SportGround} from '../../../packages/contracts/architecture';
 import {groundHeight, type CampusScene, type Point, type Terrain} from '../../../packages/contracts/scene';
-import {MeshBuilder, color, interpolate, vertex} from './mesh';
+import {MeshBuilder, color, vertex} from './mesh';
+import {groundPainter, stroke} from './ground-painter';
 
 const palette: Record<SportGround['tone'],string> = {
   turquoise:'#659591', rust:'#ad6956', grass:'#688e54', hard:'#aea492', sand:'#c9b48e', blue:'#527dab',
@@ -35,7 +36,7 @@ function oval(width: number,length: number) {
 function markings(ground: SportGround): Point[][] {
   const [,,width,length] = ground.plan;
   const w = width/2, h = length/2;
-  if (ground.kind === 'surface') return [];
+  if (ground.kind === 'surface') return ground.marked ? [rectangle(-w,-h,w,h),[[-w,0],[w,0]]] : [];
   if (ground.kind === 'track') {
     return Array.from({length:trackLanes+1},(_,i) => {
       const inset = trackEdge + i*laneWidth;
@@ -93,59 +94,6 @@ function markings(ground: SportGround): Point[][] {
   }
   if (ground.kind === 'volleyball') lines.push([[-w,-h/3],[w,-h/3]],[[-w,h/3],[w,h/3]]);
   return lines;
-}
-
-function clipToTriangle(points: Point[], triangle: Point[]) {
-  for (let i=0;i<3 && points.length;i++) {
-    const [x,y] = triangle[i], [u,v] = triangle[(i+1)%3];
-    const side = ([a,b]: Point) => (u-x)*(b-y)-(v-y)*(a-x);
-    const clipped: Point[] = [];
-    let previous = points[points.length-1], prev = side(previous);
-    for (const point of points) {
-      const now = side(point);
-      if ((prev <= 0) !== (now <= 0)) clipped.push(interpolate(previous,point,prev/(prev-now)));
-      if (now <= 0) clipped.push(point);
-      previous = point;
-      prev = now;
-    }
-    points = clipped;
-  }
-  return points;
-}
-
-function groundPainter(mesh: MeshBuilder, terrain: Terrain) {
-  const [columns,rows] = terrain.size;
-  const [west,south,east,north] = terrain.bounds;
-  const dx = (east-west)/(columns-1), dy = (north-south)/(rows-1);
-  return (points: Point[], raise: number, tint: Color) => {
-    const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
-    const left = Math.max(0,Math.floor((Math.min(...xs)-west)/dx));
-    const right = Math.min(columns-2,Math.floor((Math.max(...xs)-west)/dx));
-    const top = Math.max(0,Math.floor((north-Math.max(...ys))/dy));
-    const bottom = Math.min(rows-2,Math.floor((north-Math.min(...ys))/dy));
-    for (let row=top;row<=bottom;row++) {
-      for (let col=left;col<=right;col++) {
-        const x=west+dx*col, y=north-dy*row, index=row*columns+col;
-        const [a,b,c,d]: Point[] = [[x,y],[x+dx,y],[x+dx,y-dy],[x,y-dy]];
-        const [ha,hb,hc,hd] = [index,index+1,index+columns+1,index+columns].map((i) => terrain.heights[i]);
-        // Match the two triangles used by the terrain mesh so painted layers share one surface.
-        const draw = (plane: Point[], slopeX: number, slopeY: number) => {
-          const polygon = clipToTriangle(points,plane).map(([u,v]) =>
-            vertex([u,v],ha+slopeX*(u-x)/dx+slopeY*(y-v)/dy+raise));
-          for (let i=2;i<polygon.length;i++) mesh.triangle(polygon[0],polygon[i-1],polygon[i],tint);
-        };
-        draw([a,b,c],hb-ha,hc-hb);
-        draw([a,c,d],hc-hd,hd-ha);
-      }
-    }
-  };
-}
-
-function stroke(a: Point,b: Point,width: number): Point[] {
-  const length = Math.hypot(b[0]-a[0],b[1]-a[1]);
-  if (!length) return [];
-  const u=(b[1]-a[1])*width/(2*length), v=(a[0]-b[0])*width/(2*length);
-  return [[a[0]+u,a[1]+v],[b[0]+u,b[1]+v],[b[0]-u,b[1]-v],[a[0]-u,a[1]-v]];
 }
 
 function drawEquipment(mesh:MeshBuilder, terrain:Terrain, ground:SportGround, project:ReturnType<typeof toCampus>) {
@@ -216,7 +164,7 @@ export function drawSportsGrounds(mesh: MeshBuilder, scene: CampusScene) {
     if (ground.buildingId) continue;
     const surface = ground.kind === 'surface', track = ground.kind === 'track';
     const apron = ground.tone === 'rust' ? .97 : ground.tone === 'blue' ? .96 : .93;
-    const raise = surface ? apron : track ? .98 : 1.015;
+    const raise = surface && !ground.marked ? apron : track ? .98 : 1.015;
     const tint = color(0).set(palette[ground.tone]);
     const [,,w,h] = ground.plan;
     const project = toCampus(ground);
@@ -232,6 +180,13 @@ export function drawSportsGrounds(mesh: MeshBuilder, scene: CampusScene) {
         const v=i*h/10-h/2;
         paint(rectangle(-w/2,v,w/2,v+h/10).slice(0,-1).map(project),raise+.014,lighter);
       }
+    }
+    if (ground.kind === 'basketball' && ground.keyTone) {
+      const key = Math.min(w*.20,2.45), free = Math.min(h*.235,5.8);
+      const keyColor = color(0).set(palette[ground.keyTone]);
+      paint(rectangle(-key,-h/2,key,-h/2+free).slice(0,-1).map(project),raise+.012,keyColor);
+      paint(rectangle(-key,h/2-free,key,h/2).slice(0,-1).map(project),raise+.012,keyColor);
+      paint(arc(0,0,Math.min(w*.125,1.8)).slice(0,-1).map(project),raise+.012,keyColor);
     }
     const width = ground.kind === 'football' ? .33 : .20;
     for (const line of markings(ground)) {

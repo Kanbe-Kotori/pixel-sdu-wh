@@ -1,0 +1,177 @@
+import * as THREE from 'three';
+import {groundHeight, type CampusScene, type Point, type StreetDetails} from '../../../packages/contracts/scene';
+import {groundPainter, stroke} from './ground-painter';
+import {closeTo, color, interpolate, MeshBuilder, triangulate, vertex} from './mesh';
+
+type Material = StreetDetails['surfaces'][number]['material'];
+
+const finishes: Record<Material, {tones: string[]; seam: string; cell: number; period: number}> = {
+  stone: {tones: ['#bdb8ad','#b0aca3','#b8b5ab','#b3afa6'], seam: '#9e9a90', cell: 16, period: 2.9},
+  mosaic: {tones: ['#bdbaa9','#b5ae9c','#b8b7ae','#637e89'], seam: '#8f8c7e', cell: 8, period: 2.1},
+  brick: {tones: ['#995f4b','#a36a54','#98664f','#a56a55'], seam: '#825745', cell: 16, period: 1.55},
+  turf: {tones: ['#8d9964','#879360','#929e68','#838f5e'], seam: '#8d9964', cell: 8, period: 5.4},
+  planting: {tones: ['#667d4f','#81935c','#ad6267','#c77f79'], seam: '#667d4f', cell: 8, period: 2.6},
+  asphalt: {tones: ['#515956','#535b58','#555c59','#4f5754'], seam: '#535b58', cell: 4, period: 3.6},
+  relief: {tones: ['#b5a07d','#bca884','#c4af8b','#baa481'], seam: '#9c886a', cell: 16, period: 17},
+};
+
+function pavingMaterial(kind: Material) {
+  const {tones,seam,cell} = finishes[kind];
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const context = canvas.getContext('2d')!;
+  context.fillStyle = seam;
+  context.fillRect(0,0,64,64);
+  if (kind === 'relief') {
+    context.fillStyle = tones[1];
+    context.fillRect(0,0,64,64);
+    for (let y = -8; y < 68; y += 13) {
+      for (let x = 0; x < 64; x++) {
+        const sway = Math.round(Math.sin(x / 10 + y / 16) * 7 + Math.sin(x / 4.7 - y / 19) * 2.3);
+        context.fillStyle = seam;
+        context.fillRect(x, y + sway, 1, 1);
+        context.fillStyle = tones[2];
+        context.fillRect(x, y + sway + 1, 1, 1);
+      }
+    }
+  } else if (kind === 'planting') {
+    for (let y=3;y<64;y+=7) {
+      for (let x=4;x<64;x+=8) {
+        const shift = (y * 7 + x * 11) % 6;
+        context.fillStyle = tones[1];
+        context.fillRect(x-2,y-2,5,5);
+        context.fillStyle = tones[2 + shift%2];
+        context.fillRect(x + shift%3 - 1,y-1,2,2);
+      }
+    }
+  } else if (kind === 'asphalt' || kind === 'turf') {
+    for (let y = 0; y < 64; y++) {
+      for (let x = 0; x < 64; x++) {
+        const hash = Math.imul(x + 1, 15485863) ^ Math.imul(y + 7, 7297);
+        const noise = ((hash >>> 5) ^ (hash >>> 14)) & 15;
+        const patch = kind === 'turf' && Math.sin(x * Math.PI / 16) + Math.cos((y * 2 + x) * Math.PI / 32) > 1;
+        context.fillStyle = tones[noise < 3 ? (noise + 1) : patch ? 1 : 0];
+        context.fillRect(x,y,1,1);
+      }
+    }
+  } else {
+    const height = kind === 'brick' ? cell / 2 : cell;
+    for (let y = 0; y < 64; y += height) {
+      const shift = kind === 'brick' && (y / height) % 2 ? cell / 2 : 0;
+      for (let x = -shift; x < 64; x += cell) {
+        const col = (x + shift) / cell, row = y / height;
+        const hash = Math.imul(col + 11, 374761393) ^ Math.imul(row + 3, 1261009);
+        const shade = (hash ^ (hash >>> 13)) >>> 0;
+        const tile = kind === 'mosaic' ? (col + row * 2) % 7 === 0 ? 3 : shade % 3 : shade % 4;
+        context.fillStyle = tones[tile];
+        context.fillRect(x,y,cell - 1,height - 1);
+      }
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.NearestFilter;
+  return new THREE.MeshBasicMaterial({map: texture, side: THREE.DoubleSide});
+}
+
+export function texturedPaving(mesh: MeshBuilder, kind: Material) {
+  const surface = mesh.mesh(pavingMaterial(kind));
+  const positions = surface.geometry.getAttribute('position');
+  const uv = new Float32Array(positions.count * 2);
+  const period = finishes[kind].period;
+  surface.geometry.computeBoundingBox();
+  const bounds = surface.geometry.boundingBox!;
+  for (let i=0;i<positions.count;i++) {
+    uv[2*i] = kind === 'relief' ? (positions.getX(i)-bounds.min.x)/(bounds.max.x-bounds.min.x) : positions.getX(i)/period;
+    uv[2*i+1] = kind === 'relief' ? (bounds.max.z-positions.getZ(i))/(bounds.max.z-bounds.min.z) : -positions.getZ(i)/period;
+  }
+  surface.geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  return surface;
+}
+
+export function addCurb(mesh: MeshBuilder, scene: CampusScene, a: Point, b: Point, width: number, base: number, height: number, finish?: string) {
+  const topColor = finish ? new THREE.Color(finish) : color(0xb9b6aa);
+  const faceColor = finish ? topColor.clone().multiplyScalar(.76) : color(0x8f8c81);
+  const segments = Math.ceil(closeTo(a,b) / 2);
+  for (let index = 0; index < segments; index++) {
+    const from = interpolate(a,b,index / segments), to = interpolate(a,b,(index + 1) / segments);
+    const corners = stroke(from,to,width);
+    if (!corners.length) continue;
+    const levels = corners.map(point => groundHeight(scene.terrain,...point) + base);
+    const top = corners.map((point,i) => vertex(point, levels[i] + height));
+    mesh.quad(top[0],top[1],top[2],top[3],topColor);
+    for (const [left,right] of [[0,1],[2,3]]) {
+      mesh.quad(vertex(corners[left],levels[left]),vertex(corners[right],levels[right]),top[right],top[left],faceColor);
+    }
+  }
+}
+
+export function createStreetDetails(scene: CampusScene) {
+  const group = new THREE.Group();
+  const data = scene.streets;
+  if (!data) return group;
+  const meshes = new Map<Material, MeshBuilder>();
+  function pave(outline: Point[], material: Material, rise: number) {
+    let mesh = meshes.get(material);
+    if (!mesh) {
+      mesh = new MeshBuilder();
+      meshes.set(material,mesh);
+    }
+    const paint = groundPainter(mesh,scene.terrain);
+    for (const face of triangulate([[...outline,outline[0]]])) paint([...face],rise,color(0xffffff));
+  }
+  for (const {outline,material,rise} of data.surfaces) pave(outline,material,rise);
+  for (const road of scene.roads) {
+    const profile = data.roads[road.id];
+    if (!profile?.fourLanes) continue;
+    for (let i = 1; i < road.points.length; i++) {
+      const a = road.points[i - 1], b = road.points[i];
+      const length = closeTo(a,b);
+      if (length < .02) continue;
+      pave(stroke(a,b,profile.width),'asphalt',.955);
+      const shoulder = (profile.width + profile.sidewalk) * .5 / length;
+      const dx = (b[1] - a[1]) * shoulder, dy = (a[0] - b[0]) * shoulder;
+      for (const side of [-1,1]) {
+        pave(stroke([a[0] + dx * side,a[1] + dy * side],[b[0] + dx * side,b[1] + dy * side],profile.sidewalk),'stone',1.105);
+      }
+    }
+  }
+  for (const [kind,mesh] of meshes) {
+    group.add(texturedPaving(mesh,kind));
+  }
+  const mesh = new MeshBuilder();
+  const paint = groundPainter(mesh,scene.terrain);
+  for (const {points,width,base,height} of data.curbs) {
+    for (let i = 1; i < points.length; i++) addCurb(mesh,scene,points[i - 1],points[i],width,base,height);
+  }
+  for (const {from,to,width,rise,tint} of data.markings ?? []) {
+    paint(stroke(from,to,width),rise,new THREE.Color(tint));
+  }
+  for (const {at,radius,base,height,rim} of data.planters ?? []) {
+    const ring = Array.from({length:17},(_,index): Point => {
+      const angle = index*Math.PI/8;
+      return [at[0]+Math.cos(angle)*radius,at[1]+Math.sin(angle)*radius];
+    });
+    const turf = color(0x87925d);
+    for (let index=1;index<ring.length;index++) {
+      paint([at,ring[index-1],ring[index]],base+height-.03,turf);
+      addCurb(mesh,scene,ring[index-1],ring[index],.42,base,height,rim);
+    }
+  }
+  for (const {from,to,width} of data.crossings) {
+    const length = closeTo(from,to);
+    for (let offset = .35; offset + .42 < length; offset += .94) {
+      paint(stroke(interpolate(from,to,offset/length),interpolate(from,to,(offset+.42)/length),width),1.066,color(0xe7dfce));
+    }
+  }
+  for (const {from,to,size,rise} of data.diamondLines) {
+    const length = closeTo(from,to);
+    for (let offset = 0; offset < length; offset += size * 2.22) {
+      const [x,y] = interpolate(from,to,offset/length);
+      paint([[x-size,y],[x,y-size],[x+size,y],[x,y+size]],rise,color(0x97654f));
+    }
+  }
+  group.add(mesh.chunked());
+  return group;
+}
