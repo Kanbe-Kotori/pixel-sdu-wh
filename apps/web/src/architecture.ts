@@ -392,7 +392,7 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
   const [x,y] = prop.at;
   const axisMonument = scene.streets && (prop.landmarkId === 'hang-sculpture' || prop.landmarkId === 'motto-stone');
   const floor = scene.site?.terraces.find(({outline}) => insideRing(prop.at,outline))?.height;
-  const base = floor === undefined ? groundHeight(scene.terrain,x,y) + (axisMonument || prop.kind === 'pergola' ? .99 : .12)
+  const base = floor === undefined ? groundHeight(scene.terrain,x,y) + (prop.rise ?? (axisMonument || prop.kind === 'pergola' ? .99 : .12))
     : floor - (prop.kind === 'flagpole' ? .82 : 0);
   const angle = (prop.bearing ?? 0)*Math.PI/180;
   const c = Math.cos(angle), s = Math.sin(angle);
@@ -408,6 +408,62 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
     }
   }
   const tint = prop.tint ? new Color(prop.tint) : color(0xb8a594);
+  if (prop.kind === 'stone-bollard' || prop.kind === 'garden-lamp') {
+    // Short rings form turned granite and the frosted bowl of a pedestrian lamp.
+    function ring(z: number, radius: number, nextZ: number, nextRadius: number, tone: Color) {
+      const point = (i: number, r: number, level: number) =>
+        at(Math.cos(i*Math.PI/4)*w*r,Math.sin(i*Math.PI/4)*d*r,level*h);
+      for (let i=0;i<8;i++) {
+        mesh.quad(point(i,radius,z),point(i+1,radius,z),point(i+1,nextRadius,nextZ),point(i,nextRadius,nextZ),
+          tone.clone().multiplyScalar(.84+.14*Math.cos(i*Math.PI/4)));
+      }
+    }
+    if (prop.kind === 'stone-bollard') {
+      ring(0,.82,.12,.82,tint);
+      ring(.12,.56,.51,1,tint);
+      ring(.51,1,.84,.81,tint);
+      ring(.84,.81,1,.04,tint);
+    } else {
+      const iron = color(0x465454);
+      ring(0,.33,.08,.25,iron);
+      ring(.08,.21,.85,.15,iron);
+      ring(.85,.16,.96,1,color(0xe7dfbe));
+      ring(.96,1,1,.13,iron);
+    }
+    return;
+  }
+  if (prop.kind === 'fitness-bars') {
+    const post = color(0x675276), bar = color(0xc3aa69);
+    for (const u of [-w,0,w]) {
+      block(u-.06,u+.06,0,h,-.06,.06,post);
+      block(u-.08,u+.08,h-.04,h+.025,-.08,.08,bar);
+    }
+    block(-w,0,h*.78,h*.78+.055,-.035,.035,bar);
+    block(0,w,h*.96,h*.96+.055,-.035,.035,bar);
+    return;
+  }
+  if (prop.kind === 'sorting-bins') {
+    const binColors = [0x607966,0x526572,0x627960];
+    for (let i=0;i<3;i++) {
+      const u = (i-1)*w*.68;
+      block(u-w*.29,u+w*.29,0,h*.85,-d*.84,d*.84,color(binColors[i]));
+      block(u-w*.31,u+w*.31,h*.85,h,-d,d,color(0x3e514c));
+      block(u-w*.15,u+w*.15,h*.43,h*.57,-d*.86,-d*.85,color(0xc8c9b8));
+    }
+    return;
+  }
+  if (prop.kind === 'notice-case') {
+    const frame = color(0x794c45);
+    for (const u of [-.94,0,.94]) block(w*u-.055,w*u+.055,0,h,-.055,.055,frame);
+    block(-w,w,h*.27,h*.94,-d*.6,d*.6,frame);
+    for (const u of [-.5,.5]) {
+      block((u-.46)*w,(u+.46)*w,h*.34,h*.86,-d*.74,-d*.6,color(0xb5aa93));
+      for (const offset of [-.27,0,.27]) block((u+offset-.096)*w,(u+offset+.096)*w,
+        h*.42,h*.75,-d*.82,-d*.74,color(offset===0 ? 0xb5695a : 0xe2d6ba));
+    }
+    block(-w-.08,w+.08,h*.94,h,-d,d,frame);
+    return;
+  }
   if (prop.kind === 'streetlight' || prop.kind === 'plaza-light') {
     const silver = color(0xb6b9ae), light = color(0xe3dfc9);
     if (prop.kind === 'plaza-light') {

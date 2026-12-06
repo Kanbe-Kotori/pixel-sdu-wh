@@ -330,6 +330,29 @@ def apply_street_details(scene, curation):
     scene["site"]["treeRows"].extend(curation["treeRows"])
 
 
+def apply_landscape(scene, districts):
+    # Keep photo references in the authoring data. Visitors use the same compact
+    # surface and fixture collections as older maps and offline exports.
+    for district in districts:
+        for key in ("surfaces", "curbs", "crossings", "markings", "planters"):
+            scene["streets"][key].extend(district.get(key, ()))
+        scene["site"]["treeRows"].extend(district.get("treeRows", ()))
+        scene["site"]["railings"].extend(district.get("railings", ()))
+        scene["groundDetails"].extend(district.get("groundDetails", ()))
+        scene["fixtures"].extend(district.get("fixtures", ()))
+
+
+def apply_ground_cover(scene, source):
+    columns, rows = source["size"]
+    west, south, east, north = source["bounds"]
+    if (source["origin"] != scene["origin"] or not (west < east and south < north)
+            or columns < 2 or rows < 2 or len(source["rows"]) != rows
+            or any(len(row) != columns or set(row) - set(".cgsw") for row in source["rows"])):
+        raise ValueError("Invalid campus ground cover grid")
+    scene["groundCover"] = {key: source[key] for key in ("bounds", "size", "rows")}
+    scene["land"] = [land for land in scene["land"] if land["kind"] not in {"green", "wood"}]
+
+
 def apply_south_gate(scene, source):
     scene['waterLevels'] = source['waterLevels']
     land = {feature['id']: feature for feature in scene['land']}
@@ -401,6 +424,8 @@ def main():
     apply_campus_site(scene, site)
     apply_street_details(scene, read(DATA / "curation" / "street-details.json"))
     apply_south_gate(scene, south_gate)
+    apply_landscape(scene, read(DATA / "curation" / "campus-landscape.json"))
+    apply_ground_cover(scene, read(DATA / "curation" / "ground-cover.json"))
     heights = scene["terrain"]["heights"]
     # Match the DEM grid's 20 cm vertical sampling. Authored platforms and stairs
     # retain their separate surveyed or estimated elevations.

@@ -13,9 +13,9 @@ export class MeshBuilder {
     return this.coordinates.length / 9;
   }
 
-  triangle(a: Vertex, b: Vertex, c: Vertex, tint: THREE.Color) {
+  triangle(a: Vertex, b: Vertex, c: Vertex, tint: THREE.Color, tintB = tint, tintC = tint) {
     this.coordinates.push(...a, ...b, ...c);
-    for (let i = 0; i < 3; i++) this.colors.push(tint.r, tint.g, tint.b);
+    this.colors.push(tint.r, tint.g, tint.b, tintB.r, tintB.g, tintB.b, tintC.r, tintC.g, tintC.b);
   }
 
   quad(a: Vertex, b: Vertex, c: Vertex, d: Vertex, tint: THREE.Color) {

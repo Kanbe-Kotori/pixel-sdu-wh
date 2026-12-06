@@ -55,7 +55,8 @@ export interface CampusFixture {
   kind: 'granite' | 'motto' | 'hang' | 'map-board' | 'display' | 'bust' | 'tablet' | 'quotation'
     | 'glass-kiosk' | 'utility-room' | 'figure' | 'seated-figure' | 'loop' | 'road-sign' | 'bleachers'
     | 'plaza-star' | 'plaza-compass' | 'flagpole' | 'streetlight' | 'plaza-light' | 'bench' | 'pergola'
-    | 'pavilion' | 'parcel-lockers' | 'gate-pier';
+    | 'pavilion' | 'parcel-lockers' | 'gate-pier' | 'stone-bollard' | 'garden-lamp' | 'notice-case'
+    | 'fitness-bars' | 'sorting-bins';
   at: Point;
   width: number;
   depth: number;
@@ -63,6 +64,7 @@ export interface CampusFixture {
   bearing?: number;
   tint?: string;
   landmarkId?: string;
+  rise?: number;
 }
 
 export type CampusGroundDetail =

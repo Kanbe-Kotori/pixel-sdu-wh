@@ -93,8 +93,8 @@ export interface SiteStairs {
 export interface StreetDetails {
   roads: Record<string, {width: number; sidewalk: number; centerLine?: boolean; edgeLines?: boolean; fourLanes?: boolean}>;
   coveredRoads: string[];
-  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting'; rise: number}[];
-  curbs: {points: Point[]; width: number; height: number; base: number}[];
+  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting' | 'mulch' | 'dormant' | 'clinker'; rise: number}[];
+  curbs: {points: Point[]; width: number; height: number; base: number; masonry?: boolean}[];
   crossings: {from: Point; to: Point; width: number}[];
   diamondLines: {from: Point; to: Point; size: number; rise: number}[];
   markings?: {from: Point; to: Point; width: number; rise: number; tint: string}[];
@@ -109,6 +109,11 @@ export interface CampusScene {
   travelPoints: TravelPoint[];
   boundary: Point[];
   terrain: Terrain;
+  groundCover?: {
+    bounds: [west: number, south: number, east: number, north: number];
+    size: [columns: number, rows: number];
+    rows: string[];
+  };
   buildings: Building[];
   roads: Road[];
   land: Land[];
@@ -126,7 +131,7 @@ export interface CampusScene {
     railings?: {points: Point[]; floor?: number; courtScreen?: boolean}[];
     stonePaths?: {points: Point[]; spacing: number; width: number; shape?: 'round'}[];
     waterPlants?: {lakeId: string; center: Point; size: Point}[];
-    treeRows: {points: Point[]; spacing: number; type: 'deciduous' | 'conifer' | 'hedge' | 'street-tree'; size?: number}[];
+    treeRows: {points: Point[]; spacing: number; type: 'deciduous' | 'conifer' | 'hedge' | 'street-tree' | 'pine' | 'pollard' | 'topiary' | 'winter-tree'; pit?: boolean; size?: number}[];
   };
 }
 

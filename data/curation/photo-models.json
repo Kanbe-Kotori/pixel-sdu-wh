@@ -994,8 +994,8 @@
     {"id": "campus-gate", "name": "南校门", "aliases": ["校门", "南校门门楼"], "kind": "gate", "point": [202.5, -665.2], "buildingId": "b-local-campus-gate", "description": "南校门的双门楼与两翼柱廊。"}
   ],
   "fixtures": [
-    {"kind":"loop","at":[-170.6,-236],"width":1.86,"depth":1.14,"height":2.11,"bearing":18},
-    {"kind":"loop","at":[-67.8,-310.4],"width":1.64,"depth":1.22,"height":2.03,"bearing":18},
+    {"kind":"loop","at":[-170.6,-236],"width":1.86,"depth":1.14,"height":2.11,"bearing":18,"rise":1.03},
+    {"kind":"loop","at":[-67.8,-310.4],"width":1.64,"depth":1.22,"height":2.03,"bearing":18,"rise":1.06},
     {"kind":"display","at":[-126.2,-333.2],"width":3.15,"depth":0.22,"height":2.35,"bearing":6},
     {"kind":"display","at":[-129.65,-333.6],"width":3.1,"depth":0.22,"height":2.35,"bearing":6},
     {"kind":"display","at":[-133.1,-334],"width":3.1,"depth":0.22,"height":2.35,"bearing":6},

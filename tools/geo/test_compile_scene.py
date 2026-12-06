@@ -144,7 +144,10 @@ class RebuildTest(unittest.TestCase):
             self.assertTrue(streets["roads"][avenue["id"]]["fourLanes"])
             outside = next(road for road in scene["roads"] if road["id"] == "osm:way/528931777")
             self.assertEqual(avenue["points"][0], outside["points"][0])
-            self.assertEqual(sum(rail.get("courtScreen", False) for rail in site["railings"]), 2)
+            self.assertEqual(sum(rail.get("courtScreen", False) and rail["points"][0][0] > 390
+                                 for rail in site["railings"]), 2)
+            self.assertTrue(any(rail.get("courtScreen") and rail["points"][0][0] < -180
+                                for rail in site["railings"]))
             waterfront = next(terrace for terrace in site["terraces"] if terrace.get("overWater"))
             self.assertGreater(waterfront["height"], scene["waterLevels"]["osm:way/110497597"])
             plaza_steps = [flight for flight in site["stairs"] if "lowerEdge" in flight and flight["lower"][1] > -205]

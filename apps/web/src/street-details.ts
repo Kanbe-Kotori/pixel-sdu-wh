@@ -6,10 +6,13 @@ import {closeTo, color, interpolate, MeshBuilder, triangulate, vertex} from './m
 type Material = StreetDetails['surfaces'][number]['material'];
 
 const finishes: Record<Material, {tones: string[]; seam: string; cell: number; period: number}> = {
+  dormant: {tones: ['#aa966c','#ae9a6d','#9f8f64','#b19d72'], seam: '#aa966c', cell: 8, period: 4.8},
+  clinker: {tones: ['#69665e','#726d64','#6d6961','#756e65'], seam: '#58574f', cell: 8, period: 1.8},
   stone: {tones: ['#bdb8ad','#b0aca3','#b8b5ab','#b3afa6'], seam: '#9e9a90', cell: 16, period: 2.9},
   mosaic: {tones: ['#bdbaa9','#b5ae9c','#b8b7ae','#637e89'], seam: '#8f8c7e', cell: 8, period: 2.1},
   brick: {tones: ['#995f4b','#a36a54','#98664f','#a56a55'], seam: '#825745', cell: 16, period: 1.55},
   turf: {tones: ['#8d9964','#879360','#929e68','#838f5e'], seam: '#8d9964', cell: 8, period: 5.4},
+  mulch: {tones: ['#8e7c60','#81745a','#9a8867','#75694f'], seam: '#8e7c60', cell: 4, period: 5.4},
   planting: {tones: ['#667d4f','#81935c','#ad6267','#c77f79'], seam: '#667d4f', cell: 8, period: 2.6},
   asphalt: {tones: ['#515956','#535b58','#555c59','#4f5754'], seam: '#535b58', cell: 4, period: 3.6},
   relief: {tones: ['#b5a07d','#bca884','#c4af8b','#baa481'], seam: '#9c886a', cell: 16, period: 17},
@@ -44,7 +47,7 @@ function pavingMaterial(kind: Material) {
         context.fillRect(x + shift%3 - 1,y-1,2,2);
       }
     }
-  } else if (kind === 'asphalt' || kind === 'turf') {
+  } else if (kind === 'asphalt' || kind === 'turf' || kind === 'dormant' || kind === 'mulch') {
     for (let y = 0; y < 64; y++) {
       for (let x = 0; x < 64; x++) {
         const hash = Math.imul(x + 1, 15485863) ^ Math.imul(y + 7, 7297);
@@ -142,8 +145,27 @@ export function createStreetDetails(scene: CampusScene) {
   }
   const mesh = new MeshBuilder();
   const paint = groundPainter(mesh,scene.terrain);
-  for (const {points,width,base,height} of data.curbs) {
-    for (let i = 1; i < points.length; i++) addCurb(mesh,scene,points[i - 1],points[i],width,base,height);
+  for (const {points,width,base,height,masonry} of data.curbs) {
+    for (let i = 1; i < points.length; i++) {
+      const a=points[i-1], b=points[i];
+      if (!masonry) {
+        addCurb(mesh,scene,a,b,width,base,height);
+        continue;
+      }
+      const length = closeTo(a,b);
+      const courses = Math.max(1,Math.round(height/.29));
+      const lift = (height-.12)/courses;
+      const stones = ['#8e8874','#a19b83','#aaa38b','#938d7c'];
+      for (let j=0;j<courses;j++) {
+        for (let run=-(j%2)*.48, k=0;run<length;run+=1.04,k++) {
+          const start=Math.max(run,0), end=Math.min(run+1.04,length);
+          if (end<=start) continue;
+          addCurb(mesh,scene,interpolate(a,b,start/length),interpolate(a,b,end/length),width,base+j*lift,
+            lift,stones[(k*7+j*3+i)%stones.length]);
+        }
+      }
+      addCurb(mesh,scene,a,b,width+.13,base+height-.12,.12,'#b2aa95');
+    }
   }
   for (const {from,to,width,rise,tint} of data.markings ?? []) {
     paint(stroke(from,to,width),rise,new THREE.Color(tint));

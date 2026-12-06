@@ -37,13 +37,16 @@ export function createWalkable(scene: CampusScene, vestibules: WalkableVestibule
       return {polygons,passages,water,bounds:[Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)]};
     });
   const guards = (scene.site?.railings ?? []).flatMap(({points}) => points.slice(1).map((b,i) => [points[i],b] as const));
+  for (const curb of scene.streets?.curbs ?? []) {
+    if (curb.masonry) guards.push(...curb.points.slice(1).map((p,i) => [curb.points[i],p] as const));
+  }
   for (const stairs of scene.site?.stairs ?? []) {
     if (!stairs.handrail) continue;
     const plan = stairPlan(stairs);
     for (const side of [-.5,.5]) guards.push([plan.point(0,side),plan.point(1,side)]);
   }
   const decks = (scene.site?.terraces ?? []).filter(terrace => terrace.overWater);
-  const plinths = (scene.fixtures ?? []).filter(({kind}) => kind === 'motto' || kind === 'hang')
+  const plinths = (scene.fixtures ?? []).filter(({kind}) => kind === 'motto' || kind === 'hang' || kind === 'stone-bollard' || kind === 'notice-case')
     .map(({at,width,depth,bearing}) => boxRing([...at,width * 1.06,depth * 1.06,bearing]));
   const onGuard = ([x,y]: Point) => guards.some(([[ax,ay],[bx,by]]) => {
     const dx = bx - ax, dy = by - ay;

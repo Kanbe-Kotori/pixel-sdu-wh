@@ -9,7 +9,12 @@ export function createSiteMesh(scene: CampusScene) {
   const mesh = new MeshBuilder();
   const finishes = {stone:new MeshBuilder(),turf:new MeshBuilder()};
   const siteHeight = createSiteElevation(scene);
-  const pavedHeight = (point: Point) => siteHeight(point) ?? groundHeight(scene.terrain,...point) + .22;
+  const surfaces = [...(scene.streets?.surfaces ?? [])].sort((a,b) => b.rise-a.rise);
+  const pavedHeight = (point: Point) => {
+    const terrain = groundHeight(scene.terrain,...point);
+    const finish = surfaces.find(s => insideRing(point,s.outline));
+    return siteHeight(point) ?? terrain + (finish?.rise ?? .22);
+  };
   function beam(outline: Point[], base: number, top: number, tint: Color) {
     const corners = outline.map(point => vertex(point,top));
     mesh.quad(corners[0],corners[1],corners[2],corners[3],tint);
