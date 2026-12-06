@@ -25,16 +25,18 @@ assert(browserPath, 'Set CAMPUS_CHROME to a Chromium browser executable');
 
 const output = join(root, 'local/qa');
 const web = join(root, 'dist/web');
+const offlineFile = join(root, 'dist/offline/index.html');
+const hostedOfflinePath = '/static-map/index.html';
 let webSource = web;
 const mime = new Map([['html', 'text/html'], ['json', 'application/json'],
   ['js', 'text/javascript'], ['css', 'text/css']]);
 const server = createServer(async (request, response) => {
   const name = new URL(request.url, 'http://127.0.0.1').pathname;
-  if (name !== '/' && name !== '/scene.json' && !/^\/assets\/[\w.-]+\.(js|css)$/.test(name)) {
+  if (name !== '/' && name !== hostedOfflinePath && name !== '/scene.json' && !/^\/assets\/[\w.-]+\.(js|css)$/.test(name)) {
     response.writeHead(404).end();
     return;
   }
-  const path = join(webSource, name === '/' ? 'index.html' : name.slice(1));
+  const path = name === hostedOfflinePath ? offlineFile : join(webSource, name === '/' ? 'index.html' : name.slice(1));
   try {
     const content = await readFile(path);
     response.writeHead(200, { 'Content-Type': `${mime.get(path.split('.').at(-1))}; charset=utf-8` })
@@ -45,7 +47,7 @@ const server = createServer(async (request, response) => {
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const online = `http://127.0.0.1:${server.address().port}/`;
-const offline = pathToFileURL(resolve(root, 'dist/offline/index.html')).href;
+const offline = pathToFileURL(offlineFile).href;
 let browser;
 
 async function testContribution(browser) {
@@ -670,6 +672,19 @@ try {
   assert.equal(await portable.locator('#place-details h2').textContent(), '主楼');
   await portable.screenshot({ path: join(output, 'mobile-offline.png') });
   assert.deepEqual(external, []);
+  const hostedOffline = await browser.newPage();
+  const hostedRequests = [];
+  const hostedUrl = new URL(hostedOfflinePath, online).href;
+  hostedOffline.on('request', (request) => {
+    if (request.url().startsWith('http')) hostedRequests.push(request.url());
+  });
+  hostedOffline.on('pageerror', (error) => errors.push(error.message));
+  await hostedOffline.goto(hostedUrl);
+  await hostedOffline.locator('#loading').waitFor({ state: 'hidden' });
+  await hostedOffline.locator('#map-canvas canvas').waitFor();
+  await hostedOffline.locator('#walk-controls').waitFor();
+  assert.deepEqual(hostedRequests, [hostedUrl]);
+  await hostedOffline.close();
   assert.deepEqual(errors, []);
   await testContribution(browser);
   const scene = JSON.parse(await readFile(join(web,'scene.json'),'utf8'));

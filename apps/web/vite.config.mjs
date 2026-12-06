@@ -65,7 +65,7 @@ export default defineConfig(({ mode }) => {
   return {
     root,
     base: './',
-    define: { __CAMPUS_CONTRIBUTION__: JSON.stringify(contribution), __CAMPUS_OFFLINE__: JSON.stringify(offline) },
+    define: { __CAMPUS_CONTRIBUTION__: JSON.stringify(contribution) },
     server: { fs: { allow: [root, ...['packages','node_modules'].map((dir) =>
       fileURLToPath(new URL('../../' + dir + '/',import.meta.url))) ] }, proxy },
     preview: { proxy },

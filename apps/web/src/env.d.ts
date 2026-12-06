@@ -4,4 +4,3 @@ declare module 'virtual:campus-scene' {
   export default load;
 }
 declare const __CAMPUS_CONTRIBUTION__: boolean;
-declare const __CAMPUS_OFFLINE__: boolean;

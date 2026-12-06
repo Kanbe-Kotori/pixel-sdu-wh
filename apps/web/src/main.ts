@@ -639,9 +639,6 @@ function fallback(scene: CampusScene) {
 }
 
 async function start() {
-  if (__CAMPUS_OFFLINE__ && location.protocol !== 'file:') {
-    throw new Error('请下载这个离线文件，再从本机用浏览器打开。');
-  }
   const params = new URLSearchParams(location.search);
   const draftId = __CAMPUS_CONTRIBUTION__ ? params.get('draft') : null;
   const versionId = __CAMPUS_CONTRIBUTION__ ? params.get('version') : null;
