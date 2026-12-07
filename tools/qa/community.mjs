@@ -1,0 +1,300 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { readFile, mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { resolve, join } from 'node:path';
+import { chromium } from 'playwright-core';
+import { PGlite } from '@electric-sql/pglite';
+import { createApp } from '../../apps/api/app.ts';
+import { startLocalAdminSession } from '../../apps/api/auth.ts';
+import { initialize } from '../../apps/api/db.ts';
+
+const browserPath = [process.env.CAMPUS_CHROME,'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome','/usr/bin/chromium','/usr/bin/google-chrome']
+  .find((path) => path && existsSync(path));
+assert(browserPath,'Set CAMPUS_CHROME to a Chromium browser executable');
+const reserve = createServer();
+await new Promise((done) => reserve.listen(0,'127.0.0.1',done));
+const {port} = reserve.address();
+await new Promise((done,reject) => reserve.close((error) => error ? reject(error) : done()));
+const origin = `http://127.0.0.1:${port}`;
+const engine = new PGlite();
+const db = {query:(sql,args)=>engine.query(sql,args),transaction:(callback)=>engine.transaction(callback),close:()=>engine.close()};
+await initialize(db);
+const out = resolve('local/qa');
+await mkdir(out,{recursive:true});
+const work = await mkdtemp(join(out,'community-'));
+const secret = 'local-community-isolated-test-session-0001';
+const admin = await startLocalAdminSession(db,secret);
+const scene=JSON.parse(await readFile('data/generated/scene.json','utf8'));
+const app = createApp(db,{origin,secret,secureCookies:false,allowLocalAdminSession:true,campusDomains:[],
+  webRoot:resolve('dist/server'),scene,
+  photoRoot:join(work,'photos'),buildingChecksFile:join(work,'checks.json'),async deliver() {}});
+let browser;
+
+try {
+  await app.listen({host:'127.0.0.1',port});
+  browser=await chromium.launch({executablePath:browserPath,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  const contexts = await Promise.all([browser.newContext(),browser.newContext(),browser.newContext()]);
+  const [first,second,third] = contexts;
+  const url=(path)=>origin+'/api/community/'+path;
+  async function register(context,name) {
+    const response=await context.request.post(origin+'/api/auth/register',{data:{email:name+'@example.test',displayName:name,password:'example-pass-712'}});
+    assert.equal(response.status(),200,await response.text());
+    return (await response.json()).user;
+  }
+  const a=await register(first,'north');
+  const b=await register(second,'west');
+  const {revision}=await (await first.request.get(origin+'/api/scene')).json();
+  assert.equal((await third.request.post(url('messages'),{data:{text:'guest'}})).status(),401);
+  const {id:publicId}=await post(first,'messages',{text:'普通注册用户可以发言'},201);
+  await post(first,'messages',{text:'发言太快'},429);
+  const c=await register(third,'east');
+  assert.equal((await (await third.request.get(url('messages'))).json()).messages.length,0);
+
+  const pageA=await first.newPage(),pageB=await second.newPage();
+  const roomErrors=[];
+  for (const page of [pageA,pageB]) {
+    page.on('pageerror',(error)=>roomErrors.push(error.message));
+    page.on('websocket',(socket)=>socket.on('socketerror',(error)=>roomErrors.push(error)));
+  }
+  await Promise.all([pageA.goto(origin),pageB.goto(origin)]);
+  try {
+    await Promise.all([pageA,pageB].map((page)=>page.locator('#map-canvas canvas[data-remote-players="1"]').waitFor({timeout:10000})));
+  } catch (error) {
+    const statuses=await Promise.all([pageA,pageB].map((page)=>page.locator('#presence').textContent()));
+    throw new Error(JSON.stringify({roomErrors,statuses}),{cause:error});
+  }
+  const updates=[];
+  await pageB.routeWebSocket('**/api/room?**',(socket) => {
+    const server=socket.connectToServer();
+    server.onMessage((message)=>{ updates.push(JSON.parse(String(message))); socket.send(message); });
+  });
+  await pageB.reload();
+  await pageB.locator('#map-canvas canvas[data-remote-players="1"]').waitFor();
+  const hasMotion=(test)=>updates.some((message)=>message.peers?.some((peer)=>peer.id===a.id && test(peer)));
+  await pageA.locator('#map-canvas canvas').focus();
+  assert.equal(await pageA.locator('[data-player="local"]').textContent(),'north');
+  assert.equal(await pageB.locator(`[data-player="${a.id}"]`).textContent(),'north');
+  await pageA.keyboard.down('w');
+  try { await waitFor(()=>hasMotion(({pose})=>pose==='walking')); } finally { await pageA.keyboard.up('w'); }
+  await pageA.evaluate(()=>{
+    const canvas=document.querySelector('#map-canvas canvas');
+    const key=(type)=>canvas.dispatchEvent(new KeyboardEvent(type,{key:'a',bubbles:true}));
+    key('keydown');
+    key('keyup');
+    key('keydown');
+  });
+  try { await waitFor(()=>hasMotion(({pose})=>pose==='running')); } finally { await pageA.keyboard.up('a'); }
+  const latestMotion=()=>updates.findLast((message)=>message.peers?.some((peer)=>peer.id===a.id))?.peers.find((peer)=>peer.id===a.id);
+  const travel=pageA.locator('#travel-mode');
+  for (const mode of ['bicycle','scooter','car','walk']) {
+    await pageA.getByText('设置',{exact:true}).click();
+    await travel.selectOption(mode);
+    await waitFor(()=>latestMotion()?.travel===mode);
+  }
+  await pageA.locator('#camera-mode').selectOption('first-person');
+  await pageA.locator('#first-person-help').waitFor();
+  const grounded=latestMotion().point;
+  await pageA.keyboard.down('ArrowUp');
+  try { await pageA.waitForTimeout(260); } finally { await pageA.keyboard.up('ArrowUp'); }
+  assert.deepEqual(latestMotion().point,grounded);
+  await pageA.locator('#camera-mode').selectOption('drone');
+  await pageA.locator('#flight-controls').waitFor();
+  const height=await pageA.locator('#flight-altitude').textContent();
+  await pageA.keyboard.down('Space');
+  await pageA.keyboard.down('d');
+  try { await pageA.waitForFunction((height)=>document.querySelector('#flight-altitude').textContent!==height,height); }
+  finally { await pageA.keyboard.up('d'); await pageA.keyboard.up('Space'); }
+  await pageA.evaluate(()=>new Promise((done)=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+  assert.deepEqual(latestMotion().point,grounded);
+  const flightAltitude=await pageA.locator('#flight-altitude').textContent();
+  const flightMap=await pageA.locator('#minimap').evaluate((canvas)=>canvas.toDataURL());
+  await pageA.locator('.map-label[data-building="b-w286743242"]').dispatchEvent('click');
+  assert.equal(await pageA.locator('#camera-mode').inputValue(),'drone');
+  await pageA.locator('#map-interactions').getByRole('link',{name:'座位预约'}).waitFor();
+  await pageA.locator('#map-canvas canvas').focus();
+  await pageA.keyboard.press('Escape');
+  await pageA.locator('#flight-controls').waitFor({state:'hidden'});
+  assert.equal(await pageA.locator('#camera-mode').inputValue(),'default');
+  await pageA.locator('#recall-drone').waitFor();
+  assert.equal(await pageA.locator('#minimap').evaluate((canvas)=>canvas.toDataURL()),flightMap);
+  await pageA.locator('#camera-mode').selectOption('drone');
+  await pageA.locator('#flight-controls').waitFor();
+  assert.equal(await pageA.locator('#flight-altitude').textContent(),flightAltitude);
+  await pageA.locator('#recall-drone').click();
+  await pageA.locator('#recall-drone').waitFor({state:'hidden'});
+  assert.notEqual(await pageA.locator('#minimap').evaluate((canvas)=>canvas.toDataURL()),flightMap);
+  assert.equal(await pageB.locator('#recall-drone').isVisible(),false);
+  assert.deepEqual(latestMotion().point,grounded);
+  await pageA.locator('#camera-photo-toggle').click();
+  await pageA.locator('#camera-mode').selectOption('first-person');
+  await pageA.keyboard.down('w');
+  try { await pageA.waitForTimeout(320); } finally { await pageA.keyboard.up('w'); }
+  assert.deepEqual(latestMotion().point,grounded);
+  await pageA.keyboard.press('Escape');
+  await pageA.locator('#camera-photo-panel').waitFor({state:'hidden'});
+  await pageA.keyboard.press('m');
+  const board=pageA.locator('#campus-map-dialog');
+  await board.waitFor();
+  const canvas=board.locator('canvas');
+  await canvas.click({position:{x:4,y:4}});
+  assert.equal(await board.isVisible(),true);
+  const destination=board.locator('[data-destination="building:b-w228341941"]');
+  const beforeZoom=await destination.getAttribute('style');
+  await board.locator('#campus-map-zoom-out').click();
+  assert.notEqual(await destination.getAttribute('style'),beforeZoom);
+  const point=scene.travelPoints.find((item)=>item.buildingId==='b-w228341941').arrival;
+  await destination.click();
+  await board.waitFor({state:'hidden'});
+  await waitFor(()=>{
+    const arrived=latestMotion()?.point;
+    return arrived && Math.hypot(arrived[0]-point[0],arrived[1]-point[1])<4;
+  });
+  await pageA.locator('#action-toggle').click();
+  await pageA.locator('#sit-action').click();
+  await waitFor(()=>hasMotion(({pose})=>pose==='sitting'));
+  await pageA.locator('#wave-action').click();
+  await waitFor(()=>hasMotion(({pose})=>pose==='waving'));
+  let secondRoom;
+  await pageA.routeWebSocket('**/api/room?**',(socket) => {
+    secondRoom=socket;
+    socket.connectToServer();
+  });
+  await pageA.reload();
+  await pageA.locator('#map-canvas canvas[data-remote-players="1"]').waitFor();
+  const reconnectFrom=secondRoom;
+  await secondRoom.close({code:1012,reason:'local test restart'});
+  await waitFor(()=>secondRoom!==reconnectFrom);
+  await pageA.locator('#map-canvas canvas[data-remote-players="1"]').waitFor();
+  await pageB.locator('#chat-toggle').click();
+  await pageB.locator('#chat-messages').getByText('普通注册用户可以发言',{exact:false}).waitFor();
+  await pageB.locator('#chat-text').fill('网页发送成功');
+  await pageB.locator('#chat-form').getByRole('button',{name:'发送'}).click();
+  await pageB.locator('#chat-messages').getByText('网页发送成功',{exact:false}).waitFor();
+
+  await post(first,'contacts/'+b.id,{action:'request'});
+  await post(second,'contacts/'+a.id,{action:'accept'});
+  await post(first,'contacts/'+b.id,{action:'share'});
+  assert.equal((await contacts(first,b.id)).position,undefined);
+  await post(second,'contacts/'+a.id,{action:'share'});
+  assert.equal((await contacts(first,b.id)).position.length,2);
+  assert.equal((await contacts(third,b.id)),undefined);
+  await post(second,'contacts/'+a.id,{action:'unshare'});
+  assert.equal((await contacts(first,b.id)).position,undefined);
+  await post(third,'messages',{text:'陌生人私信',peer:b.id},403);
+  for (let i=0;i<3;i++) await post(first,'messages',{text:'私信 '+i,peer:b.id},201);
+  await post(first,'messages',{text:'第四条私信',peer:b.id},429);
+  const inbox=await (await second.request.get(url('messages?peer='+a.id))).json();
+  assert.equal(inbox.messages.length,3);
+  await post(first,'messages',{text:'阅读后可以再发',peer:b.id},201);
+  await post(second,'contacts/'+a.id,{action:'remove'});
+  assert.equal((await contacts(first,b.id)).relationship,'past');
+  await post(first,'messages',{text:'解除好友后拒绝私信',peer:b.id},403);
+  await post(second,'contacts/'+a.id,{action:'block'});
+  assert.equal((await first.request.get(url('messages?peer='+b.id))).status(),403);
+  await pageA.locator('#map-canvas canvas[data-remote-players="0"]').waitFor();
+  await post(second,'contacts/'+a.id,{action:'unblock'});
+  await pageA.locator('#map-canvas canvas[data-remote-players="1"]').waitFor();
+  await post(second,'reports',{id:publicId,reason:'回归测试举报'},201);
+  const adminContext=await browser.newContext();
+  await adminContext.addCookies([{name:admin.name,value:admin.value,url:origin}]);
+  const {reports}=await (await adminContext.request.get(url('moderation'))).json();
+  const reportPath='moderation/'+reports[0].id;
+  const inspected=await post(adminContext,reportPath,{action:'inspect',reason:'回归记录'});
+  assert.equal(inspected.text,'普通注册用户可以发言');
+  await post(adminContext,reportPath,{action:'mute',reason:'测试禁言',minutes:5});
+  assert.match((await post(first,'messages',{text:'禁言测试'},403)).error,/秒/);
+  await pageB.close();
+  await pageA.locator('#map-canvas canvas[data-remote-players="0"]').waitFor();
+
+  const guest = await browser.newPage();
+  await guest.goto(origin);
+  await pageA.locator('#map-canvas canvas[data-remote-players="1"]').waitFor();
+  const roomIsolation = await guest.evaluate(async (revision) => {
+    const address=new URL('/api/room',location.href);
+    address.protocol='ws:';
+    address.searchParams.set('revision',String(revision-1));
+    address.searchParams.set('guest','a'.repeat(32));
+    return await new Promise((resolve) => {
+      const socket=new WebSocket(address);
+      socket.onclose=({code})=>resolve(code);
+    });
+  },revision);
+  assert.equal(roomIsolation,4002);
+  await guest.close();
+  await pageA.close();
+
+  const loadPage=await browser.newPage();
+  await loadPage.goto(origin+'/api/health');
+  const rooms=await loadPage.evaluate(async (revision) => {
+    const url=new URL('/api/room',location.href);
+    url.protocol='ws:';
+    url.searchParams.set('revision',String(revision));
+    const sockets=[];
+    const movement=[];
+    try {
+      return await Promise.all(Array.from({length:100},(_,n) => new Promise((resolve,reject) => {
+        const address=new URL(url);
+        address.searchParams.set('guest',String(n+1).padStart(32,'0'));
+        const socket=new WebSocket(address);
+        sockets.push(socket);
+        const timer=setTimeout(()=>reject(new Error('room timed out')),15000);
+        let room;
+        let frames=0;
+        socket.onmessage=({data})=>{
+          const event=JSON.parse(data);
+          if (event.type==='joined') {
+            room=event.room;
+            let step=0;
+            const [x,y]=event.restored.point;
+            socket.send(JSON.stringify({type:'probe',sent:performance.now(),weak:n%10===0}));
+            movement.push(setInterval(()=>{
+              const offset=Math.sin(step++*0.2)*1.2;
+              socket.send(JSON.stringify({type:'move',point:[x+offset,y],yaw:0,pose:'walking'}));
+            },n%10===0 ? 330 : 100));
+          }
+          if (event.type==='room' && event.count===50 && event.peers.length>=40 && ++frames===8) {
+            clearTimeout(timer);
+            resolve(room);
+          }
+        };
+      })));
+    } finally {
+      movement.forEach(clearInterval);
+      sockets.forEach((socket)=>socket.close());
+    }
+  },revision);
+  assert.equal(rooms.filter((room)=>room===1).length,50);
+  assert.equal(rooms.filter((room)=>room===2).length,50);
+  assert.ok(c.id);
+  console.log('Two-browser presence, movement, poses, reconnect, visitor, revision isolation, public chat, friend privacy, reports, mute and 100 moving clients passed.');
+} catch (error) {
+  console.error(error);
+  process.exitCode=1;
+} finally {
+  await browser?.close();
+  await app.close();
+  await rm(work,{recursive:true,force:true});
+}
+
+async function waitFor(condition) {
+  const deadline=Date.now()+6500;
+  while (Date.now()<deadline) {
+    if (condition()) return;
+    await new Promise((done)=>setTimeout(done,50));
+  }
+  throw new Error('No matching room update');
+}
+
+async function post(context,path,data,status=200) {
+  const response=await context.request.post(origin+'/api/community/'+path,{data});
+  assert.equal(response.status(),status,await response.text());
+  return response.json();
+}
+
+async function contacts(context,id) {
+  const response=await context.request.get(origin+'/api/community/contacts');
+  assert.equal(response.status(),200,await response.text());
+  return (await response.json()).contacts.find((item)=>item.id===id);
+}

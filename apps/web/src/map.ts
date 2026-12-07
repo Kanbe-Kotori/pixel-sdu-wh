@@ -4,6 +4,10 @@ import type {BuildingEntrance} from '../../../packages/contracts/entrances';
 import { groundHeight, insideRing, type Building, type CampusScene, type Point } from '../../../packages/contracts/scene';
 import { createWorld } from './world';
 import { CampusWalker } from './walk';
+import type { Motion } from '../../../packages/contracts/community';
+import { travelModes,type Direction,type ViewMode,type TravelMode } from '../../../packages/contracts/movement';
+import { DroneFlight } from './drone';
+import { nameplateHeight } from './travel-avatar';
 
 const defaultYaw = -0.52;
 const defaultPitch = 0.86;
@@ -13,7 +17,15 @@ const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
 export class CampusMap {
   private readonly renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  private readonly camera = new THREE.OrthographicCamera();
+  private readonly orthographic = new THREE.OrthographicCamera();
+  private readonly perspective = new THREE.PerspectiveCamera(62,1,.08,3400);
+  private mode: ViewMode = 'default';
+  private previousView = {yaw:defaultYaw,pitch:defaultPitch};
+  private flightView?: {yaw:number;pitch:number;fov:number};
+  private drone?: DroneFlight;
+  private readonly movementLocks = new Set<'map'|'interaction'|'photo'>();
+  private photo?: { people:boolean; drone:boolean };
+  private remoteAvatars?: THREE.Group;
   private readonly ray = new THREE.Raycaster();
   private readonly world: ReturnType<typeof createWorld>;
   private readonly target = new THREE.Vector3();
@@ -50,6 +62,7 @@ export class CampusMap {
     new THREE.LineBasicMaterial({ color: 0x9e3f34,depthTest: false }));
   private readonly walker: CampusWalker;
   private readonly avatarAnchor = new THREE.Vector3();
+  private readonly playerLabels = new Map<string,{label:HTMLSpanElement;position:THREE.Vector3;height:number}>();
 
   constructor(
     private readonly host: HTMLElement,
@@ -57,11 +70,11 @@ export class CampusMap {
     private readonly onPick: (building: Building) => void,
     private readonly afterDraw: () => void,
     private readonly onGround: (point: Point) => boolean,
-    private readonly onEntrance: (entrance: BuildingEntrance) => boolean,
+    private readonly onInteract: (entrance: BuildingEntrance | null) => boolean,
   ) {
     this.renderer.setPixelRatio(Math.min(1.65, window.devicePixelRatio));
     this.renderer.domElement.tabIndex = 0;
-    this.renderer.domElement.setAttribute('aria-label', '三维校园。WASD 或方向键步行，Q、E 旋转镜头。');
+    this.renderer.domElement.setAttribute('aria-label', '三维校园。WASD 移动，Q、E 旋转镜头。');
     this.photoArrow.className = 'photo-direction';
     this.photoArrow.setAttribute('aria-hidden','true');
     this.photoArrow.hidden = true;
@@ -80,6 +93,7 @@ export class CampusMap {
       this.render();
     });
     this.world.scene.add(this.walker.avatar);
+    this.setPlayerName('访客');
     const west = Math.min(...model.boundary.map((p) => p[0]));
     const east = Math.max(...model.boundary.map((p) => p[0]));
     const south = Math.min(...model.boundary.map((p) => p[1]));
@@ -89,6 +103,7 @@ export class CampusMap {
     this.bind();
     new ResizeObserver(() => this.render()).observe(host);
     this.walker.setEnabled(true);
+    document.getElementById('walk-controls')!.hidden=false;
     this.reset();
   }
 
@@ -97,15 +112,17 @@ export class CampusMap {
   }
 
   reset() {
+    this.setViewMode('default');
     this.entranceView = false;
     this.target.copy(this.avatarAnchor);
     this.yaw = this.flat ? 0 : defaultYaw;
     this.pitch = defaultPitch;
-    this.span = 178 / Math.min(1, this.host.clientWidth / Math.max(1, this.host.clientHeight));
+    this.span = 74 / Math.min(1, this.host.clientWidth / Math.max(1, this.host.clientHeight));
     this.render();
   }
 
   showOverview() {
+    this.setViewMode('default');
     this.entranceView = false;
     this.target.set(this.overview.center[0], 2, -this.overview.center[1]);
     this.span = this.overview.span;
@@ -113,6 +130,8 @@ export class CampusMap {
   }
 
   lookAtGround([x,y]: Point) {
+    if (this.mode==='drone') return;
+    this.setViewMode('default');
     this.entranceView = false;
     this.target.set(x,groundHeight(this.model.terrain,x,y),-y);
     this.yaw = 0;
@@ -122,6 +141,7 @@ export class CampusMap {
   }
 
   focusFixture([x,y]: Point, width: number, height: number) {
+    if (this.mode==='drone') return;
     this.entranceView = false;
     this.target.set(x,groundHeight(this.model.terrain,x,y)+height*.45,-y);
     this.yaw = 0;
@@ -132,6 +152,8 @@ export class CampusMap {
   }
 
   focusEntrance(entrance: BuildingEntrance) {
+    if (this.mode==='drone') return;
+    this.setViewMode('default');
     const [x,y] = entrance.point, [nx,ny] = entrance.normal;
     this.entranceView = !!entrance.portal;
     const size = this.entranceView ? Math.max(14,entrance.width*2.8) : 63;
@@ -148,7 +170,7 @@ export class CampusMap {
   }
 
   nearbyEntrance() {
-    if (this.flat) return null;
+    if (this.flat || this.mode==='drone' || this.walker.mode!=='walk') return null;
     const [x,y] = this.position;
     let best: BuildingEntrance | null = null, nearest = 6;
     for (const entrance of this.world.doors.entrances) {
@@ -241,12 +263,160 @@ export class CampusMap {
     return this.walker.seated;
   }
 
+  get motion() { return this.walker.motion; }
+
+  get travelMode() { return this.walker.mode; }
+  get viewMode() { return this.mode; }
+  get droneDeployed() { return this.drone?.deployed ?? false; }
+  get dronePoint() { return this.drone?.deployed ? this.drone.point : undefined; }
+  get droneAltitude() { return this.drone?.deployed ? this.drone.altitude : undefined; }
+  get canAct() { return !this.movementLocks.size && !this.flat && this.mode!=='drone' && this.walker.mode==='walk'; }
+  get photographing() { return !!this.photo; }
+
+  private get canMoveDrone() { return !this.movementLocks.has('map') && !this.movementLocks.has('interaction'); }
+
+  get canUseDirectionControls() {
+    return !this.flat && (this.mode==='drone' ? this.canMoveDrone : !this.movementLocks.size);
+  }
+
+  setMovementLock(lock: 'map'|'interaction'|'photo', locked: boolean) {
+    if (locked===this.movementLocks.has(lock)) return;
+    if (locked) this.movementLocks.add(lock);
+    else this.movementLocks.delete(lock);
+    this.walker.release();
+    this.drone?.release();
+    this.render();
+  }
+
+  setPhotoOptions(options?: {people:boolean; drone:boolean}) {
+    if (!!options!==this.photographing) this.setMovementLock('photo',!!options);
+    this.photo=options;
+    this.host.toggleAttribute('data-photographing',!!options);
+    this.render();
+  }
+
+  async takePhoto() {
+    this.drawFrame();
+    return new Promise<Blob>((resolve,reject)=>this.canvas.toBlob((blob)=>{
+      if (blob) resolve(blob);
+      else reject(new Error('无法生成照片。'));
+    },'image/png'));
+  }
+
+  setTravelMode(mode: TravelMode) {
+    if (this.movementLocks.size || this.flat || this.mode==='drone') return false;
+    return this.walker.setTravel(mode);
+  }
+
+  setViewMode(mode: ViewMode) {
+    if (mode===this.mode) return true;
+    if (this.flat && mode!=='default') return false;
+    this.walker.release();
+    if (this.mode==='default') this.previousView={yaw:this.yaw,pitch:this.pitch};
+    if (this.mode==='drone') {
+      this.flightView={yaw:this.yaw,pitch:this.pitch,fov:this.perspective.fov};
+      this.drone?.hover();
+    }
+    this.mode=mode;
+    if (mode==='default') {
+      this.target.copy(this.avatarAnchor);
+      this.yaw=this.previousView.yaw;
+      this.pitch=this.previousView.pitch;
+    } else if (mode==='first-person') {
+      this.yaw=this.walker.avatar.rotation.y;
+      this.pitch=.1;
+      this.perspective.fov=62;
+    } else {
+      if (!this.drone) {
+        this.drone=new DroneFlight(this.model,()=>this.yaw,()=>this.render());
+        this.world.scene.add(this.drone.model);
+      }
+      const flight=this.flightView ?? {yaw:this.yaw,pitch:.52,fov:62};
+      this.yaw=flight.yaw;
+      this.pitch=flight.pitch;
+      this.perspective.fov=flight.fov;
+      if (!this.drone.deployed) this.drone.launch(this.walker.position);
+      this.drone.resume();
+    }
+    this.walker.avatar.visible=!this.flat && mode!=='first-person';
+    this.host.dataset.viewMode=mode;
+    this.render();
+    return true;
+  }
+
+  recallDrone() {
+    if (!this.drone?.deployed) return;
+    if (this.mode==='drone') this.reset();
+    this.drone.recall();
+    this.flightView=undefined;
+    this.render();
+  }
+
+  restoreMotion(motion: Motion) {
+    if (!this.walker.teleport(motion.point)) return;
+    this.walker.avatar.rotation.y = motion.yaw;
+    this.walker.setTravel(motion.travel ?? 'walk');
+    this.walker.sit(motion.pose === 'sitting');
+    this.render();
+  }
+
+  wave() { if (this.canAct) this.walker.wave(); }
+
+  addRemoteAvatars(group: THREE.Group) {
+    this.remoteAvatars=group;
+    this.world.scene.add(group);
+  }
+
+  setPlayerName(name: string) {
+    this.setPlayerLabel('local',name,this.walker.avatar.position,0);
+    this.render();
+  }
+
+  setPlayerLabel(id: string, name: string, position: THREE.Vector3, height: number) {
+    const existing=this.playerLabels.get(id);
+    const label=existing?.label ?? document.createElement('span');
+    if (!existing) {
+      label.className='player-label';
+      label.dataset.player=id;
+      label.hidden=true;
+      document.getElementById('player-labels')!.append(label);
+    }
+    if (label.textContent!==name) label.textContent=name;
+    if (existing) existing.height=height;
+    else this.playerLabels.set(id,{label,position,height});
+  }
+
+  removePlayerLabel(id: string) {
+    this.playerLabels.get(id)?.label.remove();
+    this.playerLabels.delete(id);
+  }
+
+  private drawPlayerLabels() {
+    const occupied: [number,number,number][]=[];
+    for (const [id,{label,position,height}] of this.playerLabels) {
+      const local=id==='local';
+      const offset=local ? nameplateHeight(this.walker.mode,this.walker.motion.pose) : height;
+      const point=this.screenPoint([position.x,-position.z],position.y+offset);
+      label.hidden=this.flat || this.photo?.people===false || !point.visible || (local && this.mode==='first-person');
+      if (label.hidden) continue;
+      const half=Math.min(74,label.textContent!.length*5.5+8);
+      let top=point.y;
+      while (occupied.some(([x,y,width])=>Math.abs(point.x-x)<half+width && Math.abs(top-y)<19)) top-=19;
+      if (top<19) { label.hidden=true; continue; }
+      label.style.left=`${point.x}px`;
+      label.style.top=`${top}px`;
+      occupied.push([point.x,top,half]);
+    }
+  }
+
+  refreshAvatars() { this.render(); }
+
   toggleSit() {
-    if (!this.flat) this.walker.sit(!this.walker.seated);
+    if (this.canAct) this.walker.sit(!this.walker.seated);
   }
 
   teleport(point: Point) {
-    if (this.flat || !this.walker.teleport(point)) return false;
+    if (this.photographing || this.flat || this.mode==='drone' || !this.walker.teleport(point)) return false;
     this.reset();
     this.canvas.focus({ preventScroll: true });
     return true;
@@ -277,11 +447,17 @@ export class CampusMap {
 
   tilt(delta: number) {
     if (this.flat) return;
-    this.pitch = THREE.MathUtils.clamp(this.pitch + delta, 0.24, 1.42);
+    const [minimum,maximum] = this.mode==='first-person' ? [-1.18,1.18] : this.mode==='drone' ? [.12,1.28] : [.24,1.42];
+    this.pitch = THREE.MathUtils.clamp(this.pitch + delta,minimum,maximum);
     this.render();
   }
 
   zoom(factor: number, cursor?: [number, number]) {
+    if (this.mode!=='default') {
+      this.perspective.fov=THREE.MathUtils.clamp(this.perspective.fov*factor,32,88);
+      this.render();
+      return;
+    }
     this.updateCamera();
     const before = cursor && this.unproject(...cursor);
     this.span = Math.max(this.entranceView ? 12 : minimumSpan, Math.min(maximumSpan, this.span * factor));
@@ -319,6 +495,8 @@ export class CampusMap {
   }
 
   focus(building: Building) {
+    if (this.mode==='drone') return;
+    this.setViewMode('default');
     this.entranceView = false;
     this.target.set(building.center[0], building.base + building.height / 2, -building.center[1]);
     const aspect = this.host.clientWidth / Math.max(1, this.host.clientHeight);
@@ -386,13 +564,14 @@ export class CampusMap {
 
   setImageryMode(visible: boolean) {
     if ((visible && !this.imagery) || visible === this.flat) return;
+    if (visible) this.setViewMode('default');
     const previous = this.flat ? this.imagery : this.world.scene;
     previous?.remove(this.selectedOutline);
     previous?.remove(this.markerGroup);
     if (visible) this.savedYaw = this.yaw;
     this.flat = visible;
     this.walker.setEnabled(!visible);
-    (document.getElementById('sit-action') as HTMLButtonElement).disabled = visible;
+    document.getElementById('walk-controls')!.hidden=visible;
     this.yaw = visible ? 0 : this.savedYaw;
     (this.flat ? this.imagery : this.world.scene)?.add(this.selectedOutline, this.markerGroup, this.photoGroup);
     this.highlight(this.selected);
@@ -414,25 +593,45 @@ export class CampusMap {
     return this.flat ? Math.PI / 2 - 0.0001 : this.pitch;
   }
 
+  private get camera() { return this.mode==='default' ? this.orthographic : this.perspective; }
+
   private updateCamera() {
     const width = Math.max(1, this.host.clientWidth);
     const height = Math.max(1, this.host.clientHeight);
+    if (this.mode!=='default') {
+      const camera=this.perspective;
+      camera.aspect=width/height;
+      const x=Math.sin(this.yaw)*Math.cos(this.pitch), y=Math.sin(this.pitch), z=Math.cos(this.yaw)*Math.cos(this.pitch);
+      if (this.mode==='drone') {
+        const point=this.drone!.position;
+        camera.position.copy(point).add(new THREE.Vector3(x*12,y*12+1.8,z*12));
+        camera.lookAt(point.x-x*2,point.y-.25,point.z-z*2);
+      } else {
+        const eye=travelModes[this.walker.mode].eye-(this.walker.seated ? .7 : 0);
+        camera.position.copy(this.avatarAnchor).add(new THREE.Vector3(0,eye,0));
+        camera.lookAt(camera.position.x-x,camera.position.y-y,camera.position.z-z);
+      }
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      return;
+    }
+    const camera=this.orthographic;
     const half = this.span / 2;
-    this.camera.left = -half * width / height;
-    this.camera.right = -this.camera.left;
-    this.camera.top = half;
-    this.camera.bottom = -half;
-    this.camera.near = 0.1;
-    this.camera.far = 6500;
+    camera.left = -half * width / height;
+    camera.right = -camera.left;
+    camera.top = half;
+    camera.bottom = -half;
+    camera.near = 0.1;
+    camera.far = 6500;
     const radius = !this.flat && this.entranceView ? 7 : 3100;
-    this.camera.position.copy(this.target).add(new THREE.Vector3(
+    camera.position.copy(this.target).add(new THREE.Vector3(
       Math.sin(this.yaw) * Math.cos(this.viewPitch) * radius,
       Math.sin(this.viewPitch) * radius,
       Math.cos(this.yaw) * Math.cos(this.viewPitch) * radius,
     ));
-    this.camera.lookAt(this.target);
-    this.camera.updateProjectionMatrix();
-    this.camera.updateMatrixWorld();
+    camera.lookAt(this.target);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
   }
 
   private render() {
@@ -440,17 +639,25 @@ export class CampusMap {
     this.framePending = true;
     requestAnimationFrame(() => {
       this.framePending = false;
-      this.updateCamera();
-      const width = this.host.clientWidth, height = this.host.clientHeight;
-      if (width !== this.size[0] || height !== this.size[1]) {
-        this.size = [width, height];
-        this.renderer.setSize(width, height, false);
-      }
-      const scene = this.flat ? this.imagery ?? this.world.scene : this.world.scene;
-      this.renderer.render(scene, this.camera);
-      this.drawPhotoArrow(width,height);
-      this.afterDraw();
+      this.drawFrame();
     });
+  }
+
+  private drawFrame() {
+    this.updateCamera();
+    const width=this.host.clientWidth, height=this.host.clientHeight;
+    if (width!==this.size[0] || height!==this.size[1]) {
+      this.size=[width,height];
+      this.renderer.setSize(width,height,false);
+    }
+    const people=this.photo?.people!==false;
+    this.walker.avatar.visible=!this.flat && this.mode!=='first-person' && people;
+    if (this.remoteAvatars) this.remoteAvatars.visible=people;
+    if (this.drone) this.drone.model.visible=this.drone.deployed && this.photo?.drone!==false;
+    this.renderer.render(this.flat ? this.imagery ?? this.world.scene : this.world.scene,this.camera);
+    this.drawPlayerLabels();
+    this.drawPhotoArrow(width,height);
+    this.afterDraw();
   }
 
   private setRay(x: number, y: number) {
@@ -487,9 +694,10 @@ export class CampusMap {
     const door = this.ray.intersectObject(doors.mesh,false)[0];
     if (door?.faceIndex != null && (!hit || door.distance <= hit.distance+.06)) {
       const index = doors.ends.findIndex((end) => door.faceIndex! < end);
-      if (index >= 0 && this.onEntrance(doors.entrances[index])) {
-        this.walker.release();
-        return;
+      if (index>=0) {
+        const entrance=doors.entrances[index];
+        if (this.mode==='drone') { this.onPick(entrance.building); return; }
+        if (this.onInteract(entrance)) { this.walker.release(); return; }
       }
     }
     if (!hit || hit.faceIndex == null) return;
@@ -501,6 +709,29 @@ export class CampusMap {
   private bind() {
     const pointers = new Map<number, Point>();
     let dragged = false;
+    const bindControl = (button: HTMLButtonElement, direction: Direction|'rise'|'descend') => {
+      const move = (source: number,down: boolean) => {
+        if (down && !this.canUseDirectionControls) return;
+        if (this.mode==='drone') this.drone?.setInput(source,direction,down);
+        else if (direction!=='rise' && direction!=='descend') this.walker.setDirection(source,direction,down);
+      };
+      button.addEventListener('pointerdown',(event)=>{
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        move(event.pointerId,true);
+      });
+      for (const name of ['pointerup','pointercancel','lostpointercapture'] as const) {
+        button.addEventListener(name,(event)=>move(event.pointerId,false));
+      }
+      button.addEventListener('click',(event)=>{
+        if (event.detail!==0 || !this.canUseDirectionControls) return;
+        if (this.mode==='drone') this.drone?.nudge(direction);
+        else if (direction!=='rise' && direction!=='descend') this.walker.nudge(direction);
+      });
+    };
+    document.querySelectorAll<HTMLButtonElement>('[data-walk]').forEach((button)=>bindControl(button,button.dataset.walk as Direction));
+    document.querySelectorAll<HTMLButtonElement>('[data-flight]').forEach((button)=>bindControl(button,button.dataset.flight as 'rise'|'descend'));
+    window.addEventListener('blur',()=>{ this.walker.release(); this.drone?.release(); });
     this.canvas.addEventListener('contextmenu', (event) => event.preventDefault());
     this.canvas.addEventListener('wheel', (event) => {
       event.preventDefault();
@@ -524,10 +755,10 @@ export class CampusMap {
         const before = Math.hypot(previous[0] - other[0], previous[1] - other[1]);
         const after = Math.hypot(next[0] - other[0], next[1] - other[1]);
         if (before > 5 && after > 5) this.zoom(before / after, [(next[0] + other[0]) / 2, (next[1] + other[1]) / 2]);
-        this.pan(dx / 2, dy / 2);
+        if (this.mode==='default') this.pan(dx/2,dy/2);
       } else if (dragged || Math.abs(dx) + Math.abs(dy) > 2) {
         dragged = true;
-        if ((event.buttons & 2) || event.shiftKey) {
+        if (this.mode!=='default' || (event.buttons & 2) || event.shiftKey) {
           this.rotate(dx * 0.011);
           this.tilt(-dy * 0.008);
         } else this.pan(dx, dy);
@@ -536,7 +767,7 @@ export class CampusMap {
     const finish = (event: PointerEvent) => {
       const wasDown = pointers.delete(event.pointerId);
       if (!pointers.size) this.canvas.classList.remove('dragging');
-      if (wasDown && !dragged && event.type === 'pointerup') this.pick(event.clientX, event.clientY);
+      if (wasDown && !dragged && event.type === 'pointerup' && !this.movementLocks.size) this.pick(event.clientX, event.clientY);
     };
     this.canvas.addEventListener('pointerup', finish);
     this.canvas.addEventListener('pointercancel', finish);
@@ -544,21 +775,30 @@ export class CampusMap {
     window.addEventListener('keydown', (event) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey ||
           (event.target instanceof Element && event.target.closest('input, textarea, select, button, [contenteditable], dialog'))) return;
-      if (!event.repeat && event.key.toLowerCase() === 'f') {
+      if (this.mode==='drone') {
+        if (event.key==='Escape') {
+          this.setViewMode('default');
+          event.preventDefault();
+          return;
+        }
+        if (this.canMoveDrone && this.drone?.handleKey(event.key,true)) {
+          event.preventDefault();
+          return;
+        }
+      }
+      if (!this.movementLocks.size && !event.repeat && event.key.toLowerCase() === 'f') {
         const entrance = this.nearbyEntrance();
-        if (entrance && this.onEntrance(entrance)) {
+        if (this.onInteract(entrance)) {
           this.walker.release();
           event.preventDefault();
         }
         return;
       }
-      if (this.walker.handleKey(event.key, true, event.shiftKey)) {
+      if (!this.movementLocks.size && this.mode!=='drone' && this.walker.handleKey(event.key, true, event.shiftKey)) {
         event.preventDefault();
         return;
       }
       const actions: Record<string, () => void> = {
-        ArrowUp: () => this.pan(0, 45), ArrowDown: () => this.pan(0, -45),
-        ArrowLeft: () => this.pan(45, 0), ArrowRight: () => this.pan(-45, 0),
         q: () => this.rotate(-0.2), e: () => this.rotate(0.2),
         '+': () => this.zoom(0.8), '=': () => this.zoom(0.8), '-': () => this.zoom(1.25),
       };
@@ -567,7 +807,10 @@ export class CampusMap {
         actions[event.key]();
       }
     });
-    window.addEventListener('keyup', (event) => this.walker.handleKey(event.key, false, event.shiftKey));
-    this.canvas.addEventListener('blur', () => this.walker.release());
+    window.addEventListener('keyup',(event)=>{
+      if (this.mode==='drone') this.drone?.handleKey(event.key,false);
+      else this.walker.handleKey(event.key,false,event.shiftKey);
+    });
+    this.canvas.addEventListener('blur',()=>{ this.walker.release(); this.drone?.release(); });
   }
 }

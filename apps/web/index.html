@@ -15,19 +15,25 @@
         <span><b>像素崴砖</b><small>山东大学（威海）</small></span>
       </a>
       <div class="header-right">
-        <span class="presence" id="presence" title="多人服务尚未接入">在线 —</span>
+        <span class="presence" id="presence" title="在线服务">在线 —</span>
         <details class="header-menu">
           <summary>设置</summary>
           <div class="menu-panel">
             <button type="button" id="toggle-landmarks">地标名称 <span id="landmarks-state">显示所有地标</span></button>
             <button type="button" id="toggle-labels">建筑名称 <span id="labels-state">仅重要建筑</span></button>
             <button type="button" id="toggle-context" aria-label="显示周边建筑" aria-pressed="true">显示周边建筑 <span id="context-state">已开启</span></button>
+            <label class="speed-setting" for="travel-mode">出行方式
+              <select id="travel-mode"><option value="walk">走路</option><option value="bicycle">自行车</option><option value="scooter">电动车</option><option value="car">汽车</option></select>
+            </label>
+            <p id="movement-status" role="status" hidden></p>
             <label class="speed-setting" for="run-speed">跑步速度 <output id="run-speed-value" for="run-speed">12 米/秒</output></label>
             <input id="run-speed" type="range" min="9" max="20" step="1" value="12">
+            <label hidden><input type="checkbox" id="room-hidden"> 同屏隐身</label>
+            <button type="button" id="room-retry" hidden>重新连接同屏</button>
           </div>
         </details>
         <details class="header-menu">
-          <summary id="account-status">访客</summary>
+          <summary id="account-status">当前用户：访客</summary>
           <div class="menu-panel">
             <span id="account-note">登录后可反馈问题和提交照片</span>
             <button type="button" id="contribute" hidden>登录／注册</button>
@@ -39,6 +45,7 @@
             <button type="button" id="scene-review" hidden>场景审阅与发布</button>
           </div>
         </details>
+        <button type="button" id="about-open" class="header-button" aria-haspopup="dialog">关于</button>
       </div>
     </header>
     <main class="workspace" id="workspace">
@@ -170,16 +177,32 @@
             <button type="button" data-step-cancel>返回照片</button>
           </div>
         </div>
-        <div class="map-title"><span class="live-dot"></span><b id="map-title">校园步行</b></div>
-        <button type="button" id="nearby-entrance" class="nearby-entrance" hidden><kbd>F</kbd><span></span></button>
+        <div class="map-title"><span class="live-dot"></span><b id="map-title">校园游览</b></div>
+        <div class="map-actions-area">
+          <button type="button" id="nearby-entrance" class="nearby-entrance" hidden><kbd>F</kbd><span></span></button>
+          <div id="map-interactions" class="place-actions" aria-label="地点操作" hidden></div>
+          <p id="map-action-result" class="place-action-result" role="status" hidden></p>
+          <section id="place-interaction" class="place-interaction" aria-labelledby="place-interaction-title" hidden>
+            <div><strong id="place-interaction-title"></strong><button type="button" id="place-interaction-close" aria-label="结束地点交互">×</button></div>
+            <p id="place-interaction-note" hidden></p>
+            <div id="place-interaction-actions" class="place-actions"></div>
+            <p id="place-interaction-result" role="status" hidden></p>
+            <small id="place-interaction-help">↑ ↓ 选择 · Enter / F 使用 · Esc 退出</small>
+          </section>
+        </div>
         <div id="map-labels" class="map-labels"></div>
         <div id="missing-map-markers" class="map-labels"></div>
+        <div id="player-labels" class="map-labels"></div>
         <div id="loading" class="map-message" role="status">正在载入校园</div>
         <div class="map-tools" aria-label="地图操作">
           <figure class="minimap" aria-label="北朝上的校园小地图">
             <canvas id="minimap" width="160" height="130" aria-label="校园边界、道路和角色位置"></canvas><figcaption>N ↑</figcaption>
           </figure>
           <div class="camera-tools">
+          <select id="camera-mode" aria-label="游览视角" title="游览视角">
+            <option value="default">默认视角</option><option value="first-person">第一人称</option><option value="drone">无人机视角</option>
+          </select>
+          <button id="recall-drone" class="camera-button" type="button" hidden>收回无人机</button>
           <button id="north" class="compass" type="button" aria-label="复位方向" title="复位方向"><span>N</span><i id="north-needle"></i></button>
           <div class="tool-group">
             <button id="zoom-in" type="button" aria-label="放大" title="放大">+</button>
@@ -195,29 +218,81 @@
         <div class="map-bottom">
           <span id="imagery-credit" class="credit" hidden>本地参考影像 · Esri World Imagery</span>
         </div>
-        <div id="walk-controls" class="walk-controls" aria-label="步行方向" hidden>
+        <div id="walk-controls" class="walk-controls" aria-label="移动方向" hidden>
           <button type="button" data-walk="up" aria-label="向前">↑</button>
           <button type="button" data-walk="left" aria-label="向左">←</button>
           <button type="button" data-walk="down" aria-label="向后">↓</button>
           <button type="button" data-walk="right" aria-label="向右">→</button>
         </div>
+        <div id="flight-controls" class="flight-controls" aria-label="无人机高度控制" hidden>
+          <output id="flight-altitude" aria-label="无人机离地高度"></output>
+          <button type="button" data-flight="rise">上升</button>
+          <button type="button" data-flight="descend">下降</button>
+        </div>
         <section id="social" class="social" aria-label="聊天室和动作">
+          <section id="camera-photo-panel" class="social-panel camera-photo-panel" aria-label="拍照模式" hidden>
+            <label><input type="checkbox" id="photo-people" checked> 人物</label>
+            <label><input type="checkbox" id="photo-drone" checked> 无人机</label>
+            <button type="button" id="take-photo">拍照并保存</button>
+            <button type="button" id="exit-photo-mode">退出</button>
+            <p id="camera-photo-status" role="status" hidden></p>
+          </section>
           <div class="social-panel" id="social-panel" hidden>
-            <div id="chat-panel" hidden><p id="chat-status">多人聊天尚未接入。</p></div>
-            <div id="action-panel" hidden><button type="button" id="sit-action" aria-pressed="false">坐下</button></div>
+            <div id="chat-panel" hidden>
+              <div class="chat-tabs" id="chat-tabs" hidden>
+                <button type="button" id="chat-public">公频</button>
+                <button type="button" id="chat-contacts">好友与私信</button>
+                <button type="button" id="chat-moderate" hidden>处理举报</button>
+              </div>
+              <p id="chat-status" role="status">聊天在在线版开放。</p>
+              <section id="chat-feed" hidden>
+                <p id="chat-private-note" hidden>被举报的私信可由审核员查看，查看会留下记录。</p>
+                <ol id="chat-messages" aria-label="聊天消息" aria-live="polite"></ol>
+                <form id="chat-form">
+                  <input id="chat-text" aria-label="消息" placeholder="说点什么" maxlength="100" required autocomplete="off">
+                  <button type="submit">发送</button>
+                </form>
+                <button type="button" id="chat-clear" hidden>清空我的聊天记录</button>
+              </section>
+              <section id="chat-contacts-panel" hidden>
+                <form id="chat-search-form">
+                  <input id="chat-search" aria-label="找同学" placeholder="昵称或 ID" required maxlength="60">
+                  <button type="submit">搜索</button>
+                </form>
+                <ul id="chat-search-results"></ul>
+                <ul id="chat-friends"></ul>
+              </section>
+              <ul id="chat-reports" hidden></ul>
+            </div>
+            <div id="action-panel" hidden>
+              <button type="button" id="sit-action" aria-pressed="false">坐下</button>
+              <button type="button" id="wave-action">挥手</button>
+            </div>
           </div>
           <div class="social-bar">
+            <button type="button" id="camera-photo-toggle" aria-label="拍照模式" aria-controls="camera-photo-panel" aria-expanded="false">📷</button>
             <button type="button" id="chat-toggle" aria-controls="chat-panel" aria-expanded="false">聊天室</button>
             <button type="button" id="action-toggle" aria-controls="action-panel" aria-expanded="false">动作</button>
           </div>
         </section>
       </section>
     </main>
-    <dialog id="entrance-dialog" class="contribution-dialog entrance-dialog" aria-labelledby="entrance-title">
-      <h2 id="entrance-title"></h2>
-      <p id="entrance-name"></p>
-      <p id="entrance-estimate" hidden>入口位置待核对。</p>
-      <p>室内场景尚未开放。</p>
+    <dialog id="campus-map-dialog" class="contribution-dialog campus-map-dialog" aria-labelledby="campus-map-title">
+      <div class="campus-map-heading"><h2 id="campus-map-title">大地图</h2><form method="dialog"><button type="submit">关闭</button></form></div>
+      <div id="campus-map-viewport" class="campus-map-viewport">
+        <canvas id="campus-map-canvas" width="720" height="550" aria-label="校园平面图"></canvas>
+        <div id="campus-map-destinations" aria-label="可传送的地点"></div>
+        <div class="campus-map-zoom">
+          <button type="button" id="campus-map-zoom-in" aria-label="放大大地图">＋</button>
+          <button type="button" id="campus-map-zoom-out" aria-label="缩小大地图">−</button>
+          <button type="button" id="campus-map-reset" aria-label="复位大地图">复位</button>
+        </div>
+      </div>
+      <p id="campus-map-status" role="status">点建筑或地标的标记传送。拖动平移，滚轮缩放。</p>
+    </dialog>
+    <dialog id="about-dialog" class="contribution-dialog about-dialog" aria-labelledby="about-title">
+      <h2 id="about-title">关于像素崴砖</h2>
+      <div id="about-content"></div>
       <form method="dialog"><button type="submit">关闭</button></form>
     </dialog>
     <dialog id="sports-dialog" class="contribution-dialog sports-dialog" aria-labelledby="sports-dialog-title">
@@ -227,8 +302,16 @@
       <form method="dialog"><button type="submit">关闭</button></form>
     </dialog>
     <footer class="operation-bar" aria-label="操作说明">
-      <span class="desktop-help"><kbd>WASD</kbd> 或方向键移动 <span>·</span> <kbd>Shift</kbd> 跑步 <span>·</span> <kbd>F</kbd> 查看入口 <span>·</span> 左键拖动镜头 <span>·</span> 右键拖动旋转与俯仰 <span>·</span> 滚轮缩放</span>
-      <span class="touch-help">方向按钮移动 · 点击门查看入口 · 拖动镜头 · 双指缩放</span>
+      <div class="operation-guide" aria-label="操作指南">
+        <span>操作指南：</span>
+        <span class="desktop-help" id="ground-help"><kbd>WASD</kbd> 移动 · 双击同一移动键或按住 <kbd>Shift</kbd> 跑步 · <kbd>F</kbd> 地点交互</span>
+        <span class="desktop-help" id="first-person-help" hidden><kbd>WASD</kbd> 移动 · 拖动环视 · 双击同一移动键或按住 <kbd>Shift</kbd> 跑步 · <kbd>F</kbd> 地点交互</span>
+        <span id="camera-photo-help" hidden>拍照模式 · 拖动、缩放或切换视角构图</span>
+        <span class="desktop-help" id="flight-help" hidden><kbd>WASD</kbd> 飞行 · <kbd>Space</kbd> 上升 · <kbd>C</kbd> 下降 · 拖动转向 · <kbd>Esc</kbd> 返回角色视角</span>
+        <span class="touch-help" id="touch-movement-help">方向按钮移动 · 双击方向按钮跑步 · 拖动镜头</span>
+        <button type="button" id="campus-map-open" aria-haspopup="dialog"><kbd>M</kbd> 大地图</button>
+        <span class="desktop-help" id="ground-camera-help">左键拖动镜头 · 右键拖动旋转与俯仰 · 滚轮缩放</span>
+      </div>
       <span class="credit"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a href="https://docs.overturemaps.org/attribution/">Overture Maps</a> · Mapzen Terrain Tiles · <a href="https://doi.org/10.5281/zenodo.15487006">3D-GloBFP</a> · <a href="https://doi.org/10.5281/zenodo.7923866">CNBH-10m</a> · <a href="https://doi.org/10.5281/zenodo.7254221" title="ESA WorldCover 2021，CC BY 4.0">WorldCover</a> · <a href="https://sentinels.copernicus.eu/web/sentinel/terms-conditions" title="含经处理的 2025 年 Copernicus Sentinel 数据">Sentinel-2</a></span>
     </footer>
     <script type="module" src="/src/main.ts"></script>

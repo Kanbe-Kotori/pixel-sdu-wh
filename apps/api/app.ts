@@ -10,6 +10,8 @@ import { registerTravel } from './travel.ts';
 import { registerPublications } from './publications.ts';
 import { registerBuildingChecks } from './building-checks.ts';
 import { registerPeople } from './people.ts';
+import { registerPresence } from './presence.ts';
+import { registerCommunity } from './community.ts';
 
 export function createApp(db: CampusDatabase, options: AuthOptions & {
   origin: string;
@@ -50,6 +52,8 @@ export function createApp(db: CampusDatabase, options: AuthOptions & {
     });
   }
   const {current} = registerPublications(app,db,options.scene,requireUser,readBuildingChecks);
+  const presence = registerPresence(app,db,options.origin,current,requireUser.optional);
+  registerCommunity(app,db,requireUser,presence);
   registerContributions(app,db,requireUser,{ photoRoot: options.photoRoot, scene: async () => (await current()).scene,
     readBuildingChecks });
   registerTravel(app,db,current,requireUser);

@@ -2,16 +2,17 @@ import * as THREE from 'three';
 import type {CampusScene, Point} from '../../../packages/contracts/scene';
 import {createWalkable, createWalkElevation} from '../../../packages/contracts/navigation';
 import {entranceCoordinates, entrancePosition, type BuildingEntrance} from '../../../packages/contracts/entrances';
-import {avatarParts} from './avatar';
-
-const directions = new Map([
-  ['w', 'up'], ['ArrowUp', 'up'], ['s', 'down'], ['ArrowDown', 'down'],
-  ['a', 'left'], ['ArrowLeft', 'left'], ['d', 'right'], ['ArrowRight', 'right'],
-]);
+import { TravelAvatar } from './travel-avatar';
+import type { Motion } from '../../../packages/contracts/community';
+import { canPlaceVehicle, directionFor, movementVector, travelModes, type Direction, type TravelMode } from '../../../packages/contracts/movement';
 
 export class CampusWalker {
-  readonly avatar = new THREE.Group();
-  private readonly activeInputs = new Map<string | number, string>();
+  private readonly rig = new TravelAvatar();
+  readonly avatar = this.rig.group;
+  private readonly activeInputs = new Map<string | number, Direction>();
+  private readonly lastTap = new Map<Direction,number>();
+  private sprintInput?: string | number;
+  private shift = false;
   readonly permits: (point: Point) => boolean;
   private readonly elevation: (point: Point) => number;
   private readonly vestibules: BuildingEntrance[];
@@ -20,7 +21,11 @@ export class CampusWalker {
   private frame = 0;
   private previousTime = 0;
   private sitting = false;
-  private running = false;
+  private travel: TravelMode = 'walk';
+  private movedAt = -Infinity;
+  private waveUntil = 0;
+  private waveFrame = 0;
+  private readonly outline: THREE.Mesh;
   runSpeed = 12;
 
   constructor(scene: CampusScene, entrances:BuildingEntrance[], private readonly angle: () => number,
@@ -42,28 +47,18 @@ export class CampusWalker {
         door:rectangle(half,-depth+.28,-depth-.42)};
     }));
     this.elevation = createWalkElevation(scene);
-    for (const {size,center,color} of avatarParts) this.addPart(size,center,color);
-    const outline = new THREE.Mesh(new THREE.RingGeometry(1.25, 1.48, 16),
+    this.outline = new THREE.Mesh(new THREE.RingGeometry(2.25, 2.66, 16),
       new THREE.MeshBasicMaterial({ color: 0xf5e4b9, side: THREE.DoubleSide }));
-    outline.rotation.x = -Math.PI / 2;
-    outline.position.y = 0.15;
-    this.avatar.add(outline);
-    this.avatar.scale.setScalar(1.8);
+    this.outline.rotation.x = -Math.PI / 2;
+    this.outline.position.y = .25;
+    this.avatar.add(this.outline);
     this.avatar.visible = false;
-    this.bind();
-  }
-
-  private addPart(size: [number, number, number], offset: [number, number, number], color: number) {
-    const part = new THREE.Mesh(new THREE.BoxGeometry(...size), new THREE.MeshLambertMaterial({ color }));
-    part.position.set(...offset);
-    this.avatar.add(part);
   }
 
   setEnabled(enabled: boolean) {
     this.active = enabled;
     this.avatar.visible = enabled;
-    this.activeInputs.clear();
-    document.getElementById('walk-controls')!.hidden = !enabled;
+    this.release();
     if (enabled) this.place();
   }
 
@@ -75,18 +70,45 @@ export class CampusWalker {
     return this.sitting;
   }
 
+  get mode() { return this.travel; }
+
+  private get running() { return this.travel==='walk' && (this.shift || this.sprintInput!==undefined); }
+
+  get motion(): Motion {
+    const now = performance.now();
+    return {point:this.point,yaw:this.avatar.rotation.y,travel:this.travel,pose:this.sitting ? 'sitting' : now<this.waveUntil ? 'waving'
+      : now-this.movedAt<200 ? this.running ? 'running' : 'walking' : 'standing'};
+  }
+
+  setTravel(mode: TravelMode) {
+    if (mode===this.travel) return true;
+    if (mode!=='walk' && !canPlaceVehicle(mode,this.point,this.avatar.rotation.y,this.permits,this.elevation)) return false;
+    this.sit(false);
+    this.release();
+    this.waveUntil=0;
+    this.travel=mode;
+    this.place();
+    return true;
+  }
+
+  wave() {
+    if (!this.active || this.travel!=='walk') return;
+    this.sit(false);
+    this.waveUntil = performance.now() + 1500;
+    if (this.waveFrame) return;
+    const draw = (now: number) => {
+      this.rig.update(this.travel,this.motion.pose,now/1000);
+      this.moveCamera(this.avatar.position);
+      this.waveFrame = now<this.waveUntil ? requestAnimationFrame(draw) : 0;
+    };
+    this.waveFrame = requestAnimationFrame(draw);
+  }
+
   sit(sitting: boolean) {
-    if (!this.active || sitting === this.sitting) return;
+    if (!this.active || this.travel!=='walk' || sitting === this.sitting) return;
     this.sitting = sitting;
     this.release();
-    const [head, hat, body, left, right] = this.avatar.children;
-    head.position.y = sitting ? 1.45 : 1.9;
-    hat.position.y = sitting ? 1.97 : 2.42;
-    body.position.y = sitting ? 0.61 : 1.06;
-    for (const leg of [left, right]) {
-      leg.rotation.x = sitting ? Math.PI / 2 : 0;
-      leg.position.set(leg.position.x, sitting ? 0.22 : 0.31, sitting ? -0.34 : 0);
-    }
+    this.waveUntil = 0;
     this.place();
   }
 
@@ -95,83 +117,77 @@ export class CampusWalker {
     this.sit(false);
     this.release();
     this.point = point;
+    if (this.travel!=='walk' && !canPlaceVehicle(this.travel,point,this.avatar.rotation.y,this.permits,this.elevation)) this.travel='walk';
     this.place();
     return true;
   }
 
   handleKey(key: string, down: boolean, shift = false) {
-    this.running = shift;
+    this.shift = shift;
     const identifier = key.length === 1 ? key.toLowerCase() : key;
-    const direction = directions.get(identifier);
+    const direction = directionFor(key);
     if (!this.active || !direction) return false;
-    if (down) this.start(identifier, direction);
-    else this.activeInputs.delete(identifier);
+    this.setDirection(identifier,direction,down);
     return true;
   }
 
   release() {
     this.activeInputs.clear();
+    this.lastTap.clear();
+    this.sprintInput=undefined;
+    this.shift=false;
   }
 
-  private bind() {
-    document.querySelectorAll<HTMLButtonElement>('[data-walk]').forEach((button) => {
-      button.addEventListener('pointerdown', (event) => {
-        event.preventDefault();
-        if (!this.active) return;
-        button.setPointerCapture(event.pointerId);
-        this.advance([button.dataset.walk!], 0.06);
-        this.start(event.pointerId, button.dataset.walk!);
-      });
-      for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-        button.addEventListener(eventName, (event) => this.activeInputs.delete((event as PointerEvent).pointerId));
-      }
-      button.addEventListener('click', (event) => {
-        if (this.active && event.detail === 0) this.advance([button.dataset.walk!], 0.1);
-      });
-    });
-    window.addEventListener('blur', () => {
-      this.running = false;
-      this.release();
-    });
-  }
-
-  private start(key: string | number, direction: string) {
+  setDirection(key: string | number, direction: Direction, down: boolean) {
+    if (!down) {
+      this.activeInputs.delete(key);
+      if (this.sprintInput===key) this.sprintInput=undefined;
+      return;
+    }
+    if (!this.active || this.activeInputs.has(key)) return;
     if (this.sitting) this.sit(false);
+    const now=performance.now();
+    if (now-(this.lastTap.get(direction) ?? -Infinity)<=300) {
+      this.sprintInput=key;
+      this.lastTap.delete(direction);
+    } else this.lastTap.set(direction,now);
+    this.waveUntil=0;
     this.activeInputs.set(key, direction);
+    this.advance(this.activeInputs.values(),.025);
     if (!this.frame) {
       this.previousTime = performance.now();
       this.frame = requestAnimationFrame(this.tick);
     }
   }
 
+  nudge(direction: Direction) { if (this.active) this.advance([direction],.1); }
+
   private tick = (now: number) => {
     this.frame = 0;
     if (!this.active || !this.activeInputs.size) return;
-    this.advance([...this.activeInputs.values()], Math.min(0.06, (now - this.previousTime) / 1000));
+    this.advance(this.activeInputs.values(), Math.min(0.06, (now - this.previousTime) / 1000));
     this.previousTime = now;
     this.frame = requestAnimationFrame(this.tick);
   };
 
-  private advance(input: string[], elapsed: number) {
-    const axis = (a: string, b: string) => Number(input.includes(a)) - Number(input.includes(b));
-    const right = axis('right', 'left'), forward = axis('up', 'down');
-    const magnitude = Math.hypot(right, forward);
-    if (!magnitude) return;
+  private advance(input: Iterable<Direction>, elapsed: number) {
+    const [dx,dy] = movementVector(input,this.angle());
+    if (!dx && !dy) return;
     if (this.sitting) this.sit(false);
-    const angle = this.angle();
-    const stride = (this.running ? this.runSpeed : 8) * elapsed / magnitude;
-    const x = (right * Math.cos(angle) - forward * Math.sin(angle)) * stride;
-    const y = (right * Math.sin(angle) + forward * Math.cos(angle)) * stride;
+    const stride = (this.running ? this.runSpeed : travelModes[this.travel].speed)*elapsed;
+    const x=dx*stride, y=dy*stride, yaw=Math.atan2(-x,y);
     const candidate: Point = [this.point[0] + x, this.point[1] + y];
     const midpoint: Point = [this.point[0] + x / 2, this.point[1] + y / 2];
     if (!this.permits(candidate) || (stride > .55 && !this.permits(midpoint)) ||
         Math.abs(this.elevation(candidate) - this.elevation(this.point)) > .95) return;
+    if (this.travel!=='walk' && !canPlaceVehicle(this.travel,candidate,yaw,this.permits,this.elevation)) return;
     this.point = candidate;
-    this.avatar.rotation.y = Math.atan2(-x, y);
-    this.place();
+    this.movedAt = performance.now();
+    this.avatar.rotation.y = yaw;
+    this.place(stride);
   }
 
-  private place() {
+  private place(distance = 0) {
     const [x, y] = this.point;
     const nearby = this.vestibules.find((entry)=>{
       const [lateral,depth]=entranceCoordinates(entry,this.point);
@@ -179,7 +195,9 @@ export class CampusWalker {
     });
     const depth = nearby ? entranceCoordinates(nearby,this.point)[1] : 2;
     const blend = THREE.MathUtils.clamp(depth/1.55,0,1);
-    this.avatar.scale.setScalar(THREE.MathUtils.lerp(.9,1.8,THREE.MathUtils.clamp(depth/2,0,1)));
+    const scale=THREE.MathUtils.lerp(.9,1.8,THREE.MathUtils.clamp(depth/2,0,1));
+    this.outline.visible=this.travel==='walk';
+    this.rig.update(this.travel,this.motion.pose,performance.now()/1000,distance,scale);
     const grade=this.elevation(this.point);
     this.avatar.position.set(x,nearby ? THREE.MathUtils.lerp(nearby.base,grade,blend) : grade,-y);
     this.moveCamera(this.avatar.position);

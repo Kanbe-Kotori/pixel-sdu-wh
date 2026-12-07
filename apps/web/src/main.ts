@@ -1,4 +1,5 @@
 import loadScene from 'virtual:campus-scene';
+import aboutText from 'virtual:campus-about';
 import {gateForBuilding, groundHeight, travelKey, type Building, type CampusScene, type Landmark, type Point, type TravelConfig, type TravelPoint} from '../../../packages/contracts/scene';
 import type {BuildingEntrance} from '../../../packages/contracts/entrances';
 import {travelTargets} from '../../../packages/contracts/navigation';
@@ -9,7 +10,11 @@ import type { LocalReview } from './review';
 import type { ContributionPanel } from './contribute';
 import type { TravelAdmin } from './travel-admin';
 import type { SceneReviewPanel } from './scene-review';
+import type { CampusRoom } from './campus-room';
 import type { PublishedScene, SceneVersion } from '../../../packages/contracts/publication';
+import { isTravelMode,type ViewMode } from '../../../packages/contracts/movement';
+import { confuciusId,externalLink,hasPlaceActions,primaryActionLabel,renderPlaceActions } from './place-actions';
+import { bindVisitControls } from './visit-controls';
 import { photoPlaceKey, type PendingPhotoPlace, type PhotoPlaceRef } from '../../../packages/contracts/photo-places';
 import './style.css';
 
@@ -35,6 +40,8 @@ const tabStrip = element('sidebar-tabs');
 const tabsLeft = element<HTMLButtonElement>('tabs-left');
 const tabsRight = element<HTMLButtonElement>('tabs-right');
 let view: CampusMap | undefined;
+let visitControls: ReturnType<typeof bindVisitControls> | undefined;
+let campusRoom: CampusRoom | undefined;
 let review: LocalReview | undefined;
 let contribution: ContributionPanel | undefined;
 let canContribute = false;
@@ -43,7 +50,7 @@ let showDemolished = false;
 let travelAdmin: TravelAdmin | undefined;
 let sceneReview: SceneReviewPanel | undefined;
 let model: CampusScene;
-let minimap: ((position?: Point) => void) | undefined;
+let minimap: ((position?: Point, drone?: Point) => void) | undefined;
 let overviewPlaces: (Building|Landmark)[] = [];
 let travelConfig: TravelConfig;
 let travelPoints = new Map<string, TravelPoint>();
@@ -174,19 +181,9 @@ function select(building: Building, center: boolean, showDetails = true) {
     details.append(row);
   }
   appendEntranceActions(view?.entrancesOf(building) ?? []);
-  const indoor = model.sportsGrounds?.filter(({buildingId}) => buildingId === building.id);
-  if (indoor?.length) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'teleport';
-    button.textContent = '查看馆内球场示意';
-    button.addEventListener('click',() => {
-      element('sports-dialog-title').textContent = `${name} · 球场示意`;
-      drawIndoorCourts(element<HTMLCanvasElement>('sports-plan'),indoor);
-      element<HTMLDialogElement>('sports-dialog').showModal();
-    });
-    details.append(button);
-  }
+  appendPlaceActions(building);
+  const sports=sportsButton(building);
+  if (sports) details.append(sports);
   const rating = document.createElement('p');
   rating.className = 'rating-status';
   rating.textContent = '建筑评价 · 尚未开放';
@@ -215,7 +212,7 @@ function select(building: Building, center: boolean, showDetails = true) {
 function clearSelection() {
   selected = null;
   selectedLandmark = null;
-  title.textContent = '校园步行';
+  title.textContent = '校园游览';
   element('building-empty').hidden = false;
   details.hidden = true;
   view?.highlight(null);
@@ -231,6 +228,15 @@ const landmarkKinds: Record<Landmark['kind'],string> = {
 
 function landmarkBuilding(place: Landmark) {
   return model.buildings.find(({id}) => id === place.buildingId) ?? null;
+}
+
+function appendPlaceActions(place: Building|Landmark) {
+  if (!hasPlaceActions(place)) return;
+  const actions=document.createElement('div'), result=document.createElement('p');
+  actions.className='place-actions';
+  result.setAttribute('role','status');
+  renderPlaceActions(actions,place,result);
+  details.append(actions,result);
 }
 
 function appendEntranceActions(entrances: BuildingEntrance[]) {
@@ -302,6 +308,7 @@ function selectLandmark(place: Landmark, center = true, showDetails = true) {
     actions.append(feedback);
   }
   if (actions.children.length) details.append(actions);
+  appendPlaceActions(place);
   details.hidden = false;
   element('building-empty').hidden = true;
   if (center && place.point && !reviewing && view) {
@@ -358,6 +365,7 @@ function travelButton(destination: TravelPoint | undefined, name: string, arrive
       element('guide-feedback').textContent = '该传送落点不可用。';
       return;
     }
+    campusRoom?.teleport(travelKey(destination));
     arrived();
     element('guide-feedback').textContent = `已到达${name}附近。`;
   });
@@ -498,7 +506,7 @@ function makeLabels() {
       if (building) button.dataset.buildingPart = building.id;
       button.textContent = place.name;
       const marked = photoPending ? markPhotoLabel(button,{kind:'landmark',id:place.id,name:place.name}) : undefined;
-      button.addEventListener('click',() => selectLandmark(place));
+      button.addEventListener('click',() => selectLandmark(place,true,!element('sidebar-content').hidden));
       const fixture = model.fixtures?.find(({landmarkId}) => landmarkId === place.id);
       const labelHeight = building ? building.base + building.height + 10
         : fixture ? groundHeight(model.terrain,...fixture.at) + fixture.height + 4 : undefined;
@@ -520,6 +528,7 @@ function makeLabels() {
   }
   labels.sort((a,b) => a.priority - b.priority);
   labelLayer.replaceChildren(...labels.map(({ button }) => button));
+  refreshMapActions();
   drawLabels();
 }
 
@@ -530,15 +539,41 @@ function demolishedSitesVisible() {
 function drawLabels() {
   if (!view) return;
   compass.style.transform = `rotate(${-view.angle}rad)`;
-  minimap?.(view.position);
+  minimap?.(view.position,view.dronePoint);
   review?.drawMarkers();
-  const sitting = element('sit-action');
+  const sitting = element<HTMLButtonElement>('sit-action');
   sitting.textContent = view.seated ? '起身' : '坐下';
   sitting.setAttribute('aria-pressed', String(view.seated));
-  const entrance = entranceInteractionReady() ? view.nearbyEntrance() : null;
+  sitting.disabled=!view.canAct;
+  element<HTMLButtonElement>('wave-action').disabled=!view.canAct;
+  element<HTMLSelectElement>('camera-mode').value=view.viewMode;
+  const travel=element<HTMLSelectElement>('travel-mode');
+  travel.value=view.travelMode;
+  travel.disabled=view.photographing;
+  const flying=view.viewMode==='drone';
+  element('recall-drone').hidden=!view.droneDeployed;
+  element('flight-controls').hidden=!flying || !view.canUseDirectionControls;
+  element('walk-controls').hidden=!view.canUseDirectionControls;
+  if (flying) {
+    const altitude=String(Math.round(view.droneAltitude ?? 0))+' 米';
+    if (element('flight-altitude').textContent!==altitude) element('flight-altitude').textContent=altitude;
+  }
+  element('ground-help').hidden=view.viewMode!=='default' || view.photographing;
+  element('ground-camera-help').hidden=view.viewMode!=='default' || view.photographing;
+  element('first-person-help').hidden=view.viewMode!=='first-person' || view.photographing;
+  element('flight-help').hidden=!flying;
+  element('camera-photo-help').hidden=!view.photographing || flying;
+  element('touch-movement-help').hidden=view.photographing && !flying;
+  const touchHelp=flying ? '方向按钮飞行 · 上升／下降调高度 · 拖动转向' : '方向按钮移动 · 双击方向按钮跑步 · 拖动镜头';
+  if (element('touch-movement-help').textContent!==touchHelp) element('touch-movement-help').textContent=touchHelp;
+  const place = entranceInteractionReady() ? nearbyAction(view.nearbyEntrance()) : null;
   const nearby = element('nearby-entrance');
-  nearby.hidden = !entrance;
-  if (entrance) nearby.querySelector('span')!.textContent = '查看' + entrance.label;
+  nearby.hidden = !place || flying || !!visitControls?.interacting;
+  if (place) nearby.querySelector('span')!.textContent=primaryActionLabel(place);
+  const actions=element('map-interactions');
+  actions.hidden=!actions.childElementCount || !entranceInteractionReady() || !!visitControls?.interacting;
+  const teleport=actions.querySelector<HTMLElement>('.map-teleport');
+  if (teleport) teleport.hidden=flying;
   const boxes: [number,number,number,number][] = [];
   for (const {project,button,width,height} of labels) {
     const position = project(view);
@@ -572,15 +607,75 @@ function drawLabels() {
 
 function entranceInteractionReady() {
   return activeTab !== 'review' && activeTab !== 'travel-admin' &&
-    element('photo-map-step').hidden && element('scene-draw').hidden && !document.querySelector('dialog[open]');
+    !view?.photographing && element('photo-map-step').hidden && element('scene-draw').hidden && !document.querySelector('dialog[open]');
 }
 
-function openEntrance(entrance: BuildingEntrance) {
+function refreshMapActions() {
+  const place=selectedLandmark ?? selected;
+  const actions=element('map-interactions');
+  renderPlaceActions(actions,place,element('map-action-result'));
+  if (!place) return;
+  const sports=sportsButton('kind' in place ? landmarkBuilding(place) : place);
+  if (sports) actions.append(sports);
+  if (!actions.childElementCount) {
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent='地点资料';
+    button.addEventListener('click',()=>openPlace(place));
+    actions.append(button);
+  }
+  const target='kind' in place ? {landmarkId:place.id} : {buildingId:place.id};
+  const travel=travelButton(travelPoints.get(travelKey(target)),'kind' in place ? place.name : displayName(place),()=>{});
+  if (travel) {
+    travel.classList.add('map-teleport');
+    actions.append(travel);
+  }
+}
+
+function sportsButton(building: Building|null) {
+  if (!building) return;
+  const indoor=model.sportsGrounds?.filter(({buildingId})=>buildingId===building.id);
+  if (!indoor?.length) return;
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='teleport';
+  button.textContent='查看馆内球场示意';
+  button.addEventListener('click',()=>{
+    element('sports-dialog-title').textContent=displayName(building)+' · 球场示意';
+    drawIndoorCourts(element<HTMLCanvasElement>('sports-plan'),indoor);
+    element<HTMLDialogElement>('sports-dialog').showModal();
+  });
+  return button;
+}
+
+function nearbyAction(entrance: BuildingEntrance|null) {
+  if (entrance) return entrance.building;
+  const statue = view?.canAct && model?.landmarks?.find((place)=>place.id===confuciusId);
+  if (statue && statue.point && view && Math.hypot(statue.point[0]-view.position[0],statue.point[1]-view.position[1])<9) return statue;
+  const active=selectedLandmark ?? selected;
+  return active && hasPlaceActions(active) ? active : null;
+}
+
+function openPlace(place: Building|Landmark, entrance?: BuildingEntrance, perform = false) {
+  if (!entranceInteractionReady() || !visitControls) return false;
+  const landmark='kind' in place;
+  const note=place.description || (landmark ? landmarkKinds[place.kind] : place.campus ? '校内建筑' : '校园周边建筑');
+  visitControls.openInteraction(place,landmark ? place.name : displayName(place),note,entrance,perform);
+  return true;
+}
+
+function openEntrance(entrance: BuildingEntrance) { return openPlace(entrance.building,entrance); }
+
+function interact(entrance: BuildingEntrance|null) {
+  const place=nearbyAction(entrance);
+  return place ? openPlace(place,entrance ?? undefined,true) : false;
+}
+
+function pickInteractiveLandmark(point: Point) {
   if (!entranceInteractionReady()) return false;
-  element('entrance-title').textContent = displayName(entrance.building);
-  element('entrance-name').textContent = entrance.label;
-  element('entrance-estimate').hidden = !entrance.estimated;
-  element<HTMLDialogElement>('entrance-dialog').showModal();
+  const statue=model.landmarks?.find((place)=>place.id===confuciusId);
+  if (!statue?.point || Math.hypot(statue.point[0]-point[0],statue.point[1]-point[1])>5) return false;
+  selectLandmark(statue,false,!element('sidebar-content').hidden);
   return true;
 }
 
@@ -589,11 +684,11 @@ function pickBuilding(building: Building, center: boolean) {
   if (parent) building = model.buildings.find(({id}) => id === parent) ?? building;
   const gate = gateForBuilding(model,building.id);
   if (gate) {
-    selectLandmark(gate,center);
+    selectLandmark(gate,center,!element('sidebar-content').hidden);
     return;
   }
   if (contribution?.pickBuilding(building) || (isAdmin && (travelAdmin?.pickBuilding(building) || review?.pickBuilding(building)))) return;
-  select(building, center && activeTab !== 'review');
+  select(building, center && activeTab !== 'review',!element('sidebar-content').hidden);
 }
 
 function setLabelsMode(kind: keyof typeof labelModes, mode: number) {
@@ -634,7 +729,7 @@ function fallback(scene: CampusScene) {
   }
   message.textContent = '此设备使用二维总览。仍可通过左侧搜索查看建筑。';
   message.classList.add('fallback-message');
-  document.querySelectorAll<HTMLButtonElement>('.map-tools button, #sit-action')
+  document.querySelectorAll<HTMLButtonElement|HTMLSelectElement>('.map-tools button, #sit-action, #wave-action, #travel-mode, #camera-mode, #campus-map-open, #camera-photo-toggle')
     .forEach((button) => button.disabled = true);
 }
 
@@ -664,8 +759,17 @@ async function start() {
   refreshPlaces();
   try {
     view = new CampusMap(host, model, (building) => pickBuilding(building, false), drawLabels,
-      (point) => contribution?.pickGround(point) || sceneReview?.pickGround(point) || travelAdmin?.pickGround(point) || (isAdmin && review?.clickGround(point)) || false,
-      openEntrance);
+      (point) => contribution?.pickGround(point) || sceneReview?.pickGround(point) || travelAdmin?.pickGround(point) ||
+        (isAdmin && review?.clickGround(point)) || pickInteractiveLandmark(point),
+      interact);
+    const map=view;
+    visitControls=bindVisitControls(map,model,()=>travelConfig.points,(point)=>{
+      if (!map.canLand(point.arrival) || map.photographing) return false;
+      if (map.viewMode==='drone') map.setViewMode('default');
+      if (!map.teleport(point.arrival)) return false;
+      campusRoom?.teleport(travelKey(point));
+      return true;
+    });
     view.setRunSpeed(Number(element<HTMLInputElement>('run-speed').value));
     makeLabels();
     refreshPlaces();
@@ -678,6 +782,10 @@ async function start() {
   if (focused) select(focused,true);
   if (__CAMPUS_CONTRIBUTION__ && published) {
     const pageVersion = published;
+    const community = import('./community').then(({CommunityPanel}) => new CommunityPanel((point) => view?.lookAtGround(point)));
+    const onlineMap = view;
+    const room = onlineMap && import('./campus-room').then(({CampusRoom}) =>
+      campusRoom = new CampusRoom(onlineMap,model,pageVersion.revision));
     const manager = import('./travel-admin');
     const loadTravel = manager.then(({fetchTravel}) => fetchTravel()).then(setTravel)
       .catch((error) => console.warn('地点配置读取失败',error));
@@ -685,8 +793,11 @@ async function start() {
       const response = await fetch('/api/auth/me');
       if (!response.ok) return;
       const { user, emailEnabled } = await response.json();
+      void community.then((panel) => panel.account(user ?? null));
+      void room?.then((client) => client.account(user?.id ?? null));
       isAdmin = user?.role === 'admin';
-      element('account-status').textContent = user?.displayName || '访客';
+      element('account-status').textContent = '当前用户：'+(user?.displayName || '访客');
+      view?.setPlayerName(user?.displayName || '访客');
       const accountNote = element('account-note');
       accountNote.hidden = false;
       accountNote.textContent = user
@@ -825,16 +936,22 @@ document.addEventListener('keydown', (event) => {
   }
 });
 function resetMap() {
+  visitControls?.closeInteraction(false);
   search.value = '';
   clearSelection();
   view?.reset();
 }
 
-element('nearby-entrance').addEventListener('click',() => {
-  const entrance = view?.nearbyEntrance();
-  if (entrance) openEntrance(entrance);
+element('nearby-entrance').addEventListener('click',() => interact(view?.nearbyEntrance() ?? null));
+element('recall-drone').addEventListener('click',()=>{
+  view?.recallDrone();
+  host.querySelector('canvas')?.focus({preventScroll:true});
 });
-element('entrance-dialog').addEventListener('close',drawLabels);
+element('about-open').addEventListener('click',()=>element<HTMLDialogElement>('about-dialog').showModal());
+const about=element('about-content');
+for (const part of aboutText.trim().split(/(https:\/\/[^\s<>]+)/g)) {
+  about.append(part.startsWith('https://') ? externalLink(part,part) : document.createTextNode(part));
+}
 element('header-reset').addEventListener('click', resetMap);
 document.querySelector('.brand')?.addEventListener('click', (event) => {
   event.preventDefault();
@@ -847,9 +964,33 @@ element('pitch-down').addEventListener('click', () => view?.tilt(-0.12));
 element('pitch-up').addEventListener('click', () => view?.tilt(0.12));
 element('north').addEventListener('click', () => view?.resetDirection());
 element('overview').addEventListener('click', () => view?.showOverview());
+const cameraMode=element<HTMLSelectElement>('camera-mode');
+cameraMode.addEventListener('change',()=>{
+  if (!view) return;
+  if (!view.setViewMode(cameraMode.value as ViewMode)) cameraMode.value=view.viewMode;
+  host.querySelector('canvas')?.focus({preventScroll:true});
+});
+const travelMode=element<HTMLSelectElement>('travel-mode');
+travelMode.addEventListener('change',()=>{
+  if (!view || !isTravelMode(travelMode.value)) return;
+  const status=element('movement-status');
+  if (view.setTravelMode(travelMode.value)) {
+    status.hidden=true;
+    travelMode.closest('details')!.open=false;
+    host.querySelector('canvas')?.focus({preventScroll:true});
+  } else {
+    status.hidden=false;
+    status.textContent=view.viewMode==='drone' ? '结束飞行后再切换出行方式。' : '请到开阔平地切换出行方式。';
+    travelMode.value=view.travelMode;
+  }
+});
 element('sit-action').addEventListener('click', () => {
   view?.toggleSit();
   host.querySelector('canvas')?.focus({ preventScroll: true });
+});
+element('wave-action').addEventListener('click', () => {
+  view?.wave();
+  host.querySelector('canvas')?.focus({preventScroll:true});
 });
 const socialTabs = ['chat', 'action'] as const;
 for (const section of socialTabs) {

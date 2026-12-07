@@ -11,6 +11,67 @@ CREATE TABLE IF NOT EXISTS users (
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS password_digest text;
 
+CREATE TABLE IF NOT EXISTS campus_friends (
+    first_id uuid NOT NULL REFERENCES users(id),
+    second_id uuid NOT NULL REFERENCES users(id),
+    requested_by uuid NOT NULL REFERENCES users(id),
+    accepted boolean NOT NULL DEFAULT false,
+    first_shares boolean NOT NULL DEFAULT false,
+    second_shares boolean NOT NULL DEFAULT false,
+    PRIMARY KEY (first_id,second_id),
+    CHECK (first_id < second_id AND requested_by IN (first_id,second_id))
+);
+
+CREATE TABLE IF NOT EXISTS campus_blocks (
+    blocker_id uuid NOT NULL REFERENCES users(id),
+    blocked_id uuid NOT NULL REFERENCES users(id),
+    PRIMARY KEY (blocker_id,blocked_id),
+    CHECK (blocker_id <> blocked_id)
+);
+
+CREATE TABLE IF NOT EXISTS campus_chat_limits (
+    user_id uuid PRIMARY KEY REFERENCES users(id),
+    muted_until timestamptz,
+    banned_until timestamptz
+);
+
+CREATE TABLE IF NOT EXISTS campus_public_feed (
+    singleton boolean PRIMARY KEY CHECK (singleton)
+);
+
+INSERT INTO campus_public_feed VALUES (true) ON CONFLICT DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS campus_messages (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    sender_id uuid NOT NULL REFERENCES users(id),
+    recipient_id uuid REFERENCES users(id),
+    body text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    read_at timestamptz,
+    CHECK (recipient_id IS NULL OR sender_id <> recipient_id)
+);
+
+CREATE INDEX IF NOT EXISTS campus_messages_public ON campus_messages (id) WHERE recipient_id IS NULL;
+CREATE INDEX IF NOT EXISTS campus_messages_sender ON campus_messages (sender_id,created_at);
+CREATE INDEX IF NOT EXISTS campus_messages_inbox ON campus_messages (recipient_id,sender_id,id);
+
+CREATE TABLE IF NOT EXISTS campus_conversation_clears (
+    owner_id uuid NOT NULL REFERENCES users(id),
+    partner_id uuid NOT NULL REFERENCES users(id),
+    through_id bigint NOT NULL,
+    PRIMARY KEY (owner_id,partner_id)
+);
+
+CREATE TABLE IF NOT EXISTS campus_message_reports (
+    id uuid PRIMARY KEY,
+    reporter_id uuid NOT NULL REFERENCES users(id),
+    message_id bigint NOT NULL REFERENCES campus_messages(id) ON DELETE CASCADE,
+    reason text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    resolved_at timestamptz,
+    UNIQUE (reporter_id,message_id)
+);
+
 CREATE TABLE IF NOT EXISTS login_codes (
     purpose text NOT NULL,
     email text NOT NULL,

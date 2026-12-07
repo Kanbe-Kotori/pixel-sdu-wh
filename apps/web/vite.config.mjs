@@ -1,19 +1,32 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig,normalizePath } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
 const root = fileURLToPath(new URL('./', import.meta.url));
 const defaultScene = fileURLToPath(new URL('../../data/generated/scene.json', import.meta.url));
 const moduleId = '\0virtual:campus-scene';
+const aboutModuleId = '\0virtual:campus-about';
+const aboutFile = fileURLToPath(new URL('../../local/about.txt',import.meta.url));
 
 function campusScene(offline, scene) {
   return {
     name: 'campus-scene',
     resolveId(id) {
       if (id === 'virtual:campus-scene') return moduleId;
+      if (id === 'virtual:campus-about') return aboutModuleId;
     },
     async load(id) {
+      if (id === aboutModuleId) {
+        this.addWatchFile(aboutFile);
+        let about;
+        try { about = await readFile(aboutFile,'utf8'); }
+        catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+          about = '像素崴砖是一个由学生维护的山东大学（威海）三维像素校园。';
+        }
+        return `export default ${JSON.stringify(about)};`;
+      }
       if (id !== moduleId) return;
       if (offline) return `export default async () => (${await readFile(scene, 'utf8')});`;
       return `export default async () => {
@@ -23,6 +36,7 @@ function campusScene(offline, scene) {
       };`;
     },
     configureServer(server) {
+      server.watcher.add(aboutFile);
       server.middlewares.use('/scene.json', async (_request, response, next) => {
         try {
           const content = await readFile(scene);
@@ -32,6 +46,13 @@ function campusScene(offline, scene) {
           next(error);
         }
       });
+    },
+    handleHotUpdate({file,server}) {
+      if (normalizePath(file)!==normalizePath(aboutFile)) return;
+      const about=server.moduleGraph.getModuleById(aboutModuleId);
+      if (about) server.moduleGraph.invalidateModule(about);
+      server.ws.send({type:'full-reload'});
+      return [];
     },
     async generateBundle() {
       if (!offline) this.emitFile({ type: 'asset', fileName: 'scene.json', source: await readFile(scene) });
@@ -60,12 +81,12 @@ export default defineConfig(({ mode }) => {
   const serverBuild = mode === 'server';
   const contribution = !offline && (serverBuild || process.env.CAMPUS_ENABLE_API === '1');
   const proxy = contribution ? {
-    '/api': 'http://127.0.0.1:' + (process.env.CAMPUS_API_PORT || '4174'),
+    '/api': { target: 'http://127.0.0.1:' + (process.env.CAMPUS_API_PORT || '4174'), ws: true },
   } : undefined;
   return {
     root,
     base: './',
-    define: { __CAMPUS_CONTRIBUTION__: JSON.stringify(contribution) },
+    define: { __CAMPUS_CONTRIBUTION__: JSON.stringify(contribution), __CAMPUS_OFFLINE__: JSON.stringify(offline) },
     server: { fs: { allow: [root, ...['packages','node_modules'].map((dir) =>
       fileURLToPath(new URL('../../' + dir + '/',import.meta.url))) ] }, proxy },
     preview: { proxy },

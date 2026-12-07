@@ -33,6 +33,7 @@ export type User = {
   display_name: string;
   role: 'registered' | 'reviewer' | 'admin';
   verified_at: string | null;
+  signed_in_at?: string;
 };
 export type AuthOptions = {
   secret: string;
@@ -168,7 +169,7 @@ export function registerAuth(app: FastifyInstance, db: CampusDatabase, options: 
     const value = token(request);
     if (!value || !/^[a-f0-9]{64}$/.test(value)) return undefined;
     const result = await db.query<User>(
-      'SELECT u.* FROM users u JOIN sessions s ON u.id=s.user_id WHERE s.digest=$1 AND s.expires_at > now()',
+      "SELECT u.*,s.expires_at-interval '7 days' AS signed_in_at FROM users u JOIN sessions s ON u.id=s.user_id WHERE s.digest=$1 AND s.expires_at > now()",
       [hash(value)],
     );
     const user = result.rows[0];
@@ -394,5 +395,5 @@ export function registerAuth(app: FastifyInstance, db: CampusDatabase, options: 
     if (!verified) throw new ApiError(400, '验证码无效或已过期。');
     return { verified: true };
   });
-  return requireUser;
+  return Object.assign(requireUser,{ optional });
 }
