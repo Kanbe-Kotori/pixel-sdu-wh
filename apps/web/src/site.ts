@@ -7,7 +7,7 @@ import {texturedPaving} from './street-details';
 
 export function createSiteMesh(scene: CampusScene) {
   const mesh = new MeshBuilder();
-  const finishes = {stone:new MeshBuilder(),turf:new MeshBuilder()};
+  const finishes = {stone:new MeshBuilder(),turf:new MeshBuilder(),timber:new MeshBuilder()};
   const siteHeight = createSiteElevation(scene);
   const surfaces = [...(scene.streets?.surfaces ?? [])].sort((a,b) => b.rise-a.rise);
   const pavedHeight = (point: Point) => {
@@ -116,7 +116,8 @@ export function createSiteMesh(scene: CampusScene) {
     }
   }
   const iron = color(0x4d5551), wire = color(0x626965), cap = color(0x6e4e3b);
-  for (const {points,floor,courtScreen} of scene.site?.railings ?? []) {
+  for (const {points,floor,courtScreen,timber} of scene.site?.railings ?? []) {
+    const wood = timber ? new Color(timber) : undefined;
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1], b = points[i];
       const length = Math.hypot(b[0] - a[0],b[1] - a[1]);
@@ -133,10 +134,18 @@ export function createSiteMesh(scene: CampusScene) {
           mesh.quad(vertex(p,low+rise-thickness),vertex(q,high+rise-thickness),vertex(q,high+rise),vertex(p,low+rise),tint);
           mesh.quad(vertex(s,low+rise-thickness),vertex(r,high+rise-thickness),vertex(r,high+rise),vertex(s,low+rise),tint);
         }
-        rail(height+.045,courtScreen ? .07 : .095,.065,courtScreen ? iron : cap);
-        for (let k=1;k<=wires;k++) rail(height*k/(wires+1),courtScreen ? .012 : .022,.016,wire);
+        rail(height+.045,wood ? .15 : courtScreen ? .07 : .095,.065,wood ?? (courtScreen ? iron : cap));
+        if (wood) {
+          rail(.19,.09,.09,wood);
+          for (let k=0;k<8;k++) {
+            const t=(k+.5)/8, [x,y]=interpolate(start,end,t), z=low+(high-low)*t;
+            const slat=stroke([x-(end[0]-start[0])*.033,y-(end[1]-start[1])*.033],
+              [x+(end[0]-start[0])*.033,y+(end[1]-start[1])*.033],.065);
+            beam(slat,z+.18,z+height,wood);
+          }
+        } else for (let k=1;k<=wires;k++) rail(height*k/(wires+1),courtScreen ? .012 : .022,.016,wire);
         const post = ([x,y]: Point, z: number) =>
-          beam([[x-.034,y-.034],[x+.034,y-.034],[x+.034,y+.034],[x-.034,y+.034]],z,z+height,iron);
+          beam([[x-.05,y-.05],[x+.05,y-.05],[x+.05,y+.05],[x-.05,y+.05]],z,z+height,wood ?? iron);
         if (i===1 && j===0) post(start,low);
         post(end,high);
       }
@@ -156,8 +165,13 @@ export function createSiteMesh(scene: CampusScene) {
         const ring=shape==='round' ? Array.from({length:8},(_,j)=>
           corner(Math.cos(j*Math.PI/4)*depth,Math.sin(j*Math.PI/4)*half))
           : [corner(-depth,-half),corner(depth,-half),corner(depth,half),corner(-depth,half)];
-        const top=ring.map(point=>vertex(point,pavedHeight(point)+.027));
-        for (let j=1;j<top.length-1;j++) mesh.triangle(top[0],top[j],top[j+1],slabs[stone%slabs.length]);
+        for(const offset of shape==='paired' ? [-half*1.14,half*1.14] : [0]) {
+          const top=ring.map(([px,py])=>{
+            const point:Point=[px-offset*Math.sin(angle),py+offset*Math.cos(angle)];
+            return vertex(point,pavedHeight(point)+.027);
+          });
+          for (let j=1;j<top.length-1;j++) mesh.triangle(top[0],top[j],top[j+1],slabs[stone%slabs.length]);
+        }
         stone++;
       }
       next-=length;
@@ -180,7 +194,7 @@ export function createSiteMesh(scene: CampusScene) {
     }
   }
   const group = mesh.chunked();
-  for (const kind of ['stone','turf'] as const) {
+  for (const kind of ['stone','turf','timber'] as const) {
     if (finishes[kind].count) group.add(texturedPaving(finishes[kind],kind));
   }
   return group;

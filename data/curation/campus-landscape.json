@@ -244,5 +244,79 @@
       {"kind":"streetlight","at":[416,-274],"width":2.15,"depth":0.31,"height":7.3,"bearing":180,"rise":1.035},
       {"kind":"streetlight","at":[472,-267],"width":2.15,"depth":0.31,"height":7.3,"bearing":180,"rise":1.035}
     ]
+  },
+  {
+    "area": "知行南院、塔楼和球场入口",
+    "photos": "27、29–31、35–40、44–46、51、61、235",
+    "surfaces": [
+      {"material":"mulch","rise":0.51,"outline":[[321,-637],[323,-641],[318,-654],[306,-662],[293,-667],[272,-668],[253,-671],[254,-667],[271,-662],[292,-661],[304,-656],[313,-648]]},
+      {"material":"dormant","rise":0.68,"outline":[[380,-446],[404,-443],[403,-430],[394,-429],[385,-431],[380,-435]]}
+    ],
+    "treeRows": [
+      {"type":"winter-tree","points":[[322,-644],[318,-653],[308,-663],[294,-669],[268,-669]],"spacing":8.5,"size":2.9},
+      {"type":"topiary","points":[[318,-649],[310,-658],[301,-664]],"spacing":4.8,"size":0.91},
+      {"type":"winter-tree","points":[[383,-432],[393,-428],[404,-429]],"spacing":7.6,"size":3.25},
+      {"type":"topiary","points":[[391,-442],[399,-441]],"spacing":4.3,"size":0.9},
+      {"type":"winter-tree","points":[[498,-621],[512,-617]],"spacing":9.2,"size":3.15}
+    ],
+    "groundDetails": [
+      {"kind":"brick-inlay","points":[[380.3,-640.6],[400.6,-628.9],[413.6,-624.1]],"width":3.12,"rise":1.041}
+    ],
+    "fixtures": [
+      {"kind":"inspection-cover","at":[417.4,-561.7],"width":0.86,"depth":0.86,"height":0.018,"bearing":0,"rise":1.075,"tint":"#b99b52"},
+      {"kind":"inspection-cover","at":[418.8,-561.8],"width":0.86,"depth":0.86,"height":0.018,"bearing":0,"rise":1.075,"tint":"#b99b52"},
+      {"kind":"inspection-cover","at":[415.5,-505.2],"width":0.86,"depth":0.86,"height":0.018,"bearing":0,"rise":1.075,"tint":"#b99b52"},
+      {"kind":"inspection-cover","at":[416.7,-505.2],"width":0.86,"depth":0.86,"height":0.018,"bearing":0,"rise":1.075,"tint":"#b99b52"},
+      {"kind":"inspection-cover","at":[417.9,-505.2],"width":0.86,"depth":0.86,"height":0.018,"bearing":0,"rise":1.075,"tint":"#b99b52"},
+      {"kind":"bench","at":[383,-438.9],"width":2.05,"depth":0.52,"height":0.83,"bearing":32,"rise":0.68},
+      {"kind":"garden-lamp","at":[439,-538],"width":0.26,"depth":0.26,"height":0.72,"bearing":0,"rise":1.04},
+      {"kind":"garden-lamp","at":[473,-536],"width":0.26,"depth":0.26,"height":0.72,"bearing":0,"rise":1.04}
+    ]
+  },
+  {
+    "area": "南门与西湖步道",
+    "photos": "1–7、10–12、219–223",
+    "fixtures": [
+      {"kind":"vine-arch","at":[63,-537.2],"width":3.0,"depth":0.29,"height":2.48,"bearing":43,"rise":0.23},
+      {"kind":"lifebuoy","at":[182.6,-623.2],"width":0.67,"depth":0.13,"height":1.16,"bearing":90}
+    ],
+    "markings": [
+      {"from":[196.1,-700.7],"to":[196.5,-703.4],"width":0.18,"rise":0.989,"tint":"#e4dfcf"},
+      {"from":[196.5,-703.4],"to":[198.5,-701.8],"width":0.18,"rise":0.989,"tint":"#e4dfcf"},
+      {"from":[198.5,-701.8],"to":[196.1,-700.7],"width":0.18,"rise":0.989,"tint":"#e4dfcf"}
+    ]
+  },
+  {
+    "area": "学一、学二裙房和宿舍步道",
+    "photos": "79、85、86、89、167–179、189、206–212、239–240",
+    "groundDetails": [
+      {"kind":"three-color-walk","points":[[-135,-448.6],[-105,-449.6],[-61.6,-445.8]],"width":4.15,"rise":1.076},
+      {"kind":"keep-clear","points":[[-172,-228.6],[-158,-227.4]],"width":4.8,"rise":1.074}
+    ],
+    "fixtures": [
+      {"kind":"vending-pair","at":[-123.6,-70],"width":2.88,"depth":1.04,"height":2.05,"bearing":-65,"rise":0.98},
+      {"kind":"cycle-rails","at":[-168.5,-190.6],"width":3.5,"depth":1.12,"height":0.94,"bearing":91,"rise":1.04},
+      {"kind":"garden-lamp","at":[-219.6,-103.6],"width":0.3,"depth":0.3,"height":0.83,"bearing":0,"rise":0.77},
+      {"kind":"garden-lamp","at":[-225.1,-96],"width":0.3,"depth":0.3,"height":0.83,"bearing":0,"rise":0.77}
+    ],
+    "surfaces": [
+      {"material":"blue-rubber","rise":1.062,"outline":[[-171,-193.4],[-165.6,-193.4],[-165.6,-187.6],[-171,-187.6]]},
+      {"material":"stone","rise":1.004,"outline":[[-128.1,-72.1],[-121.2,-72.2],[-120.7,-59],[-126.5,-59.4]]}
+    ]
+  },
+  {
+    "area": "文乐苑西附厅、北网球场与闻天楼",
+    "photos": "97–101、108–110、113–121",
+    "groundDetails": [
+      {"kind":"courtyard-tiles","points":[[-283.1,106.8],[-274.2,106.8]],"width":4.85,"rise":1.086},
+      {"kind":"drain","points":[[-169.6,178.6],[-169.85,203.4]],"width":0.3,"rise":1.065},
+      {"kind":"keep-clear","points":[[-134.1,220.1],[-125.4,220.1]],"width":3.2,"rise":1.063}
+    ],
+    "fixtures": [
+      {"kind":"bench","at":[-169.1,184.1],"width":1.9,"depth":0.54,"height":0.82,"bearing":90,"rise":1.04},
+      {"kind":"bench","at":[-169.2,191.7],"width":1.9,"depth":0.54,"height":0.82,"bearing":90,"rise":1.04},
+      {"kind":"sorting-bins","at":[-150,-12.4],"width":1.75,"depth":0.55,"height":1.02,"bearing":0,"rise":1.04},
+      {"kind":"sorting-bins","at":[-185.8,-135.9],"width":2.14,"depth":0.62,"height":1.02,"bearing":0,"rise":1.04}
+    ]
   }
 ]

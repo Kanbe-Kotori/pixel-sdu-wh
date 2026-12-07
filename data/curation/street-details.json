@@ -208,8 +208,8 @@
     {"from":[195.6,-289.1],"to":[194,-258.65],"size":0.6,"rise":1.001}
   ],
   "fixtures": [
-    {"kind":"plaza-light","at":[186.2,-278.45],"width":0.85,"depth":0.34,"height":5.25},
-    {"kind":"plaza-light","at":[203.3,-278.3],"width":0.85,"depth":0.34,"height":5.25},
+    {"kind":"plaza-light","at":[186.2,-278.45],"width":1.36,"depth":0.34,"height":5.25,"bearing":180,"floodlights":true},
+    {"kind":"plaza-light","at":[203.3,-278.3],"width":1.36,"depth":0.34,"height":5.25,"bearing":180,"floodlights":true},
     {"kind":"streetlight","at":[167.3,-455.8],"width":1.95,"depth":0.31,"height":6.1,"bearing":0},
     {"kind":"streetlight","at":[167.7,-332.4],"width":1.85,"depth":0.29,"height":6.05,"bearing":180},
     {"kind":"streetlight","at":[225.2,-333.3],"width":1.85,"depth":0.29,"height":6.05},
@@ -346,9 +346,9 @@
   ],
   "planters": [
     {"at":[-18.4,-561.3],"radius":4.7,"base":0.99,"height":0.55,"rim":"#a5a298"},
-    {"at":[361,-522.7],"radius":1.47,"base":1.05,"height":0.37},
-    {"at":[371.2,-522.6],"radius":1.65,"base":1.05,"height":0.40},
-    {"at":[383,-522.2],"radius":1.57,"base":1.05,"height":0.38},
+    {"at":[361,-522.7],"radius":1.47,"base":1.05,"height":0.37,"square":true},
+    {"at":[371.2,-522.6],"radius":1.65,"base":1.05,"height":0.40,"square":true},
+    {"at":[383,-522.2],"radius":1.57,"base":1.05,"height":0.38,"square":true},
     {"at":[344,-23],"radius":9.8,"base":0.88,"height":0.62},
     {"at":[400.5,-23.4],"radius":9.6,"base":0.88,"height":0.62},
     {"at":[198,33.3],"radius":4.7,"base":1.008,"height":0.18},

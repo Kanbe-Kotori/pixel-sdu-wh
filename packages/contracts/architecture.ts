@@ -40,6 +40,8 @@ export interface BuildingVolume {
   galleryEdges?: [Point,Point][];
   galleryFloor?: number;
   galleryAccess?: {point:Point; width:number};
+  // Edge indices follow the volume's exterior ring, starting at zero.
+  equipment?: {edge:number; bays?:number; twin?:boolean; pipes?:number; fireEscape?:boolean}[];
 }
 
 export interface BuildingModel {
@@ -56,7 +58,8 @@ export interface CampusFixture {
     | 'glass-kiosk' | 'utility-room' | 'figure' | 'seated-figure' | 'loop' | 'road-sign' | 'bleachers'
     | 'plaza-star' | 'plaza-compass' | 'flagpole' | 'streetlight' | 'plaza-light' | 'bench' | 'pergola'
     | 'pavilion' | 'parcel-lockers' | 'gate-pier' | 'stone-bollard' | 'garden-lamp' | 'notice-case'
-    | 'fitness-bars' | 'sorting-bins';
+    | 'fitness-bars' | 'sorting-bins' | 'stone-book' | 'stone-disc' | 'silver-bud' | 'silver-ribbon'
+    | 'vending-pair' | 'cycle-rails' | 'lifebuoy' | 'vine-arch' | 'inspection-cover';
   at: Point;
   width: number;
   depth: number;
@@ -65,9 +68,12 @@ export interface CampusFixture {
   tint?: string;
   landmarkId?: string;
   rise?: number;
+  lanterns?: boolean;
+  floodlights?: boolean;
 }
 
 export type CampusGroundDetail =
+  | {kind:'paired-slabs' | 'flagstones' | 'brick-inlay' | 'courtyard-tiles' | 'three-color-walk' | 'drain' | 'keep-clear'; points:Point[]; width:number; rise:number}
   | {kind:'path' | 'steps' | 'plaza'; points:Point[]; width:number}
   | {kind:'parking'; points:Point[]; width:number; tint?:string; rise?:number; floor?:number}
   | {kind:'paving'; points:Point[]; tint:string; rise?:number; hedgeHeight?:number};

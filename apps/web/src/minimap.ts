@@ -28,6 +28,12 @@ export function makeMinimap(canvas: HTMLCanvasElement, scene: CampusScene) {
   ctx.fill();
   ctx.save();
   ctx.clip();
+  ctx.fillStyle = '#80afaf';
+  for (const land of scene.land) if (land.kind === 'water') for (const polygon of land.polygons) {
+    ctx.beginPath();
+    for (const ring of polygon) { trace(ring); ctx.closePath(); }
+    ctx.fill('evenodd');
+  }
   ctx.strokeStyle = '#789077';
   ctx.lineWidth = 0.7;
   ctx.beginPath();

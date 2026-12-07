@@ -4,6 +4,8 @@ import {entranceCoordinates, entrancePosition, type BuildingEntrance} from '../.
 import {groundHeight, insideRing, type Building, type CampusScene, type Point} from '../../../packages/contracts/scene';
 import {MeshBuilder, closeTo, color, interpolate, triangulate, vertex, type Vertex} from './mesh';
 import {avatarParts} from './avatar';
+import {drawFacadeEquipment} from './facade-equipment';
+import {makeMinimap} from './minimap';
 import {groundPainter, stroke} from './ground-painter';
 
 type WallRect = {left:number; right:number; low:number; high:number};
@@ -371,7 +373,9 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, terrain:
               mesh.quad(face(left,low),face(right,low),face(right,high),face(left,high),tint);
             }
           } else mesh.quad(vertex(a,ground(a)),vertex(b,ground(b)),vertex(b,top),vertex(a,top),tint);
-          facade(mesh,a,b,base,top,volume,wall,glass,light,cuts);
+          const equipment=ring===shell ? volume.equipment?.find(spec=>spec.edge===i-1) : undefined;
+          if (!equipment?.fireEscape) facade(mesh,a,b,base,top,volume,wall,glass,light,cuts);
+          if (equipment) drawFacadeEquipment(mesh,a,b,base,top,volume,equipment,cuts);
         }
       }
       if (volume.eaves) {
@@ -408,6 +412,105 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
     }
   }
   const tint = prop.tint ? new Color(prop.tint) : color(0xb8a594);
+  if (prop.kind === 'stone-book') {
+    const stone=color(0xb1aaa0), lettering=color(0xa04f45);
+    block(-w,w,0,h*.11,-d,d,stone);
+    for(const side of [-1,1]) {
+      const page=(u:number,z:number,offset=0) => at(side*u*w,-d*(.84-.57*z-.22*u)-offset,h*z);
+      mesh.quad(page(0,.1),page(1,.1),page(1,.85),page(0,.98),stone.clone().multiplyScalar(side>0 ? 1.05 : .92));
+      mesh.quad(page(1,.1),at(side*w,d,.12*h),at(side*w,d,.88*h),page(1,.85),color(0x817e75));
+      mesh.quad(page(0,.98),page(1,.85),at(side*w,d,.88*h),at(0,d,h),color(0xc3beb2));
+      for(let i=0;i<4;i++) {
+        const z=.24+i*.15;
+        mesh.quad(page(.40,z,.012),page(.61,z,.012),page(.61,z+.07,.012),page(.40,z+.09,.012),lettering);
+      }
+    }
+    return;
+  }
+  if(prop.kind==='stone-disc' || prop.kind==='lifebuoy') {
+    const buoy=prop.kind==='lifebuoy', z=buoy ? h*.61 : h*.69, radius=buoy ? w : h*.31;
+    if(!buoy) {
+      block(-w*.7,w*.7,0,h*.34,-d*.79,d*.79,tint);
+      block(-w,w,h*.34,h*.39,-d,d,color(0xc8bfb0));
+    }
+    const rim=(i:number,r:number,v:number) => at(radius*r*Math.cos(i*Math.PI/8),v,z+radius*r*Math.sin(i*Math.PI/8));
+    const depth=buoy ? d : d*.39;
+    for(let i=0;i<16;i++) {
+      const tone=buoy ? color(i%4===0 ? 0xe3dcc2 : 0xd66c41) : color(0xd0c9b9);
+      const inner=buoy ? .59 : 0;
+      for(const face of [-depth,depth]) mesh.quad(rim(i,1,face),rim(i+1,1,face),rim(i+1,inner,face),rim(i,inner,face),tone);
+      mesh.quad(rim(i,1,-depth),rim(i+1,1,-depth),rim(i+1,1,depth),rim(i,1,depth),tone.clone().multiplyScalar(.81));
+    }
+    return;
+  }
+  if(prop.kind==='silver-bud' || prop.kind==='silver-ribbon') {
+    const bud=prop.kind==='silver-bud', pedestal=bud ? .38 : .21;
+    block(-w*.72,w*.72,0,h*pedestal,-d*.78,d*.78,color(bud ? 0xa19a8a : 0x88735e));
+    if(bud) for(let i=0;i<8;i++) {
+      const equator=(j:number)=>at(w*.32*Math.cos(j*Math.PI/4),d*.36*Math.sin(j*Math.PI/4),h*.72);
+      mesh.triangle(equator(i),equator(i+1),at(0,0,h*.87),color(0xc5c5b7));
+      mesh.triangle(equator(i+1),equator(i),at(0,0,h*.58),color(0x90958a));
+    }
+    for(let ribbon=0;ribbon<(bud ? 3 : 2);ribbon++) {
+      const knot=(i:number,r:number,front:number) => {
+        const t=i*Math.PI/10, sin=Math.sin(t),cos=Math.cos(t);
+        if(bud) {
+          const angle=ribbon*Math.PI/3+.22;
+          return at(w*r*cos*Math.cos(angle)+w*.22*sin,d*r*cos*Math.sin(angle)+front,h*(.66+.27*r*sin));
+        }
+        const tall=ribbon===0;
+        return at(w*r*(cos*(tall ? .48 : .63)+sin*(tall ? .54 : -.26)),front+d*ribbon*.21,
+          h*((tall ? .61 : .44)+r*(tall ? .38 : .17)*sin));
+      };
+      for(let i=0;i<20;i++) {
+        const silver=color([0xb4b8ad,0xd2d3c5,0x9caaa5,0x899692][Math.floor(i/5)]);
+        for(const f of [-.06,.06]) mesh.quad(knot(i,1,f),knot(i+1,1,f),knot(i+1,.71,f),knot(i,.71,f),silver);
+        mesh.quad(knot(i,1,-.06),knot(i+1,1,-.06),knot(i+1,1,.06),knot(i,1,.06),silver);
+      }
+    }
+    return;
+  }
+  if(prop.kind==='vending-pair') {
+    for(const side of [-1,1]) {
+      const mid=w*.50*side;
+      block(mid-.49*w,mid+.49*w,0,h,-d,d,color(0xaaaead));
+      block(mid-.42*w,mid+.20*w,h*.22,h*.92,-d-.024,-d,color(0xcddbd6));
+      for(let row=0;row<5;row++) for(let col=0;col<5;col++) {
+        const u=mid+(-.36+col*.113)*w,z=h*(.26+row*.132);
+        block(u,u+w*.07,z,z+h*.078,-d-.034,-d-.025,color([0xbd6654,0x678782,0xc6a257,0x6a82a0][(row*2+col)%4]));
+      }
+      block(mid+.26*w,mid+.42*w,h*.49,h*.64,-d-.035,-d,color(0x485653));
+      block(mid-.37*w,mid+.19*w,h*.07,h*.16,-d-.035,-d,color(0x53615f));
+    }
+    return;
+  }
+  if(prop.kind==='cycle-rails') {
+    const steel=color(0xb4c2bd);
+    for(let i=0;i<5;i++) {
+      const u=w*(i/2-1);
+      for(const v of [-d,d]) block(u-.034,u+.034,0,h-.06,v-.036,v+.036,steel);
+      block(u-.038,u+.038,h-.08,h,-d,d,steel);
+    }
+    return;
+  }
+  if(prop.kind==='vine-arch') {
+    const timber=color(0x605446);
+    for(const u of [-w,w]) block(u-.11,u+.11,0,h-.11,-d,d,timber);
+    block(-w-.18,w+.18,h-.24,h,-d,d,timber);
+    for(let i=0;i<11;i++) {
+      const u=w*(i/5-1);
+      block(u-.17,u+.21,h-.30-(i%3)*.10,h+.04,-d-.055,d+.05,color(i%2 ? 0x695e46 : 0x706449));
+    }
+    return;
+  }
+  if(prop.kind==='inspection-cover') {
+    const polar=(i:number,r:number,z:number)=>at(w*r*Math.cos(i*Math.PI/6),d*r*Math.sin(i*Math.PI/6),z);
+    for(let i=0;i<12;i++) {
+      mesh.quad(polar(i,1,h),polar(i+1,1,h),polar(i+1,.81,h),polar(i,.81,h),tint);
+      mesh.triangle(at(0,0,h+.004),polar(i,.81,h+.004),polar(i+1,.81,h+.004),color(0x535751));
+    }
+    return;
+  }
   if (prop.kind === 'stone-bollard' || prop.kind === 'garden-lamp') {
     // Short rings form turned granite and the frosted bowl of a pedestrian lamp.
     function ring(z: number, radius: number, nextZ: number, nextRadius: number, tone: Color) {
@@ -468,6 +571,15 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
     const silver = color(0xb6b9ae), light = color(0xe3dfc9);
     if (prop.kind === 'plaza-light') {
       block(-.065,.065,0,h-.1,-.065,.065,silver);
+      if(prop.floodlights) {
+        block(-w,w,h-.32,h-.23,-.07,.07,silver);
+        for (const position of [-.7,0,.7]) {
+          const u=w*position;
+          block(u-.24*w,u+.24*w,h-.24,h+.10,-d,d,color(0x515957));
+          block(u-.19*w,u+.19*w,h-.18,h+.04,-d-.02,-d,light);
+        }
+        return;
+      }
       block(-w,w,h-.22,h,-d,d,color(0x565e5c));
       block(-w*.86,w*.86,h-.235,h-.219,-d*.81,d*.81,light);
     } else {
@@ -476,6 +588,15 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
       block(-w,w*.72,h-.11,h,-.063,.063,silver);
       block(w*.38,w,h-.185,h-.05,-d,d,color(0x555f5e));
       block(w*.42,w*.97,h-.21,h-.183,-d*.82,d*.82,light);
+      if(prop.lanterns) {
+        for(const z of [h*.51,h*.71]) {
+          block(-w,-w+.83,z+.48,z+.54,-.05,.05,silver);
+          block(-w+.44,-w+.68,z+.25,z+.48,-.035,.035,color(0xad905e));
+          block(-w+.35,-w+.77,z-.14,z+.23,-.17,.17,color(0xae4943));
+          block(-w+.43,-w+.69,z-.22,z+.29,-.14,.14,color(0xc25344));
+          block(-w+.53,-w+.59,z-.34,z-.18,-.05,.05,color(0xc5a353));
+        }
+      }
     }
     return;
   }
@@ -740,12 +861,28 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
   }
   block(-w*0.92,w*0.92,bottom+h*.045,h*.77,-d-.02,-d,color(0x447497));
   block(-w*0.92,w*0.92,h*.83,h*.96,-d-.02,-d,color(0xd8d4bf));
-  block(-w*.83,-w*.02,h*.35,h*.71,-d-.035,-d-.021,color(0x7a9b72));
-  for (let i = 0; i < 4; i++) {
-    const z = h*(0.39+i*0.075);
-    block(-w*.68,-w*(0.16+i%2*.07),z,z+h*0.031,-d-.047,-d-.037,color(0xd5dacb));
-    block(w*.13,w*.78,z,z+h*0.016,-d-.041,-d-.021,color(0xb7ced3));
-  }
+}
+
+function mapBoardFace(scene:CampusScene,board:CampusFixture) {
+  const canvas=document.createElement('canvas'), map=document.createElement('canvas');
+  canvas.width=512; canvas.height=212; map.width=224; map.height=174;
+  makeMinimap(map,scene)(board.at);
+  const ctx=canvas.getContext('2d')!;
+  ctx.fillStyle='#44769a'; ctx.fillRect(0,0,512,212);
+  ctx.drawImage(map,9,30);
+  ctx.fillStyle='#f0ead5'; ctx.font='bold 17px sans-serif';
+  ctx.fillText('山东大学威海校区示意图',12,22);
+  ctx.font='13px sans-serif';
+  const names=['主楼','知行楼','学思楼','闻天楼','文学楼','电子楼','文心湖','泰园餐厅','南校门','体育馆','田径场','大学生活动中心'];
+  names.forEach((name,i)=>ctx.fillText(String(i+1).padStart(2,'0')+'  '+name,242+Math.floor(i/6)*130,50+(i%6)*27));
+  const texture=new CanvasTexture(canvas);
+  texture.colorSpace=SRGBColorSpace; texture.magFilter=NearestFilter;
+  const face=new Mesh(new PlaneGeometry(board.width*.915,board.height*.466),new MeshBasicMaterial({map:texture}));
+  const [x,y]=board.at, angle=(board.bearing ?? 0)*Math.PI/180, depth=board.depth*.5+.033;
+  const floor=scene.site?.terraces.find(t=>insideRing(board.at,t.outline))?.height ?? groundHeight(scene.terrain,x,y)+(board.rise ?? .12);
+  face.position.set(x+Math.sin(angle)*depth,floor+board.height*.533,-y+Math.cos(angle)*depth);
+  face.rotation.y=angle;
+  return face;
 }
 
 function signMesh(sign: CampusSign, base: number) {
@@ -779,6 +916,7 @@ export function createFixtures(scene: CampusScene) {
   const mesh = new MeshBuilder();
   for (const prop of scene.fixtures ?? []) fixture(mesh,scene,prop);
   const group = mesh.chunked();
+  for(const board of scene.fixtures ?? []) if(board.kind==='map-board') group.add(mapBoardFace(scene,board));
   for (const sign of scene.signs ?? []) {
     const building = sign.buildingId && scene.buildings.find(({id}) => id === sign.buildingId);
     group.add(signMesh(sign,building ? building.base : groundHeight(scene.terrain,...sign.at)));

@@ -3,9 +3,11 @@ import {groundHeight, type CampusScene, type Point, type StreetDetails} from '..
 import {groundPainter, stroke} from './ground-painter';
 import {closeTo, color, interpolate, MeshBuilder, triangulate, vertex} from './mesh';
 
-type Material = StreetDetails['surfaces'][number]['material'];
+type Material = StreetDetails['surfaces'][number]['material'] | 'timber';
 
 const finishes: Record<Material, {tones: string[]; seam: string; cell: number; period: number}> = {
+  'blue-rubber': {tones:['#5283a0','#5587a4','#4c7998','#5887a0'],seam:'#54839e',cell:4,period:3},
+  timber: {tones:['#716653','#7b7059','#84765c','#726952'],seam:'#484739',cell:8,period:1.9},
   dormant: {tones: ['#aa966c','#ae9a6d','#9f8f64','#b19d72'], seam: '#aa966c', cell: 8, period: 4.8},
   clinker: {tones: ['#69665e','#726d64','#6d6961','#756e65'], seam: '#58574f', cell: 8, period: 1.8},
   stone: {tones: ['#bdb8ad','#b0aca3','#b8b5ab','#b3afa6'], seam: '#9e9a90', cell: 16, period: 2.9},
@@ -37,6 +39,14 @@ function pavingMaterial(kind: Material) {
         context.fillRect(x, y + sway + 1, 1, 1);
       }
     }
+  } else if (kind === 'timber') {
+    for (let y=0;y<64;y+=cell) {
+      const split=(y*3+19)%64;
+      context.fillStyle=tones[(y/cell)%4];
+      context.fillRect(0,y,split,cell-1);
+      context.fillStyle=tones[(1+y/cell)%4];
+      context.fillRect(split+1,y,63-split,cell-1);
+    }
   } else if (kind === 'planting') {
     for (let y=3;y<64;y+=7) {
       for (let x=4;x<64;x+=8) {
@@ -47,7 +57,7 @@ function pavingMaterial(kind: Material) {
         context.fillRect(x + shift%3 - 1,y-1,2,2);
       }
     }
-  } else if (kind === 'asphalt' || kind === 'turf' || kind === 'dormant' || kind === 'mulch') {
+  } else if (kind === 'asphalt' || kind === 'turf' || kind === 'dormant' || kind === 'mulch' || kind === 'blue-rubber') {
     for (let y = 0; y < 64; y++) {
       for (let x = 0; x < 64; x++) {
         const hash = Math.imul(x + 1, 15485863) ^ Math.imul(y + 7, 7297);
@@ -170,8 +180,8 @@ export function createStreetDetails(scene: CampusScene) {
   for (const {from,to,width,rise,tint} of data.markings ?? []) {
     paint(stroke(from,to,width),rise,new THREE.Color(tint));
   }
-  for (const {at,radius,base,height,rim} of data.planters ?? []) {
-    const ring = Array.from({length:17},(_,index): Point => {
+  for (const {at,radius,base,height,rim,square} of data.planters ?? []) {
+    const ring: Point[] = square ? [[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([x,y]) => [at[0]+x*radius,at[1]+y*radius]) : Array.from({length:17},(_,index): Point => {
       const angle = index*Math.PI/8;
       return [at[0]+Math.cos(angle)*radius,at[1]+Math.sin(angle)*radius];
     });

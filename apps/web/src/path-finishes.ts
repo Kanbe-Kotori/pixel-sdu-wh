@@ -1,0 +1,91 @@
+import type {CampusGroundDetail} from '../../../packages/contracts/architecture';
+import type {Point,Terrain} from '../../../packages/contracts/scene';
+import {MeshBuilder, closeTo, color, interpolate} from './mesh';
+import {groundPainter,stroke} from './ground-painter';
+
+export function drawPathFinish(mesh:MeshBuilder,terrain:Terrain,detail:CampusGroundDetail) {
+  const {kind,points}=detail;
+  if (kind!=='paired-slabs' && kind!=='flagstones' && kind!=='brick-inlay' && kind!=='courtyard-tiles' && kind!=='three-color-walk' && kind!=='drain' && kind!=='keep-clear') return false;
+  const paint=groundPainter(mesh,terrain), {rise,width}=detail;
+  const red=color(0x975d51), cream=color(0xd2c7a6), yellow=color(0xcfab54);
+  const stones=[0xada999,0xbcb8a6,0x9eaaa2,0xa5a59c,0xb2aa98].map(color);
+  // Adjacent sections share the same cross-section at a bend, including each colored strip.
+  const normals=points.slice(1).map((p,i):Point=>{
+    const prev=points[i],length=closeTo(prev,p)||1;
+    return [(prev[1]-p[1])/length,(p[0]-prev[0])/length];
+  });
+  const joins=points.map((_,i):Point=>{
+    const l=normals[Math.max(0,i-1)],r=normals[Math.min(i,normals.length-1)];
+    if (!l || !r) return [0,0];
+    const scale=Math.max(.5,1+l[0]*r[0]+l[1]*r[1]);
+    return [(l[0]+r[0])/scale,(l[1]+r[1])/scale];
+  });
+  let stone=0;
+  for (let i=1;i<points.length;i++) {
+    const a=points[i-1],b=points[i],len=closeTo(a,b);
+    if(len<.02) continue;
+    const dx=(b[0]-a[0])/len,dy=(b[1]-a[1])/len;
+    const at=(u:number,v:number):Point => {
+      const normal=interpolate(joins[i-1],joins[i],u/len);
+      return [a[0]+u*dx+v*normal[0],a[1]+u*dy+v*normal[1]];
+    };
+    const patch=(l:number,r:number,v:number,V:number,z:number,tint:typeof red) =>
+      paint([at(l,v),at(r,v),at(r,V),at(l,V)],z,tint);
+    const half=width/2;
+    if(kind==='three-color-walk') {
+      patch(0,len,-half,-width*.17,rise,yellow);
+      patch(0,len,-width*.17,width*.19,rise,color(0x4c82a7));
+      patch(0,len,width*.19,half,rise,red);
+      patch(0,len,-half+.23,-half+.32,rise+.009,cream);
+    } else if(kind==='keep-clear') {
+      const line=(u:number,v:number,U:number,V:number) => paint(stroke(at(u,v),at(U,V),.14),rise,yellow);
+      for(const v of [-half,half]) line(0,v,len,v);
+      for(const u of [0,len]) line(u,-half,u,half);
+      for(let u=-width+1.5;u<len;u+=2.0) {
+        const l=Math.max(0,u),r=Math.min(len,u+width);
+        if(r>l) line(l,-half+l-u,r,-half+r-u);
+      }
+    } else if(kind==='drain') {
+      patch(0,len,-half,half,rise,color(0x797c72));
+      for(let j=.1;j<len-.09;j+=.27) patch(j,j+.075,-half*.77,half*.77,rise+.008,color(0x414a48));
+    } else if(kind==='courtyard-tiles') {
+      patch(0,len,-half,half,rise,red);
+      for(const [l,r,v,V] of [[.26,len-.26,.28-half,half-.28],[len*.46,len*.54,-.25,.25]]) {
+        for(const y of [v,V-.105]) patch(l,r,y,y+.105,rise+.009,yellow);
+        for(const x of [l,r-.105]) patch(x,x+.105,v,V,rise+.009,yellow);
+      }
+    } else if(kind==='brick-inlay') {
+      patch(0,len,-half,half,rise,red);
+      const count=Math.max(1,Math.round(len/3.4));
+      for(let j=0;j<count;j++) {
+        const start=(j+.09)*len/count,end=(j+.90)*len/count;
+        for(const v of [-half*.78,half*.67]) patch(start,end,v,v+.14,rise+.013,cream);
+        patch(start,start+.16,-half*.78,half*.67,rise+.013,cream);
+      }
+    } else if(kind==='paired-slabs') {
+      patch(0,len,-half,half,rise,color(0x8b795f));
+      const count=Math.max(1,Math.round(len/.91));
+      for(let j=0;j<count;j++) for(const side of [-1,1]) {
+        const start=(j+.09)*len/count,end=(j+.85+(stone%3)*.018)*len/count;
+        patch(start,end,side*width*.035,side*half*.97,rise+.021,stones[stone++%5]);
+      }
+    } else {
+      // Two offset seams divide each course into irregular fitted pieces.
+      const count=Math.max(1,Math.round(len/.74));
+      const row=(j:number) => {
+        const u=j*len/count;
+        const middle=j===0 || j===count ? at(u,.11*width) : at(u+Math.sin(j*1.8)*.16,(.11+.17*Math.cos(j*2.2))*width);
+        return [at(u,-half),middle,at(u,half)];
+      };
+      for(let j=0;j<count;j++) {
+        const from=row(j),to=row(j+1);
+        for(const k of [0,1]) {
+          const corners=[from[k],to[k],to[k+1],from[k+1]],center=interpolate(from[k],to[k+1],.5);
+          paint(corners,rise,color(0x777a69));
+          paint(corners.map(p=>interpolate(center,p,.94)),rise+.014,stones[stone++%5]);
+        }
+      }
+    }
+  }
+  return true;
+}

@@ -70,7 +70,7 @@ export interface Terrace {
   height: number;
   outline: Point[];
   color: string;
-  paving?: 'stone' | 'turf';
+  paving?: 'stone' | 'turf' | 'timber';
   overWater?: boolean;
   slab?: number;
 }
@@ -93,12 +93,12 @@ export interface SiteStairs {
 export interface StreetDetails {
   roads: Record<string, {width: number; sidewalk: number; centerLine?: boolean; edgeLines?: boolean; fourLanes?: boolean}>;
   coveredRoads: string[];
-  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting' | 'mulch' | 'dormant' | 'clinker'; rise: number}[];
+  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting' | 'mulch' | 'dormant' | 'clinker' | 'blue-rubber'; rise: number}[];
   curbs: {points: Point[]; width: number; height: number; base: number; masonry?: boolean}[];
   crossings: {from: Point; to: Point; width: number}[];
   diamondLines: {from: Point; to: Point; size: number; rise: number}[];
   markings?: {from: Point; to: Point; width: number; rise: number; tint: string}[];
-  planters?: {at: Point; radius: number; base: number; height: number; rim?: string}[];
+  planters?: {at: Point; radius: number; base: number; height: number; rim?: string; square?:boolean}[];
 }
 
 export interface CampusScene {
@@ -128,10 +128,10 @@ export interface CampusScene {
   site?: {
     terraces: Terrace[];
     stairs: SiteStairs[];
-    railings?: {points: Point[]; floor?: number; courtScreen?: boolean}[];
-    stonePaths?: {points: Point[]; spacing: number; width: number; shape?: 'round'}[];
+    railings?: {points: Point[]; floor?: number; courtScreen?: boolean; timber?:string}[];
+    stonePaths?: {points: Point[]; spacing: number; width: number; shape?: 'round' | 'paired'}[];
     waterPlants?: {lakeId: string; center: Point; size: Point}[];
-    treeRows: {points: Point[]; spacing: number; type: 'deciduous' | 'conifer' | 'hedge' | 'street-tree' | 'pine' | 'pollard' | 'topiary' | 'winter-tree'; pit?: boolean; size?: number}[];
+    treeRows: {points: Point[]; spacing: number; type: 'deciduous' | 'conifer' | 'hedge' | 'street-tree' | 'pine' | 'pollard' | 'topiary' | 'winter-tree'; pit?: boolean | 'grate'; size?: number}[];
   };
 }
 

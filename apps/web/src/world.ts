@@ -13,6 +13,7 @@ import {drawSportsGrounds} from './sports';
 import {createSiteMesh} from './site';
 import {groundPainter, stroke} from './ground-painter';
 import {addCurb, createStreetDetails} from './street-details';
+import {drawPathFinish} from './path-finishes';
 
 const courtyardRoadId = 'osm:way/970258577';
 const trackId = 'osm:way/110498057';
@@ -220,7 +221,7 @@ function createGroundDetails(scene: CampusScene) {
     for (let i = 1; i < circle.length; i++) groundStripe(mesh, scene, circle[i - 1], circle[i], 0.6, 1, stripe);
   }
   for (const detail of scene.groundDetails ?? []) {
-    if (detail.kind === 'paving') continue;
+    if (detail.kind === 'paving' || drawPathFinish(mesh,scene.terrain,detail)) continue;
     const {kind,points,width} = detail;
     for (let i = 1; i < points.length; i++) {
       const a = points[i-1], b = points[i];
@@ -476,7 +477,7 @@ function segmentClearance(paths: {points: Point[]; radius: number}[]) {
 }
 
 function createTrees(scene: CampusScene) {
-  type Tree = {point: Point; type: TreeForm; pit?: boolean; size?: number};
+  type Tree = {point: Point; type: TreeForm; pit?: boolean | 'grate'; size?: number};
   const points: Tree[] = [];
   const buildings = scene.buildings.filter(b => b.status !== 'demolished' && !b.duplicateOf)
     .flatMap(b => b.polygons.map(polygon => {
@@ -529,7 +530,7 @@ function createTrees(scene: CampusScene) {
   }
   for (const row of scene.site?.treeRows ?? []) {
     const planter = row.points.length === 1 && Boolean(planterAt(row.points[0]));
-    if (row.points.length === 1 && canPlant(row.points[0],row.type,planter || row.pit)) {
+    if (row.points.length === 1 && canPlant(row.points[0],row.type,planter || !!row.pit)) {
       points.push({point:row.points[0],type:row.type,pit:row.pit,size:row.size});
     }
     let distance = row.spacing / 2;
@@ -537,7 +538,7 @@ function createTrees(scene: CampusScene) {
       const a = row.points[i - 1], b = row.points[i], length = closeTo(a, b);
       for (; distance < length; distance += row.spacing) {
         const point = interpolate(a, b, distance / length);
-        if (canPlant(point, row.type, row.pit)) points.push({point, type: row.type, pit:row.pit, size:row.size});
+        if (canPlant(point, row.type, !!row.pit)) points.push({point, type: row.type, pit:row.pit, size:row.size});
       }
       distance -= length;
     }
@@ -592,12 +593,21 @@ function createTrees(scene: CampusScene) {
       const [x,y] = point;
       const surface = surfaceAt(point);
       const planter = planterAt(point);
-      const rise = pit ? (surface?.rise ?? 1.026) + .02 : planter ? planter.base + planter.height : surface && plantingSurface(surface) ? surface.rise : 0;
+      const rise = pit ? Math.max(surface?.rise ?? 1.026,pit==='grate' ? 1.105 : 0) + .02 : planter ? planter.base + planter.height : surface && plantingSurface(surface) ? surface.rise : 0;
       const terrace = plantedTerraces.find(t => insideRing(point,t.outline));
       const base = terrace?.height ?? groundHeight(scene.terrain,x,y) + rise;
       if (pit) {
         for (const [half,z,tint] of [[.91,.008,0xada89c],[.77,.016,0x625b4b],[.61,.021,0x574d3d]]) {
           paintPit([[x-half,y-half],[x+half,y-half],[x+half,y+half],[x-half,y+half]],rise+z,color(tint));
+        }
+        if(pit==='grate') {
+          const green=color(0x578878);
+          for(let j=-4;j<=4;j++) {
+            const off=j*.16;
+            for(const [lo,hi] of Math.abs(j)<2 ? [[-.75,-.27],[.27,.75]] : [[-.75,.75]]) {
+              paintPit([[x+lo,y+off-.045],[x+hi,y+off-.045],[x+hi,y+off+.045],[x+lo,y+off+.045]],rise+.036,green);
+            }
+          }
         }
       }
       const size = specified ?? (form === 'hedge' ? .86 : form === 'street-tree' ? 3.25 : 3.55) *
