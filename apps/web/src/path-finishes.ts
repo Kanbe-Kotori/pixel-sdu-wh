@@ -1,3 +1,4 @@
+import {Color} from 'three';
 import type {CampusGroundDetail} from '../../../packages/contracts/architecture';
 import type {Point,Terrain} from '../../../packages/contracts/scene';
 import {MeshBuilder, closeTo, color, interpolate} from './mesh';
@@ -5,17 +6,21 @@ import {groundPainter,stroke} from './ground-painter';
 
 export function drawPathFinish(mesh:MeshBuilder,terrain:Terrain,detail:CampusGroundDetail) {
   const {kind,points}=detail;
-  if (kind!=='paired-slabs' && kind!=='flagstones' && kind!=='brick-inlay' && kind!=='courtyard-tiles' && kind!=='three-color-walk' && kind!=='drain' && kind!=='keep-clear') return false;
+  if (kind!=='paired-slabs' && kind!=='flagstones' && kind!=='garden-path' && kind!=='brick-inlay' && kind!=='courtyard-tiles' && kind!=='three-color-walk' && kind!=='drain' && kind!=='keep-clear') return false;
   const paint=groundPainter(mesh,terrain), {rise,width}=detail;
   const red=color(0x975d51), cream=color(0xd2c7a6), yellow=color(0xcfab54);
   const stones=[0xada999,0xbcb8a6,0x9eaaa2,0xa5a59c,0xb2aa98].map(color);
+  const pathTint = kind==='garden-path' && detail.tint ? new Color(detail.tint) : color(0xc4baa1);
+  const pathRim = pathTint.clone().multiplyScalar(.74);
   // Adjacent sections share the same cross-section at a bend, including each colored strip.
   const normals=points.slice(1).map((p,i):Point=>{
     const prev=points[i],length=closeTo(prev,p)||1;
     return [(prev[1]-p[1])/length,(p[0]-prev[0])/length];
   });
+  const closed = points.length>3 && closeTo(points[0],points[points.length-1])<.01;
   const joins=points.map((_,i):Point=>{
-    const l=normals[Math.max(0,i-1)],r=normals[Math.min(i,normals.length-1)];
+    const l=normals[closed && i===0 ? normals.length-1 : Math.max(0,i-1)];
+    const r=normals[closed && i===normals.length ? 0 : Math.min(i,normals.length-1)];
     if (!l || !r) return [0,0];
     const scale=Math.max(.5,1+l[0]*r[0]+l[1]*r[1]);
     return [(l[0]+r[0])/scale,(l[1]+r[1])/scale];
@@ -32,7 +37,12 @@ export function drawPathFinish(mesh:MeshBuilder,terrain:Terrain,detail:CampusGro
     const patch=(l:number,r:number,v:number,V:number,z:number,tint:typeof red) =>
       paint([at(l,v),at(r,v),at(r,V),at(l,V)],z,tint);
     const half=width/2;
-    if(kind==='three-color-walk') {
+    if(kind==='garden-path') {
+      const edge=Math.min(.15,half*.2);
+      patch(0,len,-half,-half+edge,rise,pathRim);
+      patch(0,len,-half+edge,half-edge,rise,pathTint);
+      patch(0,len,half-edge,half,rise,pathRim);
+    } else if(kind==='three-color-walk') {
       patch(0,len,-half,-width*.17,rise,yellow);
       patch(0,len,-width*.17,width*.19,rise,color(0x4c82a7));
       patch(0,len,width*.19,half,rise,red);

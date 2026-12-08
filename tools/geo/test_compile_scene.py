@@ -75,7 +75,8 @@ class RebuildTest(unittest.TestCase):
             self.assertEqual(quality["missingGeometry"], [])
             scene = json.loads((left / "scene.json").read_bytes())
             buildings = scene["buildings"]
-            self.assertEqual(quality["buildingNotes"], 29)
+            self.assertEqual(quality["buildingNotes"], 39)
+            self.assertEqual(sum("roofColor" in building for building in buildings), 12)
             by_source = {building["sourceId"]: building for building in buildings}
             self.assertEqual(by_source["osm:way/970258576"]["name"], "南辰楼")
             self.assertIn("临时图书馆", by_source["osm:way/286755081"]["aliases"])

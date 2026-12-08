@@ -340,23 +340,7 @@ function createRoads(scene: CampusScene) {
   return mesh.chunked();
 }
 
-function block(
-  geometry: MeshBuilder, x: number, y: number, base: number, width: number, depth: number,
-  height: number, siding: THREE.Color, roof: THREE.Color,
-) {
-  const outline: Point[] = [
-    [x - width / 2, y - depth / 2], [x + width / 2, y - depth / 2],
-    [x + width / 2, y + depth / 2], [x - width / 2, y + depth / 2],
-  ];
-  const upper = outline.map((point) => vertex(point, base + height));
-  geometry.quad(upper[0], upper[1], upper[2], upper[3], roof);
-  for (let i = 0; i < 4; i++) {
-    const next = (i + 1) % 4;
-    geometry.quad(vertex(outline[i], base), vertex(outline[next], base), upper[next], upper[i], siding);
-  }
-}
-
-function drawBuilding(mesh: MeshBuilder, building: Building, terrain: CampusScene['terrain'], detailed: boolean, entrances: BuildingEntrance[]) {
+function drawBuilding(mesh: MeshBuilder, building: Building, terrain: CampusScene['terrain'], entrances: BuildingEntrance[]) {
   if (building.model) {
     drawArchitecture(mesh,building,terrain,entrances);
     return;
@@ -375,12 +359,9 @@ function drawBuilding(mesh: MeshBuilder, building: Building, terrain: CampusScen
     }
     return;
   }
-  const landmark = building.landmark === 'main';
   const campus = building.campus;
-  const variation = Number(building.id.slice(-2)) % 5;
-  const wall = color(landmark ? 0xe8c793 : campus ? [0xe1d7bc, 0xd8bd96, 0xd4c5aa, 0xe6d6ae, 0xd9cbb2][variation] : 0xa5afa4);
-  const roof = color(landmark ? 0x92948a : campus ? [0x797970, 0xaf775d, 0x7a8c83, 0x9f8e75, 0xa9755a][variation] : 0xb5bcb0);
-  const dark = color(landmark ? 0x576765 : 0x607475);
+  const wall = color(campus ? 0xd5d1bf : 0xa5afa4);
+  const roof = building.roofColor ? new THREE.Color(building.roofColor) : color(campus ? 0xa7a89c : 0xb5bcb0);
   const top = building.base + building.height;
   for (const polygon of building.polygons) {
     for (const [a, b, c] of triangulate(polygon)) mesh.triangle(vertex(a, top), vertex(b, top), vertex(c, top), roof);
@@ -393,39 +374,12 @@ function drawBuilding(mesh: MeshBuilder, building: Building, terrain: CampusScen
         const to = vertex(b, Math.min(building.base, groundHeight(terrain, ...b)) - 0.3);
         const lighting = 0.80 + 0.24 * ((b[0] - a[0]) + (b[1] - a[1])) / length;
         mesh.quad(from, to, vertex(b, top), vertex(a, top), wall.clone().multiplyScalar(lighting));
-        if (!campus || !detailed || length < 5.5) continue;
-        const dx = (b[1] - a[1]) / length * 0.11;
-        const dy = (a[0] - b[0]) / length * 0.11;
-        const outward = ([x, y]: Point): Point => [x + dx, y + dy];
-        mesh.quad(vertex(outward(a), top - 0.9), vertex(outward(b), top - 0.9),
-          vertex(outward(b), top - 0.12), vertex(outward(a), top - 0.12), roof);
-        const columns = Math.max(1, Math.floor(length / (landmark ? 5.2 : 5.8)));
-        const rows = Math.min(11, Math.floor((building.height - 1) / 3.5));
-        for (let floor = 0; floor < rows; floor++) {
-          const sill = building.base + 1.5 + floor * 3.5;
-          for (let col = 0; col < columns; col++) {
-            const left = interpolate(a, b, (col + 0.18) / columns);
-            const right = interpolate(a, b, (col + 0.82) / columns);
-            // Double-sided surfaces use a depth-tested offset toward the outer wall.
-            mesh.quad(vertex(outward(left), sill), vertex(outward(right), sill),
-              vertex(outward(right), sill + 1.5), vertex(outward(left), sill + 1.5), dark);
-          }
-        }
-      }
-    }
-  }
-  if (landmark) {
-    for (const x of [-21, 0, 21]) {
-      const sample: Point = [building.center[0] + x, building.center[1] + 8];
-      if (building.polygons.some((polygon) => insideRing(sample, polygon[0]))) {
-        block(mesh, sample[0], sample[1], top, 13, 9, x === 0 ? 4.2 : 2.5, wall, color(0x735747));
       }
     }
   }
 }
 
 function createBuildings(scene: CampusScene, entrances: BuildingEntrance[]) {
-  const main = scene.buildings.find((building) => building.landmark === 'main');
   const tiles = new Map<string, Building[]>();
   for (const building of scene.buildings) {
     if (building.status === 'demolished' || building.duplicateOf) continue;
@@ -437,7 +391,7 @@ function createBuildings(scene: CampusScene, entrances: BuildingEntrance[]) {
   return [...tiles.values()].map((buildings) => {
     const mesh = new MeshBuilder();
     const ends = buildings.map((building) => {
-      drawBuilding(mesh, building, scene.terrain, !!main && closeTo(main.center, building.center) < 230,
+      drawBuilding(mesh, building, scene.terrain,
         entrances.filter((entry) => entry.building.id === building.id && entry.recess));
       return mesh.count;
     });

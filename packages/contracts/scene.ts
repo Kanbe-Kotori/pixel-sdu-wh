@@ -38,6 +38,7 @@ export interface Building {
   duplicateOf?: string;
   partOf?: string;
   roofShape?: 'dome';
+  roofColor?: string;
   model?: BuildingModel;
   entrances?: EntranceSpec[];
 }
@@ -93,7 +94,7 @@ export interface SiteStairs {
 export interface StreetDetails {
   roads: Record<string, {width: number; sidewalk: number; centerLine?: boolean; edgeLines?: boolean; fourLanes?: boolean}>;
   coveredRoads: string[];
-  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting' | 'mulch' | 'dormant' | 'clinker' | 'blue-rubber'; rise: number}[];
+  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting' | 'mulch' | 'dormant' | 'clinker' | 'blue-rubber'; rise: number; hedgeHeight?: number}[];
   curbs: {points: Point[]; width: number; height: number; base: number; masonry?: boolean}[];
   crossings: {from: Point; to: Point; width: number; rise?: number}[];
   diamondLines: {from: Point; to: Point; size: number; rise: number}[];

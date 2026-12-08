@@ -2,6 +2,10 @@
 
 一个由学生维护的山东大学（威海）三维像素校园。你可以在校园里步行，找到熟悉的建筑、地标和运动场，也能从导览快速前往已配置的地点。项目仍是粗模先行版，建筑精度和交互还在迭代。灵感来自 [HiBUAA](https://hibuaa.com/)。
 
+建筑立面以现场照片、航拍与学校公开影像校准。选定立面的窗洞几何使用 Campus Open Suite 进行离线比对，由本项目以低面数和顶点色重新实现。Copyright © 2026 Campus Open Suite 发起人及核心维护团队。[Campus Open Suite](https://github.com/chuqidai-dev/campus-open-suite) · [上游许可](https://github.com/chuqidai-dev/campus-open-suite/blob/main/LICENSE)
+
+含光楼校名牌图形取自山东大学公开的视觉识别手册，校名和校徽用于复原校园实物。[山大文化网](https://culture.sdu.edu.cn/sdln/sjsb.htm)
+
 ## 离线游览
 
 用 Chrome 或 Edge 打开下载的 `index.html`，无需联网即可游览校园。也可以把同一个文件放到静态网站上供访客访问。需要从源码生成文件时，先完成下面的首次安装，再按「生成离线地图」的步骤操作。

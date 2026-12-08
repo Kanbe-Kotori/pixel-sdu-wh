@@ -1,5 +1,5 @@
 import {CanvasTexture, Color, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace} from 'three';
-import {boxRing, modelScale, volumePolygons, type BuildingVolume, type CampusFixture, type CampusSign} from '../../../packages/contracts/architecture';
+import {boxRing, modelScale, volumePolygons, type BuildingVolume, type CampusFixture, type CampusSign, type FacadeBand, type FacadeOverride} from '../../../packages/contracts/architecture';
 import {entranceCoordinates, entrancePosition, type BuildingEntrance} from '../../../packages/contracts/entrances';
 import {groundHeight, insideRing, type Building, type CampusScene, type Point} from '../../../packages/contracts/scene';
 import {MeshBuilder, closeTo, color, interpolate, triangulate, vertex, type Vertex} from './mesh';
@@ -7,6 +7,7 @@ import {avatarParts} from './avatar';
 import {drawFacadeEquipment} from './facade-equipment';
 import {makeMinimap} from './minimap';
 import {groundPainter, stroke} from './ground-painter';
+import sduSign from './media/sdu-sign.png?inline';
 
 type WallRect = {left:number; right:number; low:number; high:number};
 const samePoint = (a: Point,b: Point) => closeTo(a,b) < .02;
@@ -46,114 +47,161 @@ function subtractOpenings(rect: WallRect, openings: WallRect[]) {
   return regions;
 }
 
-function facade(
-  mesh: MeshBuilder, a: Point, b: Point, base: number, top: number,
-  volume: BuildingVolume, wall: Color, glass: Color, light: number, openings: WallRect[],
+function facadeOverride(volume:BuildingVolume,a:Point,b:Point) {
+  return volume.facades?.find(({edge:[p,q]}) =>
+    (samePoint(a,p) && samePoint(b,q)) || (samePoint(a,q) && samePoint(b,p)));
+}
+
+function facadeBands(spec:FacadeOverride) {
+  return spec.bands.flatMap(band=>Array.from({length:band.rows ?? 1},(_unused,row)=>{
+    const shift = row*(band.step ?? 0);
+    return {...band,bottom:band.bottom+shift,top:band.top+shift};
+  }));
+}
+
+function facadePlan(volume:BuildingVolume,a:Point,b:Point,height:number) {
+  const authored = facadeOverride(volume,a,b);
+  if (authored?.recess) return authored;
+  const length = closeTo(a,b);
+  const depth = Math.min(.18,height*.17);
+  if (authored) return {...authored,recess:depth};
+  const {facade,floors,spacing = 3.8} = volume;
+  if (!facade || !floors || length<2.4 || height<.45) return;
+  const bays = Math.max(1,Math.round(length/spacing));
+  let bands:FacadeBand[];
+  let sill: number | undefined;
+  if (facade==='slots') {
+    const margin = Math.min(.22,.4/height);
+    bands = [.23,.77].map(mid=>({from:mid-.07,to:mid+.07,bottom:margin,top:1-margin}));
+  } else if (facade==='fins') {
+    const margin = Math.min(.18,.13/height);
+    bands = [{from:0,to:1,bottom:margin,top:1-margin,bays,gap:.24}];
+  } else {
+    const windows = facade==='windows';
+    const margin = windows ? 0 : .025;
+    bands = [{
+      from:margin,to:1-margin,bottom:(facade==='glass' ? .1 : .28)/floors,
+      top:.92/floors,rows:floors,step:1/floors,bays,gap:windows ? .38 : undefined,
+    }];
+    if (windows && height/floors>2) sill=.045;
+  }
+  return {edge:[a,b],recess:depth,sill,bands} satisfies FacadeOverride;
+}
+
+function recessedFacade(
+  mesh:MeshBuilder, a:Point, b:Point, walls:WallRect, base:number,
+  ground:(point:Point)=>number, spec:FacadeOverride,
+  wall:Color, glass:Color, light:number, portals:WallRect[], finFloors:number,
 ) {
   const length = closeTo(a,b);
-  const override = volume.facades?.find(({edge:[p,q]}) =>
-    (samePoint(a,p) && samePoint(b,q)) || (samePoint(a,q) && samePoint(b,p)));
-  const hasFacade = override || (volume.facade && volume.floors && length >= 2.4);
-  if (!volume.stonePanels && !hasFacade) return;
-  const tintedGlass = glass.clone().multiplyScalar(light);
-  const skirt = wall.clone().multiplyScalar(0.83 * light);
-  const mullion = wall.clone().multiplyScalar(0.89 * light);
-  const band = (left: number, right: number, low: number, high: number, tint: Color, offset = 0.06) => {
-    const onFace = (u: number, y: number) => {
-      const [x,z] = interpolate(a,b,u);
-      return vertex([x + (b[1]-a[1])*offset/length,z - (b[0]-a[0])*offset/length],y);
-    };
+  const depth = spec.recess!;
+  const height = walls.high - base;
+  const flip = !samePoint(a,spec.edge[0]);
+  const at = (u:number,y:number,offset = 0) => {
+    const [x,z] = interpolate(a,b,u);
+    return vertex([x+(b[1]-a[1])*offset/length,z-(b[0]-a[0])*offset/length],y);
+  };
+  const quad = ({left,right,low,high}:WallRect, tint:Color, offset:number) =>
+    mesh.quad(at(left,low,offset),at(right,low,offset),at(right,high,offset),at(left,high,offset),tint);
+  const openings = facadeBands(spec).flatMap((band) => {
+    const [left,right] = flip ? [1-band.to,1-band.from] : [band.from,band.to];
+    const bays = band.bays ?? 1;
+    const count = band.gap || band.arch ? bays : 1;
+    const width = (right-left)/count;
+    const margin = width*(band.gap ?? 0)*.5;
+    const tint = band.tint ? new Color(band.tint).multiplyScalar(light) : glass;
+    const panes = (band.subdivisions ?? 1)*bays/count;
+    return Array.from({length:count},(_unused,i)=>({
+      left:left+i*width+margin, right:left+(i+1)*width-margin,
+      low:base+band.bottom*height, high:base+band.top*height,
+      tint, panes, arch:band.arch,
+    }));
+  });
+  const solidBands = [{left:0,right:1,tint:wall}];
+  if (spec.panel) {
+    const {from,to,tint} = spec.panel;
+    const [left,right] = flip ? [1-to,1-from] : [from,to];
+    solidBands.splice(0,1,{left:0,right:left,tint:wall},
+      {left,right,tint:new Color(tint).multiplyScalar(light)},{left:right,right:1,tint:wall});
+  }
+  for (const band of solidBands) {
+    const solids = subtractOpenings({...walls,left:band.left,right:band.right},[...portals,...openings]);
+    for (const {left,right,low,high} of solids) {
+      const gl = ground(interpolate(a,b,left)), gr = ground(interpolate(a,b,right));
+      mesh.quad(at(left,Math.max(low,gl)),at(right,Math.max(low,gr)),
+        at(right,Math.max(high,gr)),at(left,Math.max(high,gl)),band.tint);
+    }
+  }
+  const jamb = wall.clone().multiplyScalar(.83);
+  const soffit = wall.clone().multiplyScalar(.70);
+  const mullion = glass.clone().multiplyScalar(.69);
+  const sillTint = wall.clone().multiplyScalar(1.05);
+  for (const [index,opening] of openings.entries()) {
+    const blocked = portals.concat(openings.slice(index+1)).filter(other =>
+      other.left<opening.right && other.right>opening.left && other.low<opening.high && other.high>opening.low);
+    for (const window of subtractOpenings(opening,blocked)) {
+      const {left,right,low,high} = window;
+      const faceL = at(left,low), faceR = at(right,low);
+      const backL = at(left,low,-depth), backR = at(right,low,-depth);
+      const archRise = opening.arch && left===opening.left && right===opening.right && high===opening.high
+        ? Math.min((right-left)*length*.48,(high-low)*.43) : 0;
+      const spring = high-archRise;
+      if (left===opening.left) mesh.quad(faceL,backL,at(left,spring,-depth),at(left,spring),jamb);
+      if (right===opening.right) mesh.quad(backR,faceR,at(right,spring),at(right,spring,-depth),jamb);
+      if (archRise) {
+        const archPoint = (i:number) => {
+          const angle = Math.PI*i/8;
+          return [left+(right-left)*(1-Math.cos(angle))*.5,spring+Math.sin(angle)*archRise];
+        };
+        for (let step=0;step<8;step++) {
+          const [x,y] = archPoint(step), [u,v] = archPoint(step+1);
+          mesh.quad(at(x,y),at(u,v),at(u,high),at(x,high),wall);
+          mesh.quad(at(x,y),at(u,v),at(u,v,-depth),at(x,y,-depth),soffit);
+          mesh.triangle(at((left+right)*.5,spring,-depth),at(x,y,-depth),at(u,v,-depth),opening.tint);
+        }
+      } else if (high===opening.high) {
+        mesh.quad(at(left,high),at(right,high),at(right,high,-depth),at(left,high,-depth),soffit);
+      }
+      const sill = spec.sill ?? 0;
+      if (low===opening.low) {
+        mesh.quad(at(left,low,sill),at(right,low,sill),backR,backL,sillTint);
+        if (sill) mesh.quad(at(left,low-.06,sill),at(right,low-.06,sill),at(right,low,sill),at(left,low,sill),jamb);
+      }
+      quad({...window,high:spring},opening.tint,-depth);
+      for (let floor=1;floor<finFloors;floor++) {
+        const level = base+height*floor/finFloors;
+        if (level>low && level+.18<spring) quad({left,right,low:level,high:level+.18},mullion,-depth+.013);
+      }
+      const halfTrim = .026/length;
+      for (let pane=1;pane<opening.panes;pane++) {
+        const mid = opening.left+(opening.right-opening.left)*pane/opening.panes;
+        if (mid-halfTrim > left && mid+halfTrim < right) {
+          quad({left:mid-halfTrim,right:mid+halfTrim,low,high:spring},mullion,-depth+.015);
+        }
+      }
+    }
+  }
+}
+
+function stoneJoints(
+  mesh:MeshBuilder, a:Point, b:Point, base:number, top:number, wall:Color, openings:WallRect[],
+) {
+  const length = closeTo(a,b);
+  const tint = wall.clone().multiplyScalar(.77);
+  const at = (u:number,y:number) => {
+    const [x,z] = interpolate(a,b,u);
+    return vertex([x+(b[1]-a[1])*.018/length,z-(b[0]-a[0])*.018/length],y);
+  };
+  const line = (left:number,right:number,low:number,high:number) => {
     for (const part of subtractOpenings({left,right,low,high},openings)) {
-      mesh.quad(onFace(part.left,part.low),onFace(part.right,part.low),onFace(part.right,part.high),onFace(part.left,part.high),tint);
+      mesh.quad(at(part.left,part.low),at(part.right,part.low),at(part.right,part.high),at(part.left,part.high),tint);
     }
   };
-  if (volume.stonePanels) {
-    const joint = wall.clone().multiplyScalar(.77*light);
-    const panels = Math.max(1,Math.round(length/1.1));
-    for (let row=base+.92;row<top-.12;row+=.92) {
-      band(0,1,row-.012,row+.012,joint,.018);
-    }
-    for (let column=1;column<panels;column++) {
-      const u=column/panels, half=.012/length;
-      band(u-half,u+half,base,top,joint,.018);
-    }
-  }
-  if (!hasFacade) return;
-  if (override) {
-    const flip = !samePoint(a,override.edge[0]);
-    for (const spec of override.bands) {
-      const [left,right] = flip ? [1-spec.to,1-spec.from] : [spec.from,spec.to];
-      const low = base+(top-base)*spec.bottom, high = base+(top-base)*spec.top;
-      const bays = spec.bays ?? 1, width = (right-left)/bays, gap = (spec.gap ?? 0)*width*.5;
-      const tint = spec.tint ? new Color(spec.tint).multiplyScalar(light) : tintedGlass;
-      if (spec.arch) {
-        for (let i=0;i<bays;i++) {
-          const start=left+width*i+gap, end=left+width*(i+1)-gap;
-          const curve=Math.min((end-start)*length*.48,(high-low)*.43);
-          const jamb=high-curve;
-          const arch=(inset:number,bottom:number,head:number,tint:Color,offset:number) => {
-            const width=end-start-2*inset;
-            band(start+inset,end-inset,bottom,jamb,tint,offset);
-            for (let step=0;step<6;step++) {
-              const upper=(step+.5)/6, cap=width*(1-Math.sqrt(1-upper*upper))*.5;
-              band(start+inset+cap,end-inset-cap,jamb+(head-jamb)*step/6,jamb+(head-jamb)*(step+1)/6,tint,offset);
-            }
-          };
-          arch(0,low,high,wall.clone().multiplyScalar(.83*light),.07);
-          arch(Math.min(.18/length,(end-start)*.19),low+.13,high-.13,tint,.085);
-        }
-      } else if (gap) {
-        for (let i=0;i<bays;i++) band(left+width*i+gap,left+width*(i+1)-gap,low,high,tint);
-      } else {
-        band(left,right,low,high,tint);
-        for (let i=1;i<bays;i++) {
-          const mid=left+i*width, thickness=Math.min(.065/length,width*.09);
-          band(mid-thickness,mid+thickness,low,high,mullion,0.09);
-        }
-      }
-    }
-    return;
-  }
-  const floors = volume.floors!;
-  const height = (top-base)/floors;
-  const columns = Math.max(1,Math.round(length / (volume.spacing ?? 3.8)));
-  const strip = volume.facade === 'ribbon' || volume.facade === 'glass';
-  const fins = volume.facade === 'fins';
-  if (volume.facade === 'slots') {
-    for (const center of [0.23,0.77]) band(center-.07,center+.07,base+.4,top-.4,tintedGlass);
-    return;
-  }
-  if (fins) {
-    for (let bay = 0; bay < columns; bay++) {
-      band((bay+0.12)/columns,(bay+0.88)/columns,base+0.13,top-0.13,tintedGlass);
-    }
-    for (let floor = 1; floor < floors; floor++) {
-      const bottom = base + floor*height;
-      band(0.02,0.98,bottom,bottom+height*.14,tintedGlass.clone().multiplyScalar(.71),0.11);
-    }
-    for (let bay = 1; bay < columns; bay++) {
-      const center = bay/columns;
-      band(center-0.105/columns,center+0.105/columns,base,top,wall.clone().multiplyScalar(light*1.11),0.17);
-    }
-    return;
-  }
-  for (let floor = 0; floor < floors; floor++) {
-    const bottom = base + floor*height;
-    const sill = bottom + height*(volume.facade === 'glass' ? 0.1 : 0.28);
-    const head = bottom + height*0.92;
-    if (strip) {
-      band(0.025,0.975,sill,head,tintedGlass);
-      for (let bay = 1; bay < columns; bay++) {
-        const center = bay/columns;
-        band(center-0.06/columns,center+0.06/columns,sill,head,mullion,0.09);
-      }
-    } else {
-      const pane = 0.19;
-      for (let bay = 0; bay < columns; bay++) {
-        band((bay+pane)/columns,(bay+1-pane)/columns,sill,head,tintedGlass);
-      }
-    }
-    if (volume.facade === 'glass') band(0,1,bottom,bottom+height*0.085,skirt,0.07);
+  for (let row=base+.92;row<top-.12;row+=.92) line(0,1,row-.012,row+.012);
+  const panels = Math.max(1,Math.round(length/1.1));
+  for (let column=1;column<panels;column++) {
+    const u=column/panels, half=.012/length;
+    line(u-half,u+half,base,top);
   }
 }
 
@@ -376,18 +424,24 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, terrain:
             mesh.quad(corner(cut.left,cut.high,0),corner(cut.right,cut.high,0),corner(cut.right,cut.high,d),corner(cut.left,cut.high,d),tint.clone().multiplyScalar(.61));
             mesh.quad(corner(cut.left,cut.low,0),corner(cut.right,cut.low,0),corner(cut.right,cut.low,d),corner(cut.left,cut.low,d),tint.clone().multiplyScalar(.85));
           }
-          if (cuts.length) {
-            const face = (t: number,y: number) => {
-              const point = interpolate(a,b,t);
-              return vertex(point,Math.max(ground(point),y));
-            };
-            const bounds={left:0,right:1,low:Math.min(ground(a),ground(b)),high:top};
-            for (const {left,right,low,high} of subtractOpenings(bounds,cuts)) {
-              mesh.quad(face(left,low),face(right,low),face(right,high),face(left,high),tint);
-            }
-          } else mesh.quad(vertex(a,ground(a)),vertex(b,ground(b)),vertex(b,top),vertex(a,top),tint);
+          const bounds={left:0,right:1,low:Math.min(ground(a),ground(b)),high:top};
+          const detail = facadePlan(volume,a,b,top-base);
           const equipment=ring===shell ? volume.equipment?.find(spec=>spec.edge===i-1) : undefined;
-          if (!equipment?.fireEscape) facade(mesh,a,b,base,top,volume,wall,glass,light,cuts);
+          if (detail?.recess && !equipment?.fireEscape) {
+            recessedFacade(mesh,a,b,bounds,base,ground,detail,tint,glass.clone().multiplyScalar(light),light,cuts,
+              volume.facade==='fins' && !facadeOverride(volume,a,b) ? volume.floors ?? 0 : 0);
+          } else {
+            if (cuts.length) {
+              const face = (t: number,y: number) => {
+                const point = interpolate(a,b,t);
+                return vertex(point,Math.max(ground(point),y));
+              };
+              for (const {left,right,low,high} of subtractOpenings(bounds,cuts)) {
+                mesh.quad(face(left,low),face(right,low),face(right,high),face(left,high),tint);
+              }
+            } else mesh.quad(vertex(a,ground(a)),vertex(b,ground(b)),vertex(b,top),vertex(a,top),tint);
+            if (volume.stonePanels && !equipment?.fireEscape) stoneJoints(mesh,a,b,base,top,tint,cuts);
+          }
           if (equipment) drawFacadeEquipment(mesh,a,b,base,top,volume,equipment,cuts);
         }
       }
@@ -945,6 +999,18 @@ function signMesh(sign: CampusSign, base: number) {
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   texture.magFilter = NearestFilter;
+  if (sign.artwork === 'sdu-name') {
+    const artwork = new Image();
+    artwork.onload = () => {
+      const scale = Math.min(canvas.width*.964/artwork.width,canvas.height*.92/artwork.height);
+      const w = artwork.width*scale, h = artwork.height*scale;
+      ctx.fillStyle = sign.backing ?? '#fff';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(artwork,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
+      texture.needsUpdate = true;
+    };
+    artwork.src = sduSign;
+  }
   const [x,y] = sign.at;
   const signFace = new Mesh(new PlaneGeometry(width,height),new MeshBasicMaterial({map:texture,alphaTest:.36}));
   signFace.position.set(x,base+sign.elevation,-y);

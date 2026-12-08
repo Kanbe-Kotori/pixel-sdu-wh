@@ -13,9 +13,9 @@ const finishes: Record<Material, {tones: string[]; seam: string; cell: number; p
   stone: {tones: ['#bdb8ad','#b0aca3','#b8b5ab','#b3afa6'], seam: '#9e9a90', cell: 16, period: 2.9},
   mosaic: {tones: ['#bdbaa9','#b5ae9c','#b8b7ae','#637e89'], seam: '#8f8c7e', cell: 8, period: 2.1},
   brick: {tones: ['#995f4b','#a36a54','#98664f','#a56a55'], seam: '#825745', cell: 16, period: 1.55},
-  turf: {tones: ['#8d9964','#879360','#929e68','#838f5e'], seam: '#8d9964', cell: 8, period: 5.4},
+  turf: {tones: ['#859764','#819361','#8e9c6c','#798b58'], seam: '#859764', cell: 8, period: 6.4},
   mulch: {tones: ['#8e7c60','#81745a','#9a8867','#75694f'], seam: '#8e7c60', cell: 4, period: 5.4},
-  planting: {tones: ['#667d4f','#81935c','#ad6267','#c77f79'], seam: '#667d4f', cell: 8, period: 2.6},
+  planting: {tones: ['#687b4e','#798854','#86965e','#5d7147'], seam: '#687b4e', cell: 8, period: 4.2},
   asphalt: {tones: ['#515956','#535b58','#555c59','#4f5754'], seam: '#535b58', cell: 4, period: 3.6},
   relief: {tones: ['#b5a07d','#bca884','#c4af8b','#baa481'], seam: '#9c886a', cell: 16, period: 17},
 };
@@ -48,13 +48,11 @@ function pavingMaterial(kind: Material) {
       context.fillRect(split+1,y,63-split,cell-1);
     }
   } else if (kind === 'planting') {
-    for (let y=3;y<64;y+=7) {
-      for (let x=4;x<64;x+=8) {
-        const shift = (y * 7 + x * 11) % 6;
-        context.fillStyle = tones[1];
-        context.fillRect(x-2,y-2,5,5);
-        context.fillStyle = tones[2 + shift%2];
-        context.fillRect(x + shift%3 - 1,y-1,2,2);
+    for (let y=0;y<64;y+=8) {
+      for (let x=0;x<64;x+=8) {
+        const shift = (Math.imul(x+13,8831)^Math.imul(y+7,1531)) >>> 8;
+        context.fillStyle = tones[shift%4];
+        context.fillRect(x+(shift%3),y+(shift%2),5+(shift%2),4);
       }
     }
   } else if (kind === 'asphalt' || kind === 'turf' || kind === 'dormant' || kind === 'mulch' || kind === 'blue-rubber') {
@@ -125,6 +123,7 @@ export function createStreetDetails(scene: CampusScene) {
   const data = scene.streets;
   if (!data) return group;
   const meshes = new Map<Material, MeshBuilder>();
+  const mesh = new MeshBuilder();
   function pave(outline: Point[], material: Material, rise: number) {
     let mesh = meshes.get(material);
     if (!mesh) {
@@ -134,7 +133,22 @@ export function createStreetDetails(scene: CampusScene) {
     const paint = groundPainter(mesh,scene.terrain);
     for (const face of triangulate([[...outline,outline[0]]])) paint([...face],rise,color(0xffffff));
   }
-  for (const {outline,material,rise} of data.surfaces) pave(outline,material,rise);
+  for (const {outline,material,rise,hedgeHeight = 0} of data.surfaces) {
+    pave(outline,material,rise+hedgeHeight);
+    if (!hedgeHeight) continue;
+    for (const [i,a] of outline.entries()) {
+      const b = outline[(i+1)%outline.length];
+      const length = closeTo(a,b);
+      const segments = Math.ceil(length/3);
+      const tint = color(0x4b6140).multiplyScalar(1+.13*(b[1]-a[1])/(length||1));
+      for (let j=0;j<segments;j++) {
+        const from = interpolate(a,b,j/segments), to = interpolate(a,b,(j+1)/segments);
+        const low = groundHeight(scene.terrain,...from)+rise-.07, high = groundHeight(scene.terrain,...to)+rise-.07;
+        mesh.quad(vertex(from,low),vertex(to,high),
+          vertex(to,high+hedgeHeight+.07),vertex(from,low+hedgeHeight+.07),tint);
+      }
+    }
+  }
   for (const road of scene.roads) {
     const profile = data.roads[road.id];
     if (!profile?.fourLanes) continue;
@@ -153,7 +167,6 @@ export function createStreetDetails(scene: CampusScene) {
   for (const [kind,mesh] of meshes) {
     group.add(texturedPaving(mesh,kind));
   }
-  const mesh = new MeshBuilder();
   const paint = groundPainter(mesh,scene.terrain);
   for (const {points,width,base,height,masonry} of data.curbs) {
     for (let i = 1; i < points.length; i++) {

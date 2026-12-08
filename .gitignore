@@ -19,6 +19,7 @@ __pycache__/
 *.[jJ][pP][gG]
 *.[jJ][pP][eE][gG]
 *.[pP][nN][gG]
+!/apps/web/src/media/sdu-sign.png
 *.[wW][eE][bB][pP]
 *.[hH][eE][iI][cC]
 *.[hH][eE][iI][fF]

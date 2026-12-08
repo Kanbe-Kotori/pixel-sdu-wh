@@ -143,7 +143,7 @@ def build(osm, dem, configuration, ownership, environment, notes, travel_points,
                     **({"namesSource": note.get("source", notes["source"]), "aliases": aliases, "description": note.get("description", "")}
                        if note else {}),
                     **({"checked": True} if key in checked else {}),
-                    **{field: note[field] for field in ("status", "footprintNeedsReview", "duplicateOf", "partOf", "roofShape") if field in note},
+                    **{field: note[field] for field in ("status", "footprintNeedsReview", "duplicateOf", "partOf", "roofShape", "roofColor") if field in note},
                 })
                 id_map[key] = scene_key(feature)
             else:

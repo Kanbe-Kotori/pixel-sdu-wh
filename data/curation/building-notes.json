@@ -17,7 +17,17 @@
     "osm:way/424022704", "osm:way/155223629", "osm:way/286742827"
   ],
   "buildings": {
-    "osm:way/426074642": { "partOf": "b-w426074847" },
+    "osm:way/426074642": { "partOf": "b-w426074847", "roofColor": "#85816f" },
+    "osm:way/424022704": { "roofColor": "#8a8c77" },
+    "osm:way/286742080": { "roofColor": "#7a7e77" },
+    "osm:way/286742102": { "roofColor": "#858781" },
+    "osm:way/286742865": { "roofColor": "#9f6557" },
+    "osm:way/288426792": { "roofColor": "#a46d62" },
+    "osm:way/288426814": { "roofColor": "#9a8879" },
+    "osm:way/288426855": { "roofColor": "#9a796a" },
+    "osm:way/288426890": { "roofColor": "#978677" },
+    "osm:way/288427196": { "roofColor": "#9b7964" },
+    "osm:way/288427296": { "roofColor": "#a3735d" },
     "osm:way/426074847": {
       "footprintNeedsReview": true,
       "description": "西侧经架空低廊与南侧艺术楼相连。轮廓细部与连接段标高待现场核实。"
@@ -71,7 +81,7 @@
       "description": "现在用作临时图书馆。地图轮廓南北向偏长、东西向偏窄，具体尺寸待核实。"
     },
     "osm:way/286742281": { "name": "文华苑副楼" },
-    "osm:way/287735452": { "name": "校医院" },
+    "osm:way/287735452": { "name": "校医院", "roofColor": "#858781" },
     "osm:way/286742960": {
       "name": "风雨操场",
       "aliases": ["室内体育馆"],

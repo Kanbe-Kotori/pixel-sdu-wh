@@ -9,14 +9,20 @@ export interface FacadeBand {
   bottom: number;
   top: number;
   bays?: number;
+  subdivisions?: number;
   gap?: number;
   tint?: string;
   arch?: boolean;
+  rows?: number;
+  step?: number;
 }
 
 export interface FacadeOverride {
   edge: [Point,Point];
   bands: FacadeBand[];
+  recess?: number;
+  sill?: number;
+  panel?: {from:number; to:number; tint:string};
 }
 
 export interface BuildingVolume {
@@ -78,6 +84,7 @@ export interface CampusFixture {
 export type CampusGroundDetail =
   | {kind:'paired-slabs' | 'flagstones' | 'brick-inlay' | 'courtyard-tiles' | 'three-color-walk' | 'drain' | 'keep-clear'; points:Point[]; width:number; rise:number}
   | {kind:'path' | 'steps' | 'plaza'; points:Point[]; width:number}
+  | {kind:'garden-path'; points:Point[]; width:number; rise:number; tint?:string}
   | {kind:'parking'; points:Point[]; width:number; tint?:string; rise?:number; floor?:number}
   | {kind:'paving'; points:Point[]; tint:string; rise?:number; hedgeHeight?:number};
 
@@ -91,6 +98,7 @@ export interface CampusSign {
   ink: string;
   backing?: string;
   vertical?: boolean;
+  artwork?: 'sdu-name';
 }
 
 export interface SportGround {
