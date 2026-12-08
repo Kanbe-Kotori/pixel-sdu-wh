@@ -92,7 +92,7 @@ function markings(ground: SportGround): Point[][] {
     else for (const end of [-1,1]) lines.push([[-w,end*service],[w,end*service]],[[0,end*service],[0,end*h]],
       [[-w,end*h*.89],[w,end*h*.89]]);
   }
-  if (ground.kind === 'volleyball') lines.push([[-w,-h/3],[w,-h/3]],[[-w,h/3],[w,h/3]]);
+  if (ground.kind === 'volleyball' && ground.tone !== 'sand') lines.push([[-w,-h/3],[w,-h/3]],[[-w,h/3],[w,h/3]]);
   return lines;
 }
 

@@ -53,7 +53,8 @@ function facade(
   const length = closeTo(a,b);
   const override = volume.facades?.find(({edge:[p,q]}) =>
     (samePoint(a,p) && samePoint(b,q)) || (samePoint(a,q) && samePoint(b,p)));
-  if (!override && (!volume.facade || !volume.floors || length < 2.4)) return;
+  const hasFacade = override || (volume.facade && volume.floors && length >= 2.4);
+  if (!volume.stonePanels && !hasFacade) return;
   const tintedGlass = glass.clone().multiplyScalar(light);
   const skirt = wall.clone().multiplyScalar(0.83 * light);
   const mullion = wall.clone().multiplyScalar(0.89 * light);
@@ -66,6 +67,18 @@ function facade(
       mesh.quad(onFace(part.left,part.low),onFace(part.right,part.low),onFace(part.right,part.high),onFace(part.left,part.high),tint);
     }
   };
+  if (volume.stonePanels) {
+    const joint = wall.clone().multiplyScalar(.77*light);
+    const panels = Math.max(1,Math.round(length/1.1));
+    for (let row=base+.92;row<top-.12;row+=.92) {
+      band(0,1,row-.012,row+.012,joint,.018);
+    }
+    for (let column=1;column<panels;column++) {
+      const u=column/panels, half=.012/length;
+      band(u-half,u+half,base,top,joint,.018);
+    }
+  }
+  if (!hasFacade) return;
   if (override) {
     const flip = !samePoint(a,override.edge[0]);
     for (const spec of override.bands) {
@@ -484,6 +497,23 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
     }
     return;
   }
+  if (prop.kind === 'cycle-charge-shelter') {
+    const steel = color(0xa0a5a2), roof = color(0xc4c8c3), sockets = color(0x535d5b);
+    const roofEdge = (u:number,v:number) => at(u,v,h-.18*v/d);
+    mesh.quad(roofEdge(-w,-d),roofEdge(w,-d),roofEdge(w,d),roofEdge(-w,d),roof);
+    block(-w,w,h-.22,h-.15,d-.08,d,steel);
+    block(-w,w,h+.11,h+.18,-d,-d+.08,steel);
+    for (const u of [-w+.28,0,w-.28]) {
+      block(u-.055,u+.055,0,h-.11,d-.26,d-.15,steel);
+      mesh.quad(at(u-.045,d-.21,h-.59),at(u+.045,d-.21,h-.59),
+        roofEdge(u+.045,-d+.35),roofEdge(u-.045,-d+.35),steel);
+    }
+    block(-w+.24,w-.24,.97,1.04,d-.36,d-.20,steel);
+    for (let u=-w+.68;u<w-.39;u+=.97) {
+      block(u-.11,u+.11,.88,1.09,d-.43,d-.31,sockets);
+    }
+    return;
+  }
   if(prop.kind==='cycle-rails') {
     const steel=color(0xb4c2bd);
     for(let i=0;i<5;i++) {
@@ -532,6 +562,16 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
       ring(.08,.21,.85,.15,iron);
       ring(.85,.16,.96,1,color(0xe7dfbe));
       ring(.96,1,1,.13,iron);
+    }
+    return;
+  }
+  if (prop.kind === 'parallel-bars') {
+    const post = color(0x516d77), bar = color(0xbac5c1);
+    for (const v of [-d,d]) {
+      for (const u of [-w+.16,w-.16]) {
+        block(u-.05,u+.05,-.2,h,v-.05,v+.05,post);
+      }
+      block(-w,w,h-.034,h+.035,v-.034,v+.034,bar);
     }
     return;
   }
@@ -790,7 +830,7 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
   }
   if (prop.kind === 'glass-kiosk' || prop.kind === 'utility-room') {
     const glass = prop.kind === 'glass-kiosk';
-    block(-w,w,0,h*.92,-d,d,color(glass ? 0x657e7a : 0xb28d73));
+    block(-w,w,glass ? 0 : -h*.55,h*.92,-d,d,color(glass ? 0x657e7a : 0xb28d73));
     block(-w*1.05,w*1.05,h*.89,h,-d*1.09,d*1.09,color(0x5d6057));
     if (glass) {
       for (const u of [-w*.66,0,w*.66]) {

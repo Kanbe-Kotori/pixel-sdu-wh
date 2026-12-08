@@ -95,7 +95,7 @@ export interface StreetDetails {
   coveredRoads: string[];
   surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting' | 'mulch' | 'dormant' | 'clinker' | 'blue-rubber'; rise: number}[];
   curbs: {points: Point[]; width: number; height: number; base: number; masonry?: boolean}[];
-  crossings: {from: Point; to: Point; width: number}[];
+  crossings: {from: Point; to: Point; width: number; rise?: number}[];
   diamondLines: {from: Point; to: Point; size: number; rise: number}[];
   markings?: {from: Point; to: Point; width: number; rise: number; tint: string}[];
   planters?: {at: Point; radius: number; base: number; height: number; rim?: string; square?:boolean}[];
@@ -108,6 +108,7 @@ export interface CampusScene {
   environmentSource: string;
   travelPoints: TravelPoint[];
   boundary: Point[];
+  perimeterGates?: Record<string, number>;
   terrain: Terrain;
   groundCover?: {
     bounds: [west: number, south: number, east: number, north: number];

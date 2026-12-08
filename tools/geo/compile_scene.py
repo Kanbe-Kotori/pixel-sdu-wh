@@ -70,6 +70,18 @@ def land_kind(tags):
     return None
 
 
+def revise_boundary(boundary, revisions):
+    loop = boundary[:-1]
+    for revision in revisions:
+        start = loop.index(revision["after"])
+        end = loop.index(revision["before"])
+        if start > end:
+            loop = loop[start:] + loop[:start]
+            start, end = 0, loop.index(revision["before"])
+        loop[start + 1:end] = revision["points"]
+    return [*loop, loop[0]]
+
+
 def build(osm, dem, configuration, ownership, environment, notes, travel_points, open_heights, landmarks, sports_grades=(), site_cuts=(), waterfront=None):
     origin = configuration["origin"]
     project = local_projection(origin)
@@ -92,6 +104,7 @@ def build(osm, dem, configuration, ownership, environment, notes, travel_points,
         approach, gate, *_ = [project(*point) for point in osm_coordinates(by_key[waterfront['splitRoad']]['geometry'])]
         terrain = grade_avenue(terrain, gate, approach, waterfront['roadProfile']['width'] / 2)
     boundary = [project(*point) for point in osm_polygons(by_key[configuration["campusBoundary"]], way_geometry)[0][0]]
+    boundary = revise_boundary(boundary, configuration.get("boundaryRevisions", ()))
     buildings, roads, land, id_map = [], [], [], {}
     missing_geometry = []
     checked = set(notes.get("checked", []))
@@ -313,19 +326,29 @@ def apply_campus_site(scene, curation):
 
 def apply_street_details(scene, curation):
     overrides = curation["roadAlignments"]
+    covered = list(curation["coveredRoads"])
     roads = {road["id"]: road for road in scene["roads"]}
     for road in curation.get("addedRoads", []):
         if road["id"] in roads or len(road["points"]) < 2:
             raise ValueError(f"Invalid new road: {road['id']}")
+        road = road.copy()
+        finish = road.pop("finish", None)
         scene["roads"].append(road)
         roads[road["id"]] = road
+        if finish:
+            covered.append(road["id"])
+            scene["groundDetails"].append({**finish, "points": road["points"]})
     for key, points in overrides.items():
         roads[key]["points"] = points
-    for key in (*curation["roads"], *curation["coveredRoads"]):
+    for key, finish in curation.get("roadFinishes", {}).items():
+        covered.append(key)
+        scene["groundDetails"].append({**finish, "points": roads[key]["points"]})
+    for key in (*curation["roads"], *covered):
         if key not in roads:
             raise ValueError(f"Missing road for street detail: {key}")
     scene["streets"] = {key: value for key, value in curation.items()
-                        if key not in {"roadAlignments", "addedRoads", "fixtures", "treeRows"}}
+                        if key not in {"roadAlignments", "addedRoads", "roadFinishes", "fixtures", "treeRows"}}
+    scene["streets"]["coveredRoads"] = covered
     scene["fixtures"].extend(curation["fixtures"])
     scene["site"]["treeRows"].extend(curation["treeRows"])
 
@@ -340,6 +363,40 @@ def apply_landscape(scene, districts):
         scene["site"]["railings"].extend(district.get("railings", ()))
         scene["groundDetails"].extend(district.get("groundDetails", ()))
         scene["fixtures"].extend(district.get("fixtures", ()))
+
+
+def align_crossings(scene):
+    roads = {road["id"]: road for road in scene["roads"]}
+    profiles = scene["streets"]["roads"]
+    aligned = []
+    for crossing in scene["streets"]["crossings"]:
+        road_id = crossing["roadId"]
+        road = roads[road_id]
+        profile = profiles.get(road_id, {})
+        east, north = crossing["at"]
+        segments = []
+        for (ax, ay), (bx, by) in zip(road["points"], road["points"][1:]):
+            dx, dy = bx - ax, by - ay
+            length = hypot(dx, dy)
+            if not length:
+                continue
+            along = max(0, min(length, ((east - ax) * dx + (north - ay) * dy) / length))
+            x, y = ax + along * dx / length, ay + along * dy / length
+            segments.append((hypot(x - east, y - north), x, y, -dy / length, dx / length))
+        offset, x, y, nx, ny = min(segments)
+        if offset > 6:
+            raise ValueError(f"Crossing {crossing['at']} is too far from {road_id}")
+        half = (crossing.get("span") or profile["width"] - .28) / 2
+        pavement = max((surface["rise"] for surface in scene["streets"]["surfaces"]
+                        if surface["material"] not in {"turf", "dormant", "planting", "mulch"}
+                        and contains([x, y], surface["outline"])), default=.955)
+        aligned.append({
+            "from": [round(x - nx * half, 2), round(y - ny * half, 2)],
+            "to": [round(x + nx * half, 2), round(y + ny * half, 2)],
+            "width": crossing["width"],
+            "rise": max(.989 if profile.get("fourLanes") else .976, pavement + .018),
+        })
+    scene["streets"]["crossings"] = aligned
 
 
 def apply_ground_cover(scene, source):
@@ -405,10 +462,11 @@ def main():
     sports = read(DATA / "curation" / "sports-grounds.json")
     site = read(DATA / "curation" / "campus-site.json")
     south_gate = read(DATA / "curation" / "south-gate.json")
+    configuration = read(DATA / "curation" / "campus-config.json")
     scene, report, ids = build(
         read(DATA / "sources" / "osm" / "campus-2026-12-03.json"),
         read(DATA / "sources" / "terrain" / "terrarium-campus.json"),
-        read(DATA / "curation" / "campus-config.json"),
+        configuration,
         read(DATA / "curation" / "initial-campus-membership.json"),
         read(ENVIRONMENT),
         read(DATA / "curation" / "building-notes.json"),
@@ -420,11 +478,18 @@ def main():
         south_gate,
     )
     apply_photo_models(scene, read(DATA / "curation" / "photo-models.json"))
+    perimeter_gates = configuration.get("perimeterGates", {})
+    if perimeter_gates:
+        gate_ids = {place["id"] for place in scene["landmarks"] if place["kind"] == "gate" and place.get("point")}
+        if set(perimeter_gates) - gate_ids or any(width <= 0 for width in perimeter_gates.values()):
+            raise ValueError("Campus perimeter openings must refer to located gates with a positive width")
+        scene["perimeterGates"] = perimeter_gates
     apply_sports_grounds(scene, sports)
     apply_campus_site(scene, site)
     apply_street_details(scene, read(DATA / "curation" / "street-details.json"))
     apply_south_gate(scene, south_gate)
     apply_landscape(scene, read(DATA / "curation" / "campus-landscape.json"))
+    align_crossings(scene)
     apply_ground_cover(scene, read(DATA / "curation" / "ground-cover.json"))
     heights = scene["terrain"]["heights"]
     # Match the DEM grid's 20 cm vertical sampling. Authored platforms and stairs
@@ -432,16 +497,17 @@ def main():
     decimetres = [round(height * 5) for height in heights]
     scene["terrain"]["heights"] = [level // 5 if level % 5 == 0 else level / 5 for level in decimetres]
     # Keep the first map download small without rounding the surveyed campus geometry.
-    def background_point(point):
-        values = [round(value, 1) for value in point]
+    def background_point(point, grid):
+        values = [round(value * grid) / grid for value in point]
         return [int(value) if value == int(value) else value for value in values]
 
     for building in scene["buildings"]:
         if building["campus"] or "model" in building:
             continue
-        polygons = [[[background_point(point) for point in ring] for ring in polygon] for polygon in building["polygons"]]
+        grid = 1 if hypot(*building["center"]) > 1000 else 2
+        polygons = [[[background_point(point, grid) for point in ring] for ring in polygon] for polygon in building["polygons"]]
         if all(len({tuple(point) for point in ring[:-1]}) == len(ring) - 1 for polygon in polygons for ring in polygon):
-            building.update(polygons=polygons, center=background_point(building["center"]))
+            building.update(polygons=polygons, center=background_point(building["center"], grid))
     report["roads"] = len(scene["roads"])
     report["buildings"] = len(scene["buildings"])
     report["inCampus"] = sum(item["campus"] for item in scene["buildings"])

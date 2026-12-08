@@ -117,7 +117,7 @@ export class CampusMap {
     this.target.copy(this.avatarAnchor);
     this.yaw = this.flat ? 0 : defaultYaw;
     this.pitch = defaultPitch;
-    this.span = 74 / Math.min(1, this.host.clientWidth / Math.max(1, this.host.clientHeight));
+    this.span = 52 / Math.min(1, this.host.clientWidth / Math.max(1, this.host.clientHeight));
     this.render();
   }
 

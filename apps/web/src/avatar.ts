@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Pose } from '../../../packages/contracts/community';
 
 type Dimensions = [number, number, number];
+export const pedestrianScale = .76;
 
 export const avatarParts: {size:Dimensions; center:Dimensions; color:number}[] = [
   {size:[.82,.83,.72],center:[0,1.90,0],color:0xeec595},
@@ -20,7 +21,7 @@ export function createAvatar(remote = false) {
     part.position.set(...center);
     avatar.add(part);
   }
-  avatar.scale.setScalar(1.8);
+  avatar.scale.setScalar(pedestrianScale);
   return avatar;
 }
 

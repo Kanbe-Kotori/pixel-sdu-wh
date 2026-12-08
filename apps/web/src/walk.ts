@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type {CampusScene, Point} from '../../../packages/contracts/scene';
-import {createWalkable, createWalkElevation} from '../../../packages/contracts/navigation';
+import {canMoveBetween, createWalkable, createWalkElevation} from '../../../packages/contracts/navigation';
 import {entranceCoordinates, entrancePosition, type BuildingEntrance} from '../../../packages/contracts/entrances';
 import { TravelAvatar } from './travel-avatar';
 import type { Motion } from '../../../packages/contracts/community';
@@ -45,12 +45,12 @@ export class CampusWalker {
       ];
       return {buildingId:entry.building.id,floor:rectangle(half-.24,.15,-depth+.28),
         door:rectangle(half,-depth+.28,-depth-.42)};
-    }));
+    }),true);
     this.elevation = createWalkElevation(scene);
-    this.outline = new THREE.Mesh(new THREE.RingGeometry(2.25, 2.66, 16),
+    this.outline = new THREE.Mesh(new THREE.RingGeometry(.78, .92, 16),
       new THREE.MeshBasicMaterial({ color: 0xf5e4b9, side: THREE.DoubleSide }));
     this.outline.rotation.x = -Math.PI / 2;
-    this.outline.position.y = .25;
+    this.outline.position.y = .08;
     this.avatar.add(this.outline);
     this.avatar.visible = false;
   }
@@ -177,10 +177,7 @@ export class CampusWalker {
     const stride = (this.running ? this.runSpeed : travelModes[this.travel].speed)*elapsed;
     const x=dx*stride, y=dy*stride, yaw=Math.atan2(-x,y);
     const candidate: Point = [this.point[0] + x, this.point[1] + y];
-    const midpoint: Point = [this.point[0] + x / 2, this.point[1] + y / 2];
-    if (!this.permits(candidate) || (stride > .55 && !this.permits(midpoint)) ||
-        Math.abs(this.elevation(candidate) - this.elevation(this.point)) > .95) return;
-    if (this.travel!=='walk' && !canPlaceVehicle(this.travel,candidate,yaw,this.permits,this.elevation)) return;
+    if (!canMoveBetween(this.point,candidate,this.travel,yaw,this.permits,this.elevation)) return;
     this.point = candidate;
     this.movedAt = performance.now();
     this.avatar.rotation.y = yaw;
@@ -195,9 +192,8 @@ export class CampusWalker {
     });
     const depth = nearby ? entranceCoordinates(nearby,this.point)[1] : 2;
     const blend = THREE.MathUtils.clamp(depth/1.55,0,1);
-    const scale=THREE.MathUtils.lerp(.9,1.8,THREE.MathUtils.clamp(depth/2,0,1));
     this.outline.visible=this.travel==='walk';
-    this.rig.update(this.travel,this.motion.pose,performance.now()/1000,distance,scale);
+    this.rig.update(this.travel,this.motion.pose,performance.now()/1000,distance);
     const grade=this.elevation(this.point);
     this.avatar.position.set(x,nearby ? THREE.MathUtils.lerp(nearby.base,grade,blend) : grade,-y);
     this.moveCamera(this.avatar.position);

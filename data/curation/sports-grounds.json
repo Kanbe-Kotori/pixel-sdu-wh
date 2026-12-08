@@ -32,8 +32,8 @@
     {"id":"east-basketball-2","kind":"basketball","plan":[436.5,-401.95,14.8,26.85,2.15],"tone":"grass","keyTone":"rust","equipment":true},
     {"id":"east-basketball-3","kind":"basketball","plan":[453.85,-401.67,14.8,26.85,2.15],"tone":"grass","keyTone":"rust","equipment":true},
     {"id":"east-marked-apron","kind":"surface","plan":[403.7,-397.4,7.5,17.2,2.15],"tone":"grass","marked":true},
-    {"id":"outdoor-badminton-small-apron","kind":"surface","plan":[-193,79.5,17.8,10.2,0.5],"tone":"sand"},
-    {"id":"outdoor-badminton-small-lines","kind":"badminton","plan":[-193,79.5,6.1,13.4,90.5],"tone":"sand","equipment":true},
+    {"id":"beach-volleyball-apron","kind":"surface","plan":[-193,79.5,17.8,10.2,0.5],"tone":"sand"},
+    {"id":"beach-volleyball-lines","kind":"volleyball","plan":[-193,79.5,7.75,15.25,90.5],"tone":"sand","equipment":true},
     {"id":"badminton-indoor-west","kind":"badminton","plan":[-98,9.2,6.1,13.4,0],"tone":"turquoise","buildingId":"b-local-badminton-hall","repeat":{"count":4,"east":0,"north":14}},
     {"id":"badminton-indoor-east","kind":"badminton","plan":[-84,9.2,6.1,13.4,0],"tone":"turquoise","buildingId":"b-local-badminton-hall","repeat":{"count":4,"east":0,"north":14}}
   ],
@@ -41,8 +41,8 @@
   "landmarkDescriptions": {
     "athletics-track": "红色田径跑道内是足球场，场南分设排球场和篮球场。跑道分道数和南侧受树木遮挡处的划线为估算。",
     "east-sports-ground": "北端三片小足球场，中段四片网球场，南端三片篮球场。",
-    "track-field": "北侧两行小篮球场，南侧一行网球场。俯视图上每行可辨认六片。",
+    "track-field": "北侧两行小篮球场，南侧一行网球场。篮球区和网球区入口均在西侧。",
     "north-tennis-courts": "体育馆与闻天楼之间有南北两组网球场。按现场照片中可见网柱的间距排布，两组远端片数待核对。",
-    "outdoor-badminton-small": "体育馆西侧路旁的室外羽毛球场。场线和球网位置按场面范围估算。"
+    "outdoor-badminton-small": "体育馆西侧路旁的沙滩排球场。沙地、围网和球网按现场照片绘制，场线尺寸为估算。"
   }
 }

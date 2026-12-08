@@ -35,7 +35,10 @@ export interface BuildingVolume {
   hemisphericalRoof?: boolean;
   roofBeds?: Point[][];
   canopyStays?: [foot:Point, anchor:Point, rise:number][];
-  walkableTop?: boolean;
+  // An inset outline can keep the upper path clear of a ground-level entrance.
+  walkableTop?: boolean | Point[];
+  blocksPassage?: boolean;
+  stonePanels?: boolean;
   facades?: FacadeOverride[];
   galleryEdges?: [Point,Point][];
   galleryFloor?: number;
@@ -58,8 +61,8 @@ export interface CampusFixture {
     | 'glass-kiosk' | 'utility-room' | 'figure' | 'seated-figure' | 'loop' | 'road-sign' | 'bleachers'
     | 'plaza-star' | 'plaza-compass' | 'flagpole' | 'streetlight' | 'plaza-light' | 'bench' | 'pergola'
     | 'pavilion' | 'parcel-lockers' | 'gate-pier' | 'stone-bollard' | 'garden-lamp' | 'notice-case'
-    | 'fitness-bars' | 'sorting-bins' | 'stone-book' | 'stone-disc' | 'silver-bud' | 'silver-ribbon'
-    | 'vending-pair' | 'cycle-rails' | 'lifebuoy' | 'vine-arch' | 'inspection-cover';
+    | 'fitness-bars' | 'parallel-bars' | 'sorting-bins' | 'stone-book' | 'stone-disc' | 'silver-bud' | 'silver-ribbon'
+    | 'vending-pair' | 'cycle-rails' | 'cycle-charge-shelter' | 'lifebuoy' | 'vine-arch' | 'inspection-cover';
   at: Point;
   width: number;
   depth: number;

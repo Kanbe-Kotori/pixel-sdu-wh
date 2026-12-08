@@ -1,7 +1,7 @@
 import type { Point } from './scene.ts';
 
 export const travelModes = {
-  walk: {speed:8, eye:2.9, width:0, length:0},
+  walk: {speed:8, eye:1.65, width:0, length:0},
   bicycle: {speed:12, eye:3.1, width:.85, length:2.8},
   scooter: {speed:16, eye:3.0, width:1.1, length:3.1},
   car: {speed:20, eye:1.8, width:2.25, length:4.5},

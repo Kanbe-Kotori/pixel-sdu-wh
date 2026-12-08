@@ -191,10 +191,13 @@ export function createStreetDetails(scene: CampusScene) {
       addCurb(mesh,scene,ring[index-1],ring[index],.42,base,height,rim);
     }
   }
-  for (const {from,to,width} of data.crossings) {
+  for (const {from,to,width,rise=1.066} of data.crossings) {
     const length = closeTo(from,to);
-    for (let offset = .35; offset + .42 < length; offset += .94) {
-      paint(stroke(interpolate(from,to,offset/length),interpolate(from,to,(offset+.42)/length),width),1.066,color(0xe7dfce));
+    const stripes = Math.max(1,Math.floor(length/.88));
+    const pitch = length/stripes;
+    for (let stripe=0;stripe<stripes;stripe++) {
+      const middle = (stripe+.5)*pitch;
+      paint(stroke(interpolate(from,to,(middle-.21)/length),interpolate(from,to,(middle+.21)/length),width),rise,color(0xe7dfce));
     }
   }
   for (const {from,to,size,rise} of data.diamondLines) {

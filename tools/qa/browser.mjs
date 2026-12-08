@@ -11,8 +11,11 @@ import { PGlite } from '@electric-sql/pglite';
 import { createApp } from '../../apps/api/app.ts';
 import { bootstrapAdmin } from '../../apps/api/auth.ts';
 import { initialize } from '../../apps/api/db.ts';
-import { campusEntrances } from '../../packages/contracts/entrances.ts';
-import { createWalkable, createWalkElevation } from '../../packages/contracts/navigation.ts';
+import { boxRing } from '../../packages/contracts/architecture.ts';
+import { campusEntrances, entrancePosition } from '../../packages/contracts/entrances.ts';
+import { canMoveBetween, createWalkable, createWalkElevation } from '../../packages/contracts/navigation.ts';
+import { perimeterFenceSegments } from '../../packages/contracts/perimeter.ts';
+import { insideRing } from '../../packages/contracts/scene.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const browserPath = [
@@ -751,6 +754,46 @@ try {
   assert.ok(!walk([-145,-204]) && !walk([-154,-143]) && !walk([144,-97]) && !walk([410,-217]));
   const doors = campusEntrances(scene);
   const walkElevation = createWalkElevation(scene);
+  const withExterior = createWalkable(scene,[],true);
+  const gateApproaches = {
+    'campus-gate': [[204,-650],[204,-675]],
+    'southwest-gate': [[-153,-561.75],[-174,-565.56]],
+    'northwest-gate': [[-402,38.68],[-423,37.73]],
+    'east-gate': [[625,-253],[643,-253]],
+    'wenhuayuan-gate': [[-373.3,-588.8],[-372.5,-604.2]],
+  };
+  assert.deepEqual(Object.keys(scene.perimeterGates).sort(),Object.keys(gateApproaches).sort());
+  for (const [id,[inside,outside]] of Object.entries(gateApproaches)) {
+    assert.ok(insideRing(inside,scene.boundary) && !insideRing(outside,scene.boundary),id);
+    for (const [from,to] of [[inside,outside],[outside,inside]]) {
+      const yaw = Math.atan2(from[0]-to[0],to[1]-from[1]);
+      for (const travel of ['walk','car']) {
+        assert.ok(canMoveBetween(from,to,travel,yaw,withExterior,walkElevation),id+' '+travel);
+      }
+    }
+  }
+  for (const [inside,outside] of [
+    [[494,252],[501,268]],
+    [[480,-128],[504,-128]],
+    [[-357,40.6],[-357,48.6]],
+    [[-149,-555],[-164,-555]],
+    [[-149,-575],[-169,-575]],
+    [[-220,-522],[-220,-534]],
+    [[-244,-523],[-244,-535]],
+  ]) {
+    const route = inside.join(',')+' to '+outside.join(',');
+    assert.ok(insideRing(inside,scene.boundary) && !insideRing(outside,scene.boundary),route);
+    assert.ok([inside,outside].every(withExterior),'Both ends are walkable: '+route);
+    for (const [from,to] of [[inside,outside],[outside,inside]]) {
+      assert.ok(!canMoveBetween(from,to,'walk',0,withExterior,walkElevation),'The boundary blocks crossing');
+      assert.ok(!canMoveBetween(from,to,'car',0,withExterior,walkElevation),'Vehicles cannot cross the boundary');
+    }
+  }
+  const distance = (a,b) => Math.hypot(b[0]-a[0],b[1]-a[1]);
+  const boundaryLength = scene.boundary.slice(1).reduce((sum,b,i)=>sum+distance(scene.boundary[i],b),0);
+  const fenceLength = perimeterFenceSegments(scene).reduce((sum,[a,b])=>sum+distance(a,b),0);
+  const openings = Object.values(scene.perimeterGates).reduce((sum,width)=>sum+width,0);
+  assert.ok(Math.abs(boundaryLength-fenceLength-openings)<.01,'Only the five planned openings interrupt the fence');
   for (const {points} of scene.site.stonePaths) {
     let priorHeight = walkElevation(points[0]);
     for (let index=1;index<points.length;index++) {
@@ -769,6 +812,37 @@ try {
   for (const door of [gymDoor,badmintonDoor]) {
     assert.ok(door?.recess && walk(door.approach));
     assert.equal(walkElevation(door.approach),door.base);
+  }
+  const poolDoor = doors.find(entry => entry.building.id === badmintonDoor.building.id && entry.id === 'pool');
+  assert.ok(Math.abs(poolDoor.point[1] - badmintonDoor.point[1]) < .5 && poolDoor.point[0] < badmintonDoor.point[0]);
+  for (const door of [poolDoor,badmintonDoor]) {
+    for (const point of [door.approach,entrancePosition(door,0,-.85)]) {
+      assert.ok(Math.abs(walkElevation(point) - door.base) < .2,'Both entrances retain their own floor height');
+    }
+  }
+  const roofRoute = [[-113.5,64.5],[-113.5,badmintonDoor.point[1]],badmintonDoor.approach];
+  for (const [i,to] of roofRoute.slice(1).entries()) {
+    assert.ok(canMoveBetween(roofRoute[i],to,'walk',0,walk,walkElevation),'The high platform connects to the upper hall entrance');
+  }
+  const westCourts = scene.sportsGrounds.filter(({id,kind}) => id.startsWith('west-') && kind !== 'surface');
+  for (const {id,plan:[x,y,width,length,bearing]} of westCourts) {
+    const clearance = boxRing([x,y,width+2,length+2,bearing]);
+    for (const {points} of scene.site.railings.filter(({courtScreen}) => courtScreen)) {
+      for (const [i,to] of points.slice(1).entries()) {
+        const from = points[i];
+        const samples = Math.ceil(distance(from,to)/.4);
+        for (let j=0;j<=samples;j++) {
+          const point = from.map((value,axis)=>value+(to[axis]-value)*j/samples);
+          assert.ok(!insideRing(point,clearance),id+' has room between the court line and fence');
+        }
+      }
+    }
+  }
+  for (const id of ['west-courts-basketball-entrance','west-courts-tennis-entrance']) {
+    const {points} = scene.roads.find(road => road.id === id);
+    for (const [i,to] of points.slice(1).entries()) {
+      assert.ok(canMoveBetween(points[i],to,'walk',0,walk,walkElevation),id+' remains open');
+    }
   }
   const expected = {
     'b-w228341736':['main','northwest'],

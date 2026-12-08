@@ -1,6 +1,7 @@
 import {Color} from 'three';
 import {groundHeight, insideRing, type CampusScene, type Point} from '../../../packages/contracts/scene';
 import {createSiteElevation,stairPlan} from '../../../packages/contracts/site';
+import {perimeterFenceSegments} from '../../../packages/contracts/perimeter';
 import {color, interpolate, MeshBuilder, triangulate, vertex} from './mesh';
 import {stroke} from './ground-painter';
 import {texturedPaving} from './street-details';
@@ -116,15 +117,18 @@ export function createSiteMesh(scene: CampusScene) {
     }
   }
   const iron = color(0x4d5551), wire = color(0x626965), cap = color(0x6e4e3b);
-  for (const {points,floor,courtScreen,timber} of scene.site?.railings ?? []) {
+  const fenceIron = color(0x314844), fenceStone = color(0xd4c9ac);
+  const rails = [...(scene.site?.railings ?? []).map(rail => ({...rail,perimeter:false})),
+    ...perimeterFenceSegments(scene).map(points => ({points,perimeter:true, floor:undefined, courtScreen:undefined, timber:undefined}))];
+  for (const {points,floor,courtScreen,timber,perimeter} of rails) {
     const wood = timber ? new Color(timber) : undefined;
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1], b = points[i];
       const length = Math.hypot(b[0] - a[0],b[1] - a[1]);
       if (length < .01) continue;
-      const height = courtScreen ? 3.25 : .985;
-      const wires = courtScreen ? 12 : 4;
-      const bays = Math.ceil(length/(courtScreen ? 2.6 : 1.98));
+      const height = perimeter ? 1.92 : courtScreen ? 3.25 : .985;
+      const wires = perimeter ? 0 : courtScreen ? 12 : 4;
+      const bays = Math.ceil(length/(perimeter ? 2.9 : courtScreen ? 2.6 : 1.98));
       for (let j=0;j<bays;j++) {
         const start=interpolate(a,b,j/bays), end=interpolate(a,b,(j+1)/bays);
         const low=floor ?? pavedHeight(start), high=floor ?? pavedHeight(end);
@@ -134,8 +138,19 @@ export function createSiteMesh(scene: CampusScene) {
           mesh.quad(vertex(p,low+rise-thickness),vertex(q,high+rise-thickness),vertex(q,high+rise),vertex(p,low+rise),tint);
           mesh.quad(vertex(s,low+rise-thickness),vertex(r,high+rise-thickness),vertex(r,high+rise),vertex(s,low+rise),tint);
         }
-        rail(height+.045,wood ? .15 : courtScreen ? .07 : .095,.065,wood ?? (courtScreen ? iron : cap));
-        if (wood) {
+        rail(height+.045,perimeter ? .16 : wood ? .15 : courtScreen ? .07 : .095,.065,
+          perimeter ? fenceIron : wood ?? (courtScreen ? iron : cap));
+        if (perimeter) {
+          rail(.31,.29,.31,fenceStone);
+          rail(.56,.09,.055,fenceIron);
+          const intervals = Math.max(2,Math.round(length/bays/.37));
+          for (let k=1;k<intervals;k++) {
+            const t = k/intervals;
+            const a = interpolate(start,end,t-.013), b = interpolate(start,end,t+.013);
+            const grade = low+(high-low)*t;
+            mesh.quad(vertex(a,grade+.29),vertex(b,grade+.29),vertex(b,grade+height),vertex(a,grade+height),fenceIron);
+          }
+        } else if (wood) {
           rail(.19,.09,.09,wood);
           for (let k=0;k<8;k++) {
             const t=(k+.5)/8, [x,y]=interpolate(start,end,t), z=low+(high-low)*t;
@@ -143,9 +158,23 @@ export function createSiteMesh(scene: CampusScene) {
               [x+(end[0]-start[0])*.033,y+(end[1]-start[1])*.033],.065);
             beam(slat,z+.18,z+height,wood);
           }
-        } else for (let k=1;k<=wires;k++) rail(height*k/(wires+1),courtScreen ? .012 : .022,.016,wire);
-        const post = ([x,y]: Point, z: number) =>
-          beam([[x-.05,y-.05],[x+.05,y-.05],[x+.05,y+.05],[x-.05,y+.05]],z,z+height,wood ?? iron);
+        } else {
+          for (let k=1;k<=wires;k++) rail(height*k/(wires+1),courtScreen ? .012 : .022,.016,wire);
+          if (courtScreen) {
+            const intervals = Math.max(2,Math.round(length/bays/.24));
+            for (let k=1;k<intervals;k++) {
+              const t=k/intervals;
+              const a=interpolate(start,end,t-.003), b=interpolate(start,end,t+.003);
+              const grade=low+(high-low)*t;
+              mesh.quad(vertex(a,grade+.08),vertex(b,grade+.08),vertex(b,grade+height),vertex(a,grade+height),wire);
+            }
+          }
+        }
+        const post = ([x,y]: Point, z: number) => {
+          const half = perimeter ? .115 : .05;
+          beam([[x-half,y-half],[x+half,y-half],[x+half,y+half],[x-half,y+half]],
+            z,z+height+(perimeter ? .14 : 0),perimeter ? fenceStone : wood ?? iron);
+        };
         if (i===1 && j===0) post(start,low);
         post(end,high);
       }

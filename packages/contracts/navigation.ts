@@ -1,6 +1,8 @@
 import {boxRing, modelScale, volumePolygons} from './architecture.ts';
 import { gateForBuilding, groundHeight, insideRing, travelKey, type CampusScene, type Point, type Polygon } from './scene.ts';
 import {createSiteElevation, stairPlan} from './site.ts';
+import {canPlaceVehicle, type TravelMode} from './movement.ts';
+import {perimeterFenceSegments} from './perimeter.ts';
 
 const inside = (point: Point, [outer, ...holes]: Polygon) =>
   insideRing(point, outer) && !holes.some((hole) => insideRing(point, hole));
@@ -20,7 +22,7 @@ export interface WalkableVestibule {
   door: Point[];
 }
 
-export function createWalkable(scene: CampusScene, vestibules: WalkableVestibule[] = []) {
+export function createWalkable(scene: CampusScene, vestibules: WalkableVestibule[] = [], includeExterior = false) {
   const passagesByBuilding = new Map<string,Point[][]>();
   for (const {buildingId,floor} of vestibules) {
     passagesByBuilding.set(buildingId,[...(passagesByBuilding.get(buildingId) ?? []),floor]);
@@ -34,9 +36,15 @@ export function createWalkable(scene: CampusScene, vestibules: WalkableVestibule
       const outer = polygons.flatMap((polygon) => polygon[0]);
       const x = outer.map(([value]) => value), y = outer.map(([, value]) => value);
       const water = 'kind' in feature && feature.kind === 'water';
-      return {polygons,passages,water,bounds:[Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)]};
+      const supports = 'campus' in feature
+        ? (feature.model?.volumes ?? []).filter(({blocksPassage}) => blocksPassage)
+          .flatMap(volume => volumePolygons(feature,volume))
+        : [];
+      return {polygons,passages,supports,water,bounds:[Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)]};
     });
-  const guards = (scene.site?.railings ?? []).flatMap(({points}) => points.slice(1).map((b,i) => [points[i],b] as const));
+  const perimeter = perimeterFenceSegments(scene);
+  const guards: (readonly [Point,Point])[] = [...perimeter,
+    ...(scene.site?.railings ?? []).flatMap(({points}) => points.slice(1).map((b,i) => [points[i],b] as const))];
   for (const curb of scene.streets?.curbs ?? []) {
     if (curb.masonry) guards.push(...curb.points.slice(1).map((p,i) => [curb.points[i],p] as const));
   }
@@ -54,21 +62,48 @@ export function createWalkable(scene: CampusScene, vestibules: WalkableVestibule
     return Math.hypot(x-ax-dx*along,y-ay-dy*along) < .33;
   });
 
-  return (point: Point) => insideRing(point, scene.boundary) &&
+  const [west,south,east,north] = scene.terrain.bounds;
+  const allowedArea = includeExterior && perimeter.length
+    ? ([x,y]:Point) => x>=west && x<=east && y>=south && y<=north
+    : (point:Point) => insideRing(point,scene.boundary);
+  return (point: Point) => allowedArea(point) &&
     !onGuard(point) &&
     !plinths.some((ring) => insideRing(point,ring)) &&
     !vestibules.some(({door})=>insideRing(point,door)) &&
-    !barriers.some(({ bounds: [west, south, east, north], polygons, passages, water }) =>
+    !barriers.some(({ bounds: [west, south, east, north], polygons, passages, supports, water }) =>
       point[0] >= west && point[0] <= east && point[1] >= south && point[1] <= north &&
-      polygons.some((polygon) => inside(point, polygon)) && !passages.some((ring) => insideRing(point,ring)) &&
+      (supports.some(polygon => inside(point,polygon)) ||
+       polygons.some((polygon) => inside(point, polygon)) && !passages.some((ring) => insideRing(point,ring))) &&
       !(water && decks.some(({outline}) => insideRing(point,outline))));
+}
+
+export function canMoveBetween(before:Point, after:Point, travel:TravelMode, yaw:number,
+  walkable:(point:Point)=>boolean, elevation:(point:Point)=>number) {
+  const dx = after[0]-before[0], dy = after[1]-before[1];
+  // Sample at intervals smaller than the collision margin so both clients and
+  // the room server reject a move that crosses a fence between two positions.
+  const samples = Math.max(1,Math.ceil(Math.hypot(dx,dy)/.35));
+  let previousHeight = elevation(before);
+  for (let step=1;step<=samples;step++) {
+    const t = step/samples;
+    const point:Point = [before[0]+dx*t,before[1]+dy*t];
+    if (!walkable(point)) return false;
+    const nextHeight = elevation(point);
+    if (Math.abs(nextHeight-previousHeight)>.95 ||
+        (travel!=='walk' && !canPlaceVehicle(travel,point,yaw,walkable,elevation))) return false;
+    previousHeight = nextHeight;
+  }
+  return true;
 }
 
 export function createWalkElevation(scene: CampusScene) {
   const siteHeight = createSiteElevation(scene);
   const steps = scene.buildings.flatMap((building) => building.status === 'demolished' || building.duplicateOf ? []
     : (building.model?.volumes ?? []).filter((volume) => volume.walkableTop)
-      .map((volume) => ({polygons:volumePolygons(building,volume),height:building.base+volume.top*modelScale(building)})));
+      .map((volume) => ({
+        polygons:Array.isArray(volume.walkableTop) ? [[volume.walkableTop]] : volumePolygons(building,volume),
+        height:building.base+volume.top*modelScale(building),
+      })));
   return (point: Point) => {
     let height = siteHeight(point) ?? groundHeight(scene.terrain,...point) + .96;
     for (const step of steps) {

@@ -70,7 +70,7 @@ class RebuildTest(unittest.TestCase):
             for filename in ["scene.json", "quality.json", "building-ids.json"]:
                 self.assertEqual((left / filename).read_bytes(), (right / filename).read_bytes())
             quality = json.loads((left / "quality.json").read_bytes())
-            self.assertEqual((quality["buildings"], quality["inCampus"], quality["ownershipMatches"]), (628, 99, 25))
+            self.assertEqual((quality["buildings"], quality["inCampus"], quality["ownershipMatches"]), (629, 67, 25))
             self.assertEqual(len(quality["repairedElevations"]), 5)
             self.assertEqual(quality["missingGeometry"], [])
             scene = json.loads((left / "scene.json").read_bytes())
@@ -82,7 +82,7 @@ class RebuildTest(unittest.TestCase):
             self.assertEqual(by_source["osm:way/286742960"]["name"], "风雨操场")
             self.assertNotIn("风雨操场", by_source["osm:way/426074847"].get("aliases", []))
             self.assertEqual(quality["campusHeightSources"], {
-                "3d_globfp": 4, "estimate": 47, "osm_levels": 2, "photo_estimate": 46,
+                "3d_globfp": 4, "estimate": 14, "osm_levels": 2, "photo_estimate": 47,
             })
             self.assertEqual(sum(building.get("checked", False) for building in buildings), 57)
             self.assertEqual(by_source["osm:way/286743132"]["name"], "学2")
@@ -100,11 +100,31 @@ class RebuildTest(unittest.TestCase):
             gate = next(place for place in scene["landmarks"] if place["id"] == "campus-gate")
             self.assertEqual((gate["name"], gate["buildingId"]), ("南校门", "b-local-campus-gate"))
             self.assertEqual(len(by_source["b-local-campus-gate"]["polygons"]), 2)
+            southwest = next(place for place in scene["landmarks"] if place["id"] == "southwest-gate")
+            self.assertEqual(southwest["buildingId"], "b-local-southwest-gate")
+            self.assertFalse(by_source["osm:way/286742284"]["campus"])
+            for way in ("osm:way/286742871", "osm:way/286743055"):
+                building = by_source[way]
+                self.assertFalse(building["campus"], way)
+                self.assertFalse(any(contains(point, scene["boundary"])
+                                     for outer, *_ in building["polygons"] for point in outer), way)
+            for landmark_id in ("dorm-17", "parcel-station"):
+                place = next(place for place in scene["landmarks"] if place["id"] == landmark_id)
+                self.assertTrue(contains(place["point"], scene["boundary"]), landmark_id)
+            self.assertFalse(contains([-350, 240], scene["boundary"]))
+            self.assertTrue(contains(by_source["b-local-waste-station"]["center"], scene["boundary"]))
+            northwest = next(place for place in scene["landmarks"] if place["id"] == "northwest-gate")
+            self.assertEqual((northwest["name"], northwest["kind"]), ("西北门", "gate"))
+            self.assertEqual(set(scene["perimeterGates"]), {
+                "campus-gate", "southwest-gate", "northwest-gate", "east-gate", "wenhuayuan-gate",
+            })
+            self.assertTrue(any(sign.get("buildingId") == southwest["buildingId"] for sign in scene["signs"]))
             self.assertEqual(by_source["b-local-gymnasium"]["name"], "体育馆")
             self.assertEqual(by_source["b-local-badminton-hall"]["name"], "羽毛球馆")
             self.assertEqual(len([ground for ground in scene["sportsGrounds"]
                                   if ground.get("buildingId") == "b-local-badminton-hall"]), 8)
-            self.assertTrue(any(ground["id"] == "outdoor-badminton-small-lines" for ground in scene["sportsGrounds"]))
+            sand_court = next(ground for ground in scene["sportsGrounds"] if ground["id"] == "beach-volleyball-lines")
+            self.assertEqual((sand_court["kind"], sand_court["tone"]), ("volleyball", "sand"))
             courts = scene["sportsGrounds"]
             rows = [
                 (prefix, [ground for ground in courts if ground["id"].startswith(prefix)])
@@ -128,7 +148,17 @@ class RebuildTest(unittest.TestCase):
             west_access = next(stairs for stairs in site["stairs"] if stairs["top"] == platform["height"] and stairs["lower"][0] < -130)
             self.assertLess(west_access["lower"][0], west_access["upper"][0])
             self.assertEqual(west_access["lower"][1], west_access["upper"][1])
-            self.assertEqual(next(t["height"] for t in site["terraces"] if t["id"] == "badminton-west-deck"), platform["height"])
+            hall = by_source["b-local-badminton-hall"]
+            volumes = hall["model"]["volumes"]
+            lower = next(volume for volume in volumes if isinstance(volume.get("walkableTop"), list))
+            scale = hall["height"] / max(volume["top"] for volume in volumes)
+            self.assertAlmostEqual(hall["base"] + lower["top"] * scale, platform["height"])
+            upper = next(volume for volume in volumes if volume.get("bottom") == lower["top"])
+            self.assertLess(min(p[0] for p in lower["ring"]), min(p[0] for p in upper["ring"]))
+            hall_south = min(point[1] for point in lower["ring"])
+            self.assertTrue(all(volume["box"][1] >= hall_south for volume in volumes if "box" in volume))
+            self.assertTrue(any(f["kind"] == "parallel-bars" and -120 < f["at"][0] < -73
+                                and hall_south - 20 < f["at"][1] < hall_south for f in scene["fixtures"]))
             hill_levels = [sample_height(scene["terrain"], -126, north) for north in (193, 218, 250, 290)]
             self.assertTrue(all(a + 2 < b for a, b in zip(hill_levels, hill_levels[1:])))
             streets = scene["streets"]

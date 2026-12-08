@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import type { Pose } from '../../../packages/contracts/community';
 import type { TravelMode, VehicleMode } from '../../../packages/contracts/movement';
-import { createAvatar,poseAvatar } from './avatar';
+import { createAvatar,pedestrianScale,poseAvatar } from './avatar';
 import { createVehicle } from './vehicles';
 
 export function nameplateHeight(travel: TravelMode, pose: Pose) {
   if (travel==='car') return 2.05;
   if (travel!=='walk') return 3;
-  return pose==='sitting' ? 4.2 : 5.15;
+  return pose==='sitting' ? 1.9 : 2.25;
 }
 
 export class TravelAvatar {
@@ -21,7 +21,7 @@ export class TravelAvatar {
     this.group.add(this.person);
   }
 
-  update(mode: TravelMode, pose: Pose, time: number, distance = 0, scale = 1.8) {
+  update(mode: TravelMode, pose: Pose, time: number, distance = 0) {
     if (this.active!==mode) {
       this.active=mode;
       if (mode!=='walk' && !this.vehicles.has(mode)) {
@@ -32,7 +32,7 @@ export class TravelAvatar {
       for (const [kind,vehicle] of this.vehicles) vehicle.group.visible=kind===mode;
     }
     this.person.visible=mode!=='car';
-    this.person.scale.setScalar(mode==='walk' ? scale : .94);
+    this.person.scale.setScalar(mode==='walk' ? pedestrianScale : .94);
     const riding=mode==='bicycle' || mode==='scooter';
     this.person.position.set(0,riding ? .65 : 0,riding ? mode==='bicycle' ? .25 : .39 : 0);
     poseAvatar(this.person,mode==='bicycle' || mode==='scooter' ? 'sitting' : pose,time);

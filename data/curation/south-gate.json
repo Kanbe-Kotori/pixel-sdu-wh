@@ -12,7 +12,7 @@
     {"material":"stone","rise":1.09,"outline":[[189.35,-631.28],[191.35,-631.28],[191.35,-627.82],[189.35,-627.82]]},
     {"material":"stone","rise":1.09,"outline":[[214.65,-623.98],[216.65,-623.98],[216.65,-620.42],[214.65,-620.42]]}
   ],
-  "crossings": [{"from":[200.35,-481.05],"to":[200.35,-475.77],"width":18.75}],
+  "crossings": [{"roadId":"south-gate-avenue","at":[200.35,-479.15],"width":4.6}],
   "fixtures": [
     {"kind":"streetlight","at":[192,-639],"width":2.15,"depth":0.28,"height":7.6,"bearing":0,"lanterns":true},
     {"kind":"streetlight","at":[215.4,-638.6],"width":2.15,"depth":0.28,"height":7.6,"bearing":180,"lanterns":true},

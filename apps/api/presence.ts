@@ -2,11 +2,11 @@ import websocket from '@fastify/websocket';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { WebSocket } from 'ws';
 import { campusEntrances, entrancePosition } from '../../packages/contracts/entrances.ts';
-import { createWalkable, createWalkElevation, travelTargets } from '../../packages/contracts/navigation.ts';
+import { canMoveBetween, createWalkable, createWalkElevation, travelTargets } from '../../packages/contracts/navigation.ts';
 import { travelKey, type Point, type TravelConfig } from '../../packages/contracts/scene.ts';
 import type { PublishedScene } from '../../packages/contracts/publication.ts';
 import type { CampusPeer, Motion, Pose, RoomEvent } from '../../packages/contracts/community.ts';
-import { canPlaceVehicle,isTravelMode,travelModes } from '../../packages/contracts/movement.ts';
+import { isTravelMode,travelModes } from '../../packages/contracts/movement.ts';
 import { ApiError, type User } from './auth.ts';
 import type { CampusDatabase } from './db.ts';
 
@@ -23,7 +23,7 @@ function roomMap(scene: PublishedScene) {
     ];
     return [{buildingId:entry.building.id, floor:rectangle(half-.24,.15,-depth+.28), door:rectangle(half,-depth+.28,-depth-.42)}];
   });
-  const walkable = createWalkable(scene.scene,vestibules);
+  const walkable = createWalkable(scene.scene,vestibules,true);
   const courtyard = scene.scene.roads.find((road) => road.id === 'osm:way/970258577')?.points.slice(0,-1);
   const spawn = courtyard?.length ? courtyard.reduce<Point>((point,[x,y]) =>
     [point[0] + x / courtyard.length, point[1] + y / courtyard.length],[0,0]) : [0,0] as Point;
@@ -233,15 +233,7 @@ export function registerPresence(app: FastifyInstance, db: CampusDatabase, origi
         player.measuredAt = now;
         const distance = Math.hypot(point[0]-before[0],point[1]-before[1]);
         if (distance > player.allowance) return correct();
-        const steps=Math.max(1,Math.ceil(distance/.5));
-        let elevation = navigation.elevation(before);
-        for (let step=1;step<=steps;step++) {
-          const sample:Point=[before[0]+(point[0]-before[0])*step/steps,before[1]+(point[1]-before[1])*step/steps];
-          const next=navigation.elevation(sample);
-          if (!navigation.walkable(sample) || Math.abs(next-elevation)>.95 ||
-              (travel!=='walk' && !canPlaceVehicle(travel,sample,yaw,navigation.walkable,navigation.elevation))) return correct();
-          elevation=next;
-        }
+        if (!canMoveBetween(before,point,travel,yaw,navigation.walkable,navigation.elevation)) return correct();
         player.allowance -= distance;
         player.motion = {point,yaw,travel,pose:travel!=='walk' && (input.pose==='sitting' || input.pose==='waving') ? 'standing' : input.pose as Pose};
       }
