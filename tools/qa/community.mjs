@@ -37,6 +37,13 @@ try {
   browser=await chromium.launch({executablePath:browserPath,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   const contexts = await Promise.all([browser.newContext(),browser.newContext(),browser.newContext()]);
   const [first,second,third] = contexts;
+  const adminContext=await browser.newContext();
+  await adminContext.addCookies([{name:admin.name,value:admin.value,url:origin}]);
+  async function verify(user) {
+    const response=await adminContext.request.post(origin+'/api/review/verify-user',
+      {data:{userId:user.id,evidenceRef:'公频浏览器回归'}});
+    assert.ok(response.ok(),await response.text());
+  }
   const url=(path)=>origin+'/api/community/'+path;
   async function register(context,name) {
     const response=await context.request.post(origin+'/api/auth/register',{data:{email:name+'@example.test',displayName:name,password:'example-pass-712'}});
@@ -47,7 +54,9 @@ try {
   const b=await register(second,'west');
   const {revision}=await (await first.request.get(origin+'/api/scene')).json();
   assert.equal((await third.request.post(url('messages'),{data:{text:'guest'}})).status(),401);
-  const {id:publicId}=await post(first,'messages',{text:'普通注册用户可以发言'},201);
+  await post(first,'messages',{text:'未认证用户不能发言'},403);
+  await verify(a);
+  const {id:publicId}=await post(first,'messages',{text:'已核验用户可以发言'},201);
   await post(first,'messages',{text:'发言太快'},429);
   const c=await register(third,'east');
   assert.equal((await (await third.request.get(url('messages'))).json()).messages.length,0);
@@ -168,7 +177,10 @@ try {
   await waitFor(()=>secondRoom!==reconnectFrom);
   await pageA.locator('#map-canvas canvas[data-remote-players="1"]').waitFor();
   await pageB.locator('#chat-toggle').click();
-  await pageB.locator('#chat-messages').getByText('普通注册用户可以发言',{exact:false}).waitFor();
+  await pageB.locator('#chat-messages').getByText('已核验用户可以发言',{exact:false}).waitFor();
+  assert.equal(await pageB.locator('#chat-form').isVisible(),false);
+  await verify(b);
+  await pageB.locator('#chat-form').waitFor();
   await pageB.locator('#chat-text').fill('网页发送成功');
   await pageB.locator('#chat-form').getByRole('button',{name:'发送'}).click();
   await pageB.locator('#chat-messages').getByText('网页发送成功',{exact:false}).waitFor();
@@ -197,12 +209,10 @@ try {
   await post(second,'contacts/'+a.id,{action:'unblock'});
   await pageA.locator('#map-canvas canvas[data-remote-players="1"]').waitFor();
   await post(second,'reports',{id:publicId,reason:'回归测试举报'},201);
-  const adminContext=await browser.newContext();
-  await adminContext.addCookies([{name:admin.name,value:admin.value,url:origin}]);
   const {reports}=await (await adminContext.request.get(url('moderation'))).json();
   const reportPath='moderation/'+reports[0].id;
   const inspected=await post(adminContext,reportPath,{action:'inspect',reason:'回归记录'});
-  assert.equal(inspected.text,'普通注册用户可以发言');
+  assert.equal(inspected.text,'已核验用户可以发言');
   await post(adminContext,reportPath,{action:'mute',reason:'测试禁言',minutes:5});
   assert.match((await post(first,'messages',{text:'禁言测试'},403)).error,/秒/);
   await pageB.close();

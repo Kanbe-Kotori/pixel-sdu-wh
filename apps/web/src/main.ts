@@ -797,8 +797,8 @@ async function start() {
     const refreshAccount = async () => {
       const response = await fetch('/api/auth/me');
       if (!response.ok) return;
-      const { user, emailEnabled } = await response.json();
-      void community.then((panel) => panel.account(user ?? null));
+      const { user, emailEnabled, chatModeration } = await response.json();
+      void community.then((panel) => panel.account(user ?? null,chatModeration));
       void room?.then((client) => client.account(user?.id ?? null));
       isAdmin = !__CAMPUS_BETA__ && user?.role === 'admin';
       element('account-status').textContent = '当前用户：'+(user?.displayName || '访客');

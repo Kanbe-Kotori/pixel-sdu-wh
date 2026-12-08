@@ -7,10 +7,52 @@ import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import Fastify from 'fastify';
 import { createApp } from './app.ts';
-import { bootstrapAdmin, inviteDigest, registerAuth, startLocalAdminSession } from './auth.ts';
-import { initialize, type CampusDatabase } from './db.ts';
+import { bootstrapAdmin, initializeStaff, inviteDigest, registerAuth, startLocalAdminSession } from './auth.ts';
+import { initialize, memoryDatabase, type CampusDatabase } from './db.ts';
 import { syncWorkstationScene } from './publications.ts';
 import type { Building, CampusScene, Point } from '../../packages/contracts/scene.ts';
+
+test('deployment initializes several staff accounts and revokes sessions when an account changes role', async (context) => {
+  const db = await memoryDatabase();
+  const app = Fastify();
+  context.after(async () => {
+    await app.close();
+    await db.close();
+  });
+  registerAuth(app,db,{secret:'deployment-staff-test-secret-0001',secureCookies:false,campusDomains:[],async deliver() {}});
+  const post = (path:string,payload:object) => app.inject({method:'POST',url:'/api/auth/'+path,payload});
+  const password = 'Seed-7';
+  const regular = { email:'existing@example.test', displayName:'已有账号', password:'Pass-8ab' };
+  assert.equal((await post('register',{...regular,password:'Short-7'})).statusCode,400);
+  assert.equal((await post('register',{...regular,password:'a'.repeat(129)})).statusCode,400);
+  const registered = await post('register',regular);
+  assert.equal(registered.statusCode,200);
+  const cookie = registered.cookies[0].name+'='+registered.cookies[0].value;
+  assert.equal(await initializeStaff(db,'[]'),0);
+  const accounts = [
+    {email:regular.email,displayName:'管理员甲',password,role:'admin'},
+    {email:'second-admin@example.test',displayName:'管理员乙',password,role:'admin'},
+    {email:'reviewer@example.test',displayName:'审核员',password,role:'reviewer'},
+  ];
+  await assert.rejects(initializeStaff(db,JSON.stringify([...accounts,accounts[0]])),/邮箱重复/);
+  assert.equal(await initializeStaff(db,JSON.stringify(accounts)),3);
+  assert.equal((await app.inject({url:'/api/auth/me',headers:{cookie}})).json().user,null);
+  assert.equal((await post('password',regular)).statusCode,401);
+  for (const account of accounts) {
+    const login = await post('password',{email:account.email,password});
+    assert.equal(login.statusCode,200);
+    assert.equal(login.json().user.role,account.role);
+    assert.equal(login.json().user.verified,false);
+  }
+  await initializeStaff(db,JSON.stringify(accounts.map(account => ({...account,password:'other-example-password'}))));
+  const login = await post('password',{email:regular.email,password});
+  assert.equal(login.statusCode,200);
+  const staffCookie = login.cookies[0].name+'='+login.cookies[0].value;
+  const changePassword = (newPassword:string) => app.inject({method:'POST',url:'/api/auth/password/change',
+    headers:{cookie:staffCookie},payload:{currentPassword:password,newPassword}});
+  assert.equal((await changePassword('Short-7')).statusCode,400);
+  assert.equal((await changePassword('Newpass8')).statusCode,200);
+});
 
 test('the workstation administrator only accepts a command-issued loopback session', async (context) => {
   const engine = new PGlite();
@@ -242,11 +284,14 @@ test('account, photo, request and approval boundaries', async (context) => {
   assert.equal((await call('PUT','/api/admin/travel',{revision:1,points:[]},admin.cookie)).statusCode,200);
   assert.deepEqual((await call('GET','/api/travel')).json(),{revision:2,points:[]});
   assert.equal((await call('GET','/api/review/queue',undefined,regular.cookie)).statusCode,403);
+  const message = {text:'认证后的公频测试'};
+  assert.equal((await call('POST','/api/community/messages',message,regular.cookie)).statusCode,403);
   assert.equal((await call('POST','/api/auth/campus-code',{email:'reader@school.test'},regular.cookie)).statusCode,200);
   const verified = await call('POST','/api/auth/campus-confirm',
     {email:'reader@school.test',code:outbox.get('campus/reader@school.test')},regular.cookie);
   assert.equal(verified.statusCode,200,verified.body);
   assert.equal((await call('GET','/api/auth/me',undefined,regular.cookie)).json().user.verified,true);
+  assert.equal((await call('POST','/api/community/messages',message,regular.cookie)).statusCode,201);
   assert.equal((await call('POST','/api/review/verify-user',{userId:outsider.user.id,evidenceRef:'test-intake/1'},admin.cookie)).statusCode,200);
   assert.equal((await call('POST','/api/review/verify-user',{email:'operator@example.test',evidenceRef:'test-intake/2'},admin.cookie)).statusCode,200);
 

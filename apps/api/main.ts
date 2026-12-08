@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import nodemailer from 'nodemailer';
 import type { CampusScene } from '../../packages/contracts/scene.ts';
 import { createApp } from './app.ts';
+import { initializeStaff } from './auth.ts';
 import { memoryDatabase, postgres } from './db.ts';
 
 function setting(name: string) {
@@ -25,6 +26,10 @@ if (webRoot) {
 }
 const scene: CampusScene = JSON.parse(await readFile(new URL('../../data/generated/scene.json', import.meta.url), 'utf8'));
 const db = beta ? await memoryDatabase() : await postgres(setting('CAMPUS_DATABASE_URL'));
+const staffCount = await initializeStaff(db,process.env.CAMPUS_STAFF_ACCOUNTS).catch(async (error) => {
+  await db.close();
+  throw error;
+});
 const app = createApp(db, {
   origin,
   secret,
@@ -34,6 +39,7 @@ const app = createApp(db, {
   scene,
   webRoot,
   beta,
+  betaChatModeration: staffCount > 0,
   behindProxy: process.env.CAMPUS_TRUST_PROXY === '1',
   photoRoot: process.env.CAMPUS_PHOTO_PATH ?? fileURLToPath(new URL('../../local/private/photos/', import.meta.url)),
   buildingChecksFile: process.env.CAMPUS_BUILDING_CHECKS_PATH ??

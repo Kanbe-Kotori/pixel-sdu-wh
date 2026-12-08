@@ -102,11 +102,24 @@ function registerContacts(app: FastifyInstance, db: CampusDatabase,
     if (action === 'block' || action === 'unblock') await presence.refreshBlocks();
     return {ok:true};
   });
+
+  app.delete<{Params:{id:string}}>('/api/community/conversations/:id',async (request) => {
+    const user = await requireUser(request), peer = uuid(request.params.id);
+    await db.transaction(async (tx) => {
+      await lockAccounts(tx,user.id,peer);
+      await tx.query(`INSERT INTO campus_conversation_clears (owner_id,partner_id,through_id)
+        SELECT $1,$2,coalesce(max(id),0) FROM campus_messages WHERE (sender_id=$1 AND recipient_id=$2)
+          OR (sender_id=$2 AND recipient_id=$1) ON CONFLICT (owner_id,partner_id) DO UPDATE SET through_id=excluded.through_id`,[user.id,peer]);
+      await tx.query('UPDATE campus_messages SET read_at=now() WHERE recipient_id=$1 AND sender_id=$2 AND read_at IS NULL',[user.id,peer]);
+    });
+    return {ok:true};
+  });
 }
 
 export function registerCommunity(app: FastifyInstance, db: CampusDatabase,
   requireUser: (request: FastifyRequest, reviewer?: boolean) => Promise<User>, presence: ReturnType<typeof registerPresence>,
-  publicOnly = false) {
+  {publicOnly = false, moderation = true} = {}) {
+  const canPostPublic = (user:User) => publicOnly || !!user.verified_at;
   if (!publicOnly) registerContacts(app,db,requireUser,presence);
   app.get<{Querystring:{after?:string;peer?:string}}>('/api/community/messages',async (request) => {
     const user = await requireUser(request);
@@ -120,7 +133,7 @@ export function registerCommunity(app: FastifyInstance, db: CampusDatabase,
         AND m.created_at>now()-interval '7 days'
         AND NOT EXISTS (SELECT 1 FROM campus_blocks b WHERE (b.blocker_id=$1 AND b.blocked_id=m.sender_id)
           OR (b.blocker_id=m.sender_id AND b.blocked_id=$1)) ORDER BY m.id LIMIT 100`,[user.id,after,user.signed_in_at]);
-      return {messages:rows};
+      return {messages:rows,canPostPublic:canPostPublic(user)};
     }
     return db.transaction(async (tx) => {
       await lockAccounts(tx,user.id,peer);
@@ -139,6 +152,7 @@ export function registerCommunity(app: FastifyInstance, db: CampusDatabase,
     const user = await requireUser(request);
     const input = body(request), peer = input.peer ? uuid(input.peer) : null;
     if (peer && publicOnly) throw new ApiError(403,'内测期间仅开放公频。');
+    if (!peer && !canPostPublic(user)) throw new ApiError(403,'完成校内身份认证后即可在公频发言。');
     const text = messageText(input.text,peer ? 500 : 100);
     if (peer === user.id) throw new ApiError(400,'请选择其他同学。');
     const id = await db.transaction(async (tx) => {
@@ -171,19 +185,7 @@ export function registerCommunity(app: FastifyInstance, db: CampusDatabase,
     if (!peer) presence.speak(user.id,text);
     return reply.code(201).send({id});
   });
-  if (publicOnly) return;
-
-  app.delete<{Params:{id:string}}>('/api/community/conversations/:id',async (request) => {
-    const user = await requireUser(request), peer = uuid(request.params.id);
-    await db.transaction(async (tx) => {
-      await lockAccounts(tx,user.id,peer);
-      await tx.query(`INSERT INTO campus_conversation_clears (owner_id,partner_id,through_id)
-        SELECT $1,$2,coalesce(max(id),0) FROM campus_messages WHERE (sender_id=$1 AND recipient_id=$2)
-          OR (sender_id=$2 AND recipient_id=$1) ON CONFLICT (owner_id,partner_id) DO UPDATE SET through_id=excluded.through_id`,[user.id,peer]);
-      await tx.query('UPDATE campus_messages SET read_at=now() WHERE recipient_id=$1 AND sender_id=$2 AND read_at IS NULL',[user.id,peer]);
-    });
-    return {ok:true};
-  });
+  if (!moderation) return;
 
   app.post('/api/community/reports',async (request,reply) => {
     const user = await requireUser(request);

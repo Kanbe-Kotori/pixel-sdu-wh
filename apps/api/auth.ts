@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { maxPasswordLength, minPasswordLength } from '../../packages/contracts/auth.ts';
 import type { CampusDatabase, Queryable } from './db.ts';
 
 const cookieName = 'campus_session';
@@ -8,9 +9,9 @@ const userColumns = 'id,email,display_name,role,verified_at';
 const derivePassword = promisify(scrypt);
 const localAdminEmail = 'admin@local.campus.test';
 
-function passwordInput(input: unknown, minimum = 12) {
-  if (typeof input !== 'string' || input.length < minimum || input.length > 128) {
-    throw new ApiError(400,minimum === 12 ? '密码须为 12 至 128 个字符。' : '请输入密码。');
+function passwordInput(input: unknown, minimum: number = minPasswordLength) {
+  if (typeof input !== 'string' || input.length < minimum || input.length > maxPasswordLength) {
+    throw new ApiError(400,`密码须为 ${minimum} 至 ${maxPasswordLength} 个字符。`);
   }
   return input;
 }
@@ -40,6 +41,7 @@ export type AuthOptions = {
   secureCookies: boolean;
   emailEnabled?: boolean;
   beta?: boolean;
+  betaChatModeration?: boolean;
   allowLocalAdminSession?: boolean;
   campusDomains: string[];
   deliver: (email: string, code: string, purpose: 'login' | 'campus') => Promise<void>;
@@ -97,6 +99,53 @@ async function issueInvite(db: Queryable, secret: string, email: string, name: s
   await db.query("INSERT INTO login_invites (digest,email,display_name,role,expires_at) VALUES ($1,$2,$3,'registered',now()+interval '15 minutes')",
     [inviteDigest(secret,invite),email,name]);
   return invite;
+}
+
+export async function initializeStaff(db: CampusDatabase, configured?: string) {
+  if (!configured?.trim()) return 0;
+  let entries: unknown;
+  try { entries = JSON.parse(configured); }
+  catch { throw new Error('CAMPUS_STAFF_ACCOUNTS 必须是有效的 JSON 数组。'); }
+  if (!Array.isArray(entries)) throw new Error('CAMPUS_STAFF_ACCOUNTS 必须是有效的 JSON 数组。');
+  const emails = new Set<string>();
+  const staff = entries.map((entry, index) => {
+    try {
+      const email = emailAddress(entry?.email), password = passwordInput(entry?.password,1);
+      const {role} = entry;
+      const displayName = typeof entry.displayName === 'string' ? entry.displayName.trim() : '';
+      requireWebAccount(email);
+      if (role !== 'admin' && role !== 'reviewer') throw new Error('角色必须是 admin 或 reviewer。');
+      if (!displayName || displayName.length > 32) throw new Error('昵称须为 1 至 32 个字符。');
+      if (emails.has(email)) throw new Error('邮箱重复。');
+      emails.add(email);
+      return {email,password,role,displayName};
+    } catch (error) {
+      throw new Error(`CAMPUS_STAFF_ACCOUNTS 第 ${index+1} 项无效。 ${(error as Error).message}`);
+    }
+  });
+  if (!staff.length) return 0;
+
+  await db.transaction(async (tx) => {
+    await tx.query('LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE');
+    for (const {email,password,role,displayName} of staff) {
+      const {rows:[existing]} = await tx.query<{id:string;role:User['role'];password_digest:string|null}>(
+        'SELECT id,role,password_digest FROM users WHERE email=$1 FOR UPDATE',[email]);
+      if (existing?.role === role && existing.password_digest) continue;
+      const digest = await makePasswordDigest(password);
+      const id = existing?.id ?? randomUUID();
+      if (existing) {
+        await tx.query('UPDATE users SET role=$1,display_name=$2,password_digest=$3 WHERE id=$4',[role,displayName,digest,id]);
+        await tx.query('DELETE FROM sessions WHERE user_id=$1',[id]);
+        await tx.query('DELETE FROM login_invites WHERE email=$1',[email]);
+        await tx.query('DELETE FROM login_codes WHERE email=$1 OR owner=$2',[email,id]);
+      } else {
+        await tx.query('INSERT INTO users (id,email,display_name,role,password_digest) VALUES ($1,$2,$3,$4,$5)',
+          [id,email,displayName,role,digest]);
+      }
+      await audit(tx,id,'initialize_staff',id,{from:existing?.role ?? null,to:role});
+    }
+  });
+  return staff.length;
 }
 
 export async function bootstrapAdmin(db: CampusDatabase, secret: string, address: unknown, name: string) {
@@ -231,7 +280,8 @@ export function registerAuth(app: FastifyInstance, db: CampusDatabase, options: 
 
   app.get('/api/auth/me', async (request) => {
     const user = await optional(request);
-    return { user: user ? publicUser(user) : null, emailEnabled: !!options.emailEnabled };
+    return { user: user ? publicUser(user) : null, emailEnabled: !!options.emailEnabled,
+      chatModeration: !options.beta || !!options.betaChatModeration };
   });
   app.post('/api/auth/register', async (request,reply) => {
     limitAttempt(request);

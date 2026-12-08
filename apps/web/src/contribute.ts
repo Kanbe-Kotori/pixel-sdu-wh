@@ -1,4 +1,5 @@
 import { gps, parse } from 'exifr';
+import { maxPasswordLength, minPasswordLength } from '../../../packages/contracts/auth';
 import { gateForBuilding, projectLonLat, unproject, type Building, type CampusScene, type Landmark, type Point } from '../../../packages/contracts/scene';
 import { photoPlaceKey, type PendingPhotoPlace, type PhotoPlaceRef } from '../../../packages/contracts/photo-places';
 
@@ -124,7 +125,7 @@ export class ContributionPanel {
         <section data-auth-login>
         <form data-password>
           <label>邮箱<input name="email" type="email" autocomplete="username" required></label>
-          <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
+          <label>密码<input name="password" type="password" autocomplete="current-password" maxlength="${maxPasswordLength}" required></label>
           <button type="submit">密码登录</button>
         </form>
       <form data-login>
@@ -145,8 +146,8 @@ export class ContributionPanel {
         <form data-register>
           <label>邮箱<input name="email" type="email" autocomplete="username" required></label>
           <label>昵称<input name="displayName" maxlength="32" required></label>
-          <label>密码<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
-          <label>确认密码<input name="confirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+          <label>密码（${minPasswordLength}–${maxPasswordLength} 字符）<input name="password" type="password" autocomplete="new-password" minlength="${minPasswordLength}" maxlength="${maxPasswordLength}" required></label>
+          <label>确认密码<input name="confirm" type="password" autocomplete="new-password" minlength="${minPasswordLength}" maxlength="${maxPasswordLength}" required></label>
           <button type="submit">注册并登录</button>
         </form>
         <button type="button" data-to-login>去登录</button>
@@ -157,9 +158,9 @@ export class ContributionPanel {
         <p data-command-account hidden>此账号由本机终端启动。</p>
         <details data-password-settings><summary>修改密码</summary>
           <form data-change-password>
-            <label>当前密码（首次设置可留空）<input name="currentPassword" type="password" autocomplete="current-password" maxlength="128"></label>
-            <label>新密码<input name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
-            <label>确认新密码<input name="confirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+            <label>当前密码（首次设置可留空）<input name="currentPassword" type="password" autocomplete="current-password" maxlength="${maxPasswordLength}"></label>
+            <label>新密码（${minPasswordLength}–${maxPasswordLength} 字符）<input name="newPassword" type="password" autocomplete="new-password" minlength="${minPasswordLength}" maxlength="${maxPasswordLength}" required></label>
+            <label>确认新密码<input name="confirm" type="password" autocomplete="new-password" minlength="${minPasswordLength}" maxlength="${maxPasswordLength}" required></label>
             <button type="submit">保存密码</button>
           </form>
         </details>

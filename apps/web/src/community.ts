@@ -1,7 +1,7 @@
 import type { CampusContact, CampusMessage } from '../../../packages/contracts/community';
 import type { Point } from '../../../packages/contracts/scene';
 
-type Account = {id:string; role:string; displayName:string};
+type Account = {id:string; role:string; displayName:string; verified:boolean};
 type Report = {id:string;reason:string;name:string;private:boolean};
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const button = (label: string, run: () => void) => {
@@ -28,6 +28,8 @@ export class CommunityPanel {
   private generation = 0;
   private polling = false;
   private sending = false;
+  private moderation = false;
+  private canPostPublic = false;
   private contactVersion = '';
   private contacts = new Map<string,CampusContact>();
   private state = element('chat-status');
@@ -68,19 +70,29 @@ export class CommunityPanel {
     setInterval(() => { void this.poll(); },1000);
   }
 
-  account(user: Account | null) {
-    const changed = this.user?.id !== user?.id;
+  account(user: Account | null, moderation: boolean) {
+    const changed = this.user?.id !== user?.id || this.moderation !== moderation;
     this.user = user;
-    element('chat-tabs').hidden = !user || __CAMPUS_BETA__;
-    element('chat-moderate').hidden = !user || user.role==='registered';
-    if (changed || !user || (user.role==='registered' && this.mode==='reports')) this.show('public');
+    this.moderation = moderation;
+    this.canPostPublic = !!user && (__CAMPUS_BETA__ || user.verified);
+    const canReview = !!user && moderation && user.role !== 'registered';
+    element('chat-tabs').hidden = !user || (__CAMPUS_BETA__ && !canReview);
+    element('chat-contacts').hidden = __CAMPUS_BETA__;
+    element('chat-moderate').hidden = !canReview;
+    if (changed || !user || (!canReview && this.mode==='reports')) this.show('public');
+    else if (this.mode==='public') this.paintComposer();
   }
 
   private status() {
     if (!this.user) return __CAMPUS_BETA__ ? '登录后可在校园公频发言。' : '登录后可使用公频和私信。';
     if (this.mode==='private') return '与 '+this.peer?.name+' 的私信';
-    if (this.mode==='public') return '校园公频';
+    if (this.mode==='public') return this.canPostPublic ? '校园公频' : '完成校内身份认证后即可在公频发言。';
     return '';
+  }
+
+  private paintComposer() {
+    element('chat-form').hidden = this.mode==='private' ? this.peer?.relationship!=='friend' : !this.canPostPublic;
+    this.state.textContent = this.status();
   }
 
   private show(mode: typeof this.mode, peer?: CampusContact) {
@@ -95,11 +107,10 @@ export class CommunityPanel {
     element('chat-feed').hidden = !this.user || (mode!=='public' && mode!=='private');
     element('chat-private-note').hidden = mode!=='private';
     element('chat-clear').hidden = mode!=='private';
-    element('chat-form').hidden = mode==='private' && peer?.relationship!=='friend';
     this.text.maxLength = mode==='private' ? 500 : 100;
     element('chat-contacts-panel').hidden = !this.user || mode!=='contacts';
     element('chat-reports').hidden = !this.user || mode!=='reports';
-    this.state.textContent = this.status();
+    this.paintComposer();
     for (const id of ['public','contacts','moderate']) element('chat-'+id).setAttribute('aria-pressed',String(
       id===(mode==='private' ? 'contacts' : mode==='reports' ? 'moderate' : mode)));
     void this.poll();
@@ -124,8 +135,14 @@ export class CommunityPanel {
       } else {
         const params = new URLSearchParams({after:this.cursor});
         if (this.peer) params.set('peer',this.peer.id);
-        const {messages} = await api<{messages:CampusMessage[]}>('messages?'+params);
-        if (generation===this.generation) this.showMessages(messages);
+        const {messages,canPostPublic} = await api<{messages:CampusMessage[];canPostPublic?:boolean}>('messages?'+params);
+        if (generation===this.generation) {
+          if (this.mode==='public' && canPostPublic!==undefined && canPostPublic!==this.canPostPublic) {
+            this.canPostPublic=canPostPublic;
+            this.paintComposer();
+          }
+          this.showMessages(messages);
+        }
       }
     } catch (error) {
       if (generation===this.generation) {
@@ -148,7 +165,7 @@ export class CommunityPanel {
       const name=document.createElement('strong');
       name.textContent=message.name+' ';
       line.append(name,document.createTextNode(message.text));
-      if (!__CAMPUS_BETA__ && message.senderId!==this.user?.id) line.append(button('举报',() => {
+      if (this.moderation && message.senderId!==this.user?.id) line.append(button('举报',() => {
         const reason=prompt('举报原因');
         if (reason?.trim()) void this.run(async () => {
           await api('reports',{id:message.id,reason});

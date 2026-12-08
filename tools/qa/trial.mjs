@@ -8,7 +8,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 import { createApp } from '../../apps/api/app.ts';
-import { bootstrapAdmin, startLocalAdminSession } from '../../apps/api/auth.ts';
+import { bootstrapAdmin, initializeStaff, startLocalAdminSession } from '../../apps/api/auth.ts';
 import { initialize } from '../../apps/api/db.ts';
 import { syncWorkstationScene } from '../../apps/api/publications.ts';
 import { lockLocalWorkspace } from '../local-workspace-lock.mjs';
@@ -56,8 +56,9 @@ const db = {
 let web, app, browser;
 try {
   await initialize(db);
+  const staffCount = await initializeStaff(db,process.env.CAMPUS_STAFF_ACCOUNTS);
   const session = commandAdmin ? await startLocalAdminSession(db,secret) : null;
-  const invite = commandAdmin ? null : await bootstrapAdmin(db,secret,'admin@example.test','试运行管理员');
+  const invite = commandAdmin || staffCount ? null : await bootstrapAdmin(db,secret,'admin@example.test','试运行管理员');
   const scene = JSON.parse(await readFile(join(work,'scene.json'),'utf8'));
   app = createApp(db,{
     origin, secret, secureCookies:false, emailEnabled:false, campusDomains:[],allowLocalAdminSession:commandAdmin,
