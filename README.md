@@ -60,6 +60,14 @@ npm.cmd run export:offline
 
 离线版和本机管理员启动时使用同一份项目地图。
 
+### 生成删档内测版
+
+```powershell
+npm.cmd run export:beta
+```
+
+内测版开放注册、登录、多人同屏和校园公频。账号和聊天仅存于服务进程内存。进站公告可以在 `local/beta-notice.txt` 编辑，改完重新导出。[CloudBase 云托管部署步骤](help/部署.md#在-cloudbase-部署删档内测版)
+
 ### 打包给服务器部署
 
 ```powershell

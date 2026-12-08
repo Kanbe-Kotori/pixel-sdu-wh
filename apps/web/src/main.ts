@@ -1,5 +1,6 @@
 import loadScene from 'virtual:campus-scene';
 import aboutText from 'virtual:campus-about';
+import betaNotice from 'virtual:campus-beta-notice';
 import {gateForBuilding, groundHeight, travelKey, type Building, type CampusScene, type Landmark, type Point, type TravelConfig, type TravelPoint} from '../../../packages/contracts/scene';
 import type {BuildingEntrance} from '../../../packages/contracts/entrances';
 import {travelTargets} from '../../../packages/contracts/navigation';
@@ -734,9 +735,13 @@ function fallback(scene: CampusScene) {
 }
 
 async function start() {
+  if (__CAMPUS_BETA__) {
+    element('beta-notice').textContent = betaNotice;
+    element<HTMLDialogElement>('beta-dialog').showModal();
+  }
   const params = new URLSearchParams(location.search);
-  const draftId = __CAMPUS_CONTRIBUTION__ ? params.get('draft') : null;
-  const versionId = __CAMPUS_CONTRIBUTION__ ? params.get('version') : null;
+  const draftId = __CAMPUS_CONTRIBUTION__ && !__CAMPUS_BETA__ ? params.get('draft') : null;
+  const versionId = __CAMPUS_CONTRIBUTION__ && !__CAMPUS_BETA__ ? params.get('version') : null;
   const preview = draftId || versionId;
   let published: SceneVersion | undefined;
   if (__CAMPUS_CONTRIBUTION__) {
@@ -786,8 +791,8 @@ async function start() {
     const onlineMap = view;
     const room = onlineMap && import('./campus-room').then(({CampusRoom}) =>
       campusRoom = new CampusRoom(onlineMap,model,pageVersion.revision));
-    const manager = import('./travel-admin');
-    const loadTravel = manager.then(({fetchTravel}) => fetchTravel()).then(setTravel)
+    const manager = __CAMPUS_BETA__ ? null : import('./travel-admin');
+    const loadTravel = manager?.then(({fetchTravel}) => fetchTravel()).then(setTravel)
       .catch((error) => console.warn('地点配置读取失败',error));
     const refreshAccount = async () => {
       const response = await fetch('/api/auth/me');
@@ -795,7 +800,7 @@ async function start() {
       const { user, emailEnabled } = await response.json();
       void community.then((panel) => panel.account(user ?? null));
       void room?.then((client) => client.account(user?.id ?? null));
-      isAdmin = user?.role === 'admin';
+      isAdmin = !__CAMPUS_BETA__ && user?.role === 'admin';
       element('account-status').textContent = '当前用户：'+(user?.displayName || '访客');
       view?.setPlayerName(user?.displayName || '访客');
       const accountNote = element('account-note');
@@ -803,8 +808,8 @@ async function start() {
       accountNote.textContent = user
         ? [user.role === 'admin' ? '管理员' : user.role === 'reviewer' ? '审核员' : '注册用户',
             user.verified ? '已认证' : emailEnabled ? '未认证' : ''].filter(Boolean).join(' · ')
-        : '登录后可反馈问题和提交照片';
-      const canReview = user?.role === 'admin' || user?.role === 'reviewer';
+        : __CAMPUS_BETA__ ? '登录后可在校园公频发言' : '登录后可反馈问题和提交照片';
+      const canReview = !__CAMPUS_BETA__ && (user?.role === 'admin' || user?.role === 'reviewer');
       element('manage-people').hidden = !canReview;
       if (canReview && !sceneReview) {
         const { SceneReviewPanel } = await import('./scene-review');
@@ -814,14 +819,14 @@ async function start() {
         });
       }
       element('scene-review').hidden = !canReview;
-      if (user?.role === 'admin' && !review) {
+      if (isAdmin && !review) {
         const { LocalReview } = await import('./review');
         review = new LocalReview(model, view, makeLabels);
         if (selectedLandmark) review.setLandmark(selectedLandmark);
         else review.setTarget(selected);
       }
-      element('review-tab').hidden = user?.role !== 'admin';
-      if (user?.role === 'admin' && !travelAdmin) {
+      element('review-tab').hidden = !isAdmin;
+      if (isAdmin && !travelAdmin && manager) {
         const { TravelAdmin } = await manager;
         await loadTravel;
         const eligible = travelTargets(model);
@@ -833,7 +838,7 @@ async function start() {
             view?.setTravelMarker(point);
           }, (point) => view?.lookAtGround(point),makeLabels);
       }
-      element('travel-admin-tab').hidden = user?.role !== 'admin';
+      element('travel-admin-tab').hidden = !isAdmin;
       updateTabScroll();
       if (user?.role !== 'admin') {
         travelAdmin?.close();
@@ -866,11 +871,12 @@ async function start() {
           });
         }
       }
-      const changed = canContribute !== !!user;
-      canContribute = !!user;
+      const contributes = !__CAMPUS_BETA__ && !!user;
+      const changed = canContribute !== contributes;
+      canContribute = contributes;
       element('contribute').textContent = user ? '我的账号' : '登录／注册';
       element('contribute').hidden = false;
-      for (const id of ['submit-contribution','photo-contribution','my-contributions']) element(id).hidden = !user;
+      for (const id of ['submit-contribution','photo-contribution','my-contributions']) element(id).hidden = !contributes;
       element('moderate-contributions').hidden = !canReview;
       if (changed && selectedLandmark) selectLandmark(selectedLandmark,false,false);
       else if (changed && selected) select(selected,false,false);

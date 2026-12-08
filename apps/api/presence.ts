@@ -254,6 +254,14 @@ export function registerPresence(app: FastifyInstance, db: CampusDatabase, origi
 
   return {
     refreshBlocks,
+    speak(id: string, text: string) {
+      const speaker = members.get(id);
+      if (!speaker) return;
+      for (const viewer of members.values()) {
+        if (viewer === speaker || (!speaker.hidden && viewer.room === speaker.room && viewer.revision === speaker.revision &&
+            !blocks.has(pairKey(viewer.id,id)))) send(viewer,{type:'speech',senderId:id,text});
+      }
+    },
     ban: (id: string) => { recentlyLeft.delete(id); disconnect(id,4003,'campus ban'); },
     visible: (id: string) => {
       const member = members.get(id);

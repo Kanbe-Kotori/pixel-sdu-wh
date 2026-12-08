@@ -62,7 +62,7 @@ export class CampusMap {
     new THREE.LineBasicMaterial({ color: 0x9e3f34,depthTest: false }));
   private readonly walker: CampusWalker;
   private readonly avatarAnchor = new THREE.Vector3();
-  private readonly playerLabels = new Map<string,{label:HTMLSpanElement;position:THREE.Vector3;height:number}>();
+  private readonly playerLabels = new Map<string,{label:HTMLSpanElement;position:THREE.Vector3;height:number;speechTimer?:number}>();
 
   constructor(
     private readonly host: HTMLElement,
@@ -387,8 +387,19 @@ export class CampusMap {
   }
 
   removePlayerLabel(id: string) {
-    this.playerLabels.get(id)?.label.remove();
+    const player = this.playerLabels.get(id);
+    if (!player) return;
+    clearTimeout(player.speechTimer);
+    player.label.remove();
     this.playerLabels.delete(id);
+  }
+
+  showPlayerSpeech(id: string, text: string) {
+    const player = this.playerLabels.get(id);
+    if (!player) return;
+    clearTimeout(player.speechTimer);
+    player.label.dataset.speech = text;
+    player.speechTimer = window.setTimeout(() => { delete player.label.dataset.speech; },5000);
   }
 
   private drawPlayerLabels() {

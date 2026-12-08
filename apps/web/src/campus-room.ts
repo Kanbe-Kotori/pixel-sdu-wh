@@ -91,6 +91,8 @@ export class CampusRoom {
         this.roundTrip = performance.now()-update.sent;
       } else if (update.type === 'reposition') {
         this.view.restoreMotion(update.motion);
+      } else if (update.type === 'speech') {
+        this.view.showPlayerSpeech(update.senderId===this.identity ? 'local' : update.senderId,update.text);
       } else {
         this.presence.textContent = `在线 ${update.count}`;
         this.presence.title = `房间 ${this.room} · 可见人数`;

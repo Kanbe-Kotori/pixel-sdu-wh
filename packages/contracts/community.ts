@@ -18,4 +18,5 @@ export type RoomEvent =
   | { type: 'joined'; room: number; restored?: Motion }
   | { type: 'room'; count: number; peers: CampusPeer[] }
   | { type: 'reposition'; motion: Motion }
+  | { type: 'speech'; senderId: string; text: string }
   | { type: 'probe'; sent: number };

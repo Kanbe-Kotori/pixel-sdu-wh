@@ -71,13 +71,13 @@ export class CommunityPanel {
   account(user: Account | null) {
     const changed = this.user?.id !== user?.id;
     this.user = user;
-    element('chat-tabs').hidden = !user;
+    element('chat-tabs').hidden = !user || __CAMPUS_BETA__;
     element('chat-moderate').hidden = !user || user.role==='registered';
     if (changed || !user || (user.role==='registered' && this.mode==='reports')) this.show('public');
   }
 
   private status() {
-    if (!this.user) return '登录后可使用公频和私信。';
+    if (!this.user) return __CAMPUS_BETA__ ? '登录后可在校园公频发言。' : '登录后可使用公频和私信。';
     if (this.mode==='private') return '与 '+this.peer?.name+' 的私信';
     if (this.mode==='public') return '校园公频';
     return '';
@@ -148,7 +148,7 @@ export class CommunityPanel {
       const name=document.createElement('strong');
       name.textContent=message.name+' ';
       line.append(name,document.createTextNode(message.text));
-      if (message.senderId!==this.user?.id) line.append(button('举报',() => {
+      if (!__CAMPUS_BETA__ && message.senderId!==this.user?.id) line.append(button('举报',() => {
         const reason=prompt('举报原因');
         if (reason?.trim()) void this.run(async () => {
           await api('reports',{id:message.id,reason});

@@ -7,9 +7,10 @@ import {lockLocalWorkspace} from './local-workspace-lock.mjs';
 
 const root = fileURLToPath(new URL('../',import.meta.url));
 const [mode, target, ...extra] = process.argv.slice(2);
-if (!['offline','online','full','source'].includes(mode) || extra.length) {
-  throw new Error('用法：node tools/export-project.mjs offline|online|full|source [目标父目录]');
+if (!['offline','beta','online','full','source'].includes(mode) || extra.length) {
+  throw new Error('用法：node tools/export-project.mjs offline|beta|online|full|source [目标父目录]');
 }
+const server = mode === 'online' || mode === 'beta';
 const destination = resolve(target ?? join(root,'local',mode === 'source' ? 'release' : 'exports'));
 const workspace = join(root,'local','workstation');
 const versionRegistry = 'local/export-versions';
@@ -20,6 +21,7 @@ const source = ['README.md','CHANGELOG.md','.env.example','.gitattributes','.git
   'package.json','package-lock.json','tsconfig.json','apps','packages','tools','deploy','help', ...geodata];
 const online = ['CHANGELOG.md','.env.example','package-lock.json','packages/contracts','apps/api',
   'help/部署.md','help/数据与导出.md','deploy',...geodata];
+const beta = ['package-lock.json','packages/contracts','apps/api','help/部署.md'];
 const privatePaths = ['docs','data/intake','local/intake','local/reference','local/photo-modeling',
   'local/workstation/database','local/workstation/photos','local/workstation/building-checks.json',
   'local/workstation/review-archive'];
@@ -29,7 +31,8 @@ const ignoredDirectories = new Set(['node_modules','__pycache__','.git','.idea',
 const codePaths = ['.env.example','package.json','package-lock.json','tsconfig.json','apps','packages','tools','deploy'];
 
 function isSourceFile(name) {
-  return sourceDotfiles.has(name) || (!name.startsWith('.') && sourceTypes.has(extname(name).toLowerCase()) && name !== 'building-checks.json');
+  return name === 'Dockerfile' || sourceDotfiles.has(name) ||
+    (!name.startsWith('.') && sourceTypes.has(extname(name).toLowerCase()) && name !== 'building-checks.json');
 }
 
 async function copyPath(out, path, privateCopy = false) {
@@ -45,7 +48,7 @@ async function copyPath(out, path, privateCopy = false) {
       if (sourceDotfiles.has(name)) return true;
       if (name.startsWith('.') || name === 'session-secret' || name === 'postmaster.pid') return false;
       if (privateCopy) return !path.includes(join('local','photo-modeling')) || extname(name) !== '.mjs';
-      return isSourceFile(name) && (mode !== 'online' || !name.endsWith('.test.ts'));
+      return isSourceFile(name) && (!server || !name.endsWith('.test.ts'));
     },
   });
 }
@@ -151,16 +154,16 @@ try {
     execFileSync('python',[join(root,'tools','geo','compile_scene.py'),'--output',compilation],{cwd:root,stdio:'inherit'});
     projectMap = mapVersion(JSON.parse(await readFile(compiledScene,'utf8')));
   }
-  if (mode === 'offline' || mode === 'online') {
+  if (mode === 'offline' || server) {
     const {build} = await import('vite');
     process.env.CAMPUS_BUILD_SCENE_PATH = compiledScene;
-    await build({ configFile:join(root,'apps','web','vite.config.mjs'), mode:mode === 'online' ? 'server' : 'offline',
-      build:{outDir:mode === 'online' ? join(out,'dist','server') : out} });
+    await build({ configFile:join(root,'apps','web','vite.config.mjs'), mode:mode === 'online' ? 'server' : mode,
+      build:{outDir:server ? join(out,'dist','server') : out} });
   }
   if (mode === 'offline') {
     included.push('index.html');
   } else {
-    for (const path of mode === 'online' ? online : source) {
+    for (const path of mode === 'beta' ? beta : mode === 'online' ? online : source) {
       await copyPath(out,path);
       included.push(path);
     }
@@ -176,14 +179,21 @@ try {
       }
       publishedMap = await backedUpMap(out);
     }
-    if (mode === 'online') {
+    if (server) {
       const scenePath = 'data/generated/scene.json';
       await mkdir(dirname(join(out,scenePath)),{recursive:true});
       await cp(compiledScene,join(out,scenePath));
-      const scripts = Object.fromEntries(['start','admin:bootstrap','admin:create-user'].map(name => [name,manifest.scripts[name]]));
+      const scripts = mode === 'beta' ? {start:'node --env-file-if-exists=.env apps/api/main.ts --serve-web --beta'}
+        : Object.fromEntries(['start','admin:bootstrap','admin:create-user'].map(name => [name,manifest.scripts[name]]));
       await writeFile(join(out,'package.json'),JSON.stringify({...manifest,scripts},null,2)+'\n');
-      await writeFile(join(out,'README.md'),'# 像素崴砖 · 在线版\n\n部署步骤见 [Windows 部署](help/部署.md)。\n');
+      const edition = mode === 'beta' ? '删档内测版' : '在线版';
+      const instructions = mode === 'beta' ? 'CloudBase 云托管' : 'Windows 部署';
+      await writeFile(join(out,'README.md'),`# 像素崴砖 · ${edition}\n\n部署步骤见 [${instructions}](help/部署.md)。\n`);
       included.push(scenePath,'dist/server','package.json','README.md');
+      if (mode === 'beta') {
+        await cp(join(root,'deploy','cloudbase','Dockerfile'),join(out,'Dockerfile'));
+        included.push('Dockerfile');
+      }
     }
   }
   const suffix = basename(staging).slice('.pixel-sdu-wh-export-'.length);

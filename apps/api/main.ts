@@ -1,10 +1,11 @@
 import { access, readFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import nodemailer from 'nodemailer';
 import type { CampusScene } from '../../packages/contracts/scene.ts';
 import { createApp } from './app.ts';
-import { postgres } from './db.ts';
+import { memoryDatabase, postgres } from './db.ts';
 
 function setting(name: string) {
   const value = process.env[name];
@@ -12,9 +13,10 @@ function setting(name: string) {
   return value;
 }
 
+const beta = process.argv.includes('--beta');
 const origin = new URL(setting('CAMPUS_ORIGIN')).origin;
-const secret = setting('CAMPUS_AUTH_SECRET');
-const emailEnabled = process.env.CAMPUS_ENABLE_EMAIL === '1';
+const secret = beta ? randomBytes(32).toString('hex') : setting('CAMPUS_AUTH_SECRET');
+const emailEnabled = !beta && process.env.CAMPUS_ENABLE_EMAIL === '1';
 const sender = emailEnabled ? setting('CAMPUS_MAIL_FROM') : undefined;
 const smtp = emailEnabled ? nodemailer.createTransport(setting('CAMPUS_SMTP_URL')) : undefined;
 const webRoot = process.argv.includes('--serve-web') ? fileURLToPath(new URL('../../dist/server/',import.meta.url)) : undefined;
@@ -22,7 +24,7 @@ if (webRoot) {
   await access(join(webRoot,'index.html')).catch(() => { throw new Error('找不到服务端网页，请先运行 npm run build:server。'); });
 }
 const scene: CampusScene = JSON.parse(await readFile(new URL('../../data/generated/scene.json', import.meta.url), 'utf8'));
-const db = await postgres(setting('CAMPUS_DATABASE_URL'));
+const db = beta ? await memoryDatabase() : await postgres(setting('CAMPUS_DATABASE_URL'));
 const app = createApp(db, {
   origin,
   secret,
@@ -31,6 +33,8 @@ const app = createApp(db, {
   campusDomains: (process.env.CAMPUS_EMAIL_DOMAINS ?? '').split(',').filter(Boolean),
   scene,
   webRoot,
+  beta,
+  behindProxy: process.env.CAMPUS_TRUST_PROXY === '1',
   photoRoot: process.env.CAMPUS_PHOTO_PATH ?? fileURLToPath(new URL('../../local/private/photos/', import.meta.url)),
   buildingChecksFile: process.env.CAMPUS_BUILDING_CHECKS_PATH ??
     fileURLToPath(new URL('../../local/private/building-checks.json', import.meta.url)),

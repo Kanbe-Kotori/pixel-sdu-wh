@@ -172,7 +172,8 @@ export async function syncWorkstationScene(db: CampusDatabase, source: CampusSce
 }
 
 export function registerPublications(app: FastifyInstance, db: CampusDatabase, initial: CampusScene, authorize: Authorize,
-                                     readBuildingChecks: () => Promise<BuildingChecks>) {
+                                     readBuildingChecks?: () => Promise<BuildingChecks>) {
+  const current = (connection?: Queryable) => head(connection ?? db,connection ? 'share' : '');
   app.addHook('onReady', async () => {
     await db.transaction(async (tx) => {
       await tx.query('INSERT INTO scene_versions (id,scene,published_at) VALUES ($1,$2::jsonb,now()) ON CONFLICT DO NOTHING',
@@ -182,6 +183,7 @@ export function registerPublications(app: FastifyInstance, db: CampusDatabase, i
   });
 
   app.get('/api/scene', async () => head(db));
+  if (!readBuildingChecks) return { current };
   app.get('/api/review/scene/targets', async (request) => {
     await authorize(request,true);
     const known = new Set((await head(db)).scene.buildings.map(({id}) => id));
@@ -360,7 +362,7 @@ export function registerPublications(app: FastifyInstance, db: CampusDatabase, i
     });
   }
 
-  return { current: (connection?: Queryable) => head(connection ?? db,connection ? 'share' : '') };
+  return { current };
 }
 
 async function approvedPhotos(db: Queryable, ids: string[], lock = false) {

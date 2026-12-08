@@ -12,6 +12,7 @@
     "dev:local": "node tools/qa/trial.mjs local-admin",
     "dev:local:admin": "node tools/qa/trial.mjs local-admin",
     "export:offline": "node tools/export-project.mjs offline",
+    "export:beta": "node tools/export-project.mjs beta",
     "export:online": "node tools/export-project.mjs online",
     "export:full": "node tools/export-project.mjs full",
     "export:project": "node tools/export-project.mjs full",
@@ -28,6 +29,7 @@
     "test:api": "node --test apps/api/app.test.ts"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
     "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.3.8",
     "exifr": "^7.1.3",
@@ -37,7 +39,6 @@
     "three": "0.187.0"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.1",
     "@types/node": "^26.6.11",
     "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",

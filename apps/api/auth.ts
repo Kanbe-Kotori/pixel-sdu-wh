@@ -39,6 +39,7 @@ export type AuthOptions = {
   secret: string;
   secureCookies: boolean;
   emailEnabled?: boolean;
+  beta?: boolean;
   allowLocalAdminSession?: boolean;
   campusDomains: string[];
   deliver: (email: string, code: string, purpose: 'login' | 'campus') => Promise<void>;
@@ -292,6 +293,14 @@ export function registerAuth(app: FastifyInstance, db: CampusDatabase, options: 
     });
     return { updated:true };
   });
+  app.post('/api/auth/logout', async (request, reply) => {
+    const session = token(request);
+    if (session) await db.query('DELETE FROM sessions WHERE digest=$1', [hash(session)]);
+    reply.header('Set-Cookie', sessionCookie('', 0));
+    return { success: true };
+  });
+  if (options.beta) return Object.assign(requireUser,{ optional });
+
   app.post('/api/auth/code', async (request) => {
     requireEmail();
     const email = emailAddress(body(request).email);
@@ -341,12 +350,6 @@ export function registerAuth(app: FastifyInstance, db: CampusDatabase, options: 
     });
     reply.header('Set-Cookie',sessionCookie(session,604800));
     return { user: publicUser(user) };
-  });
-  app.post('/api/auth/logout', async (request, reply) => {
-    const session = token(request);
-    if (session) await db.query('DELETE FROM sessions WHERE digest=$1', [hash(session)]);
-    reply.header('Set-Cookie', sessionCookie('', 0));
-    return { success: true };
   });
   app.post('/api/auth/logout-all', async (request, reply) => {
     const user = await requireUser(request);

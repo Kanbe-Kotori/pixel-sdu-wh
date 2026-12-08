@@ -133,7 +133,7 @@ export class ContributionPanel {
         <label>验证码<input name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
         <div><button type="button" data-code>发验证码</button> <button type="submit">登录</button></div>
       </form>
-      <details><summary>使用管理员签发的登录码</summary>
+      <details data-invite-login><summary>使用管理员签发的登录码</summary>
       <form data-invite hidden>
         <label>管理员签发的登录码<input name="invite" type="password" required maxlength="64" autocomplete="off"></label>
         <button type="submit">使用登录码登录</button>
@@ -382,6 +382,8 @@ export class ContributionPanel {
   }
 
   private paintPanels() {
+    this.find('[data-invite-login]').hidden = __CAMPUS_BETA__;
+    this.find('[data-own-identity]').hidden = __CAMPUS_BETA__;
     this.find('[data-login]').hidden = !!this.user || !this.emailEnabled;
     this.find('[data-invite]').hidden = !!this.user;
     this.find('[data-auth]').hidden = !!this.user;
@@ -409,7 +411,7 @@ export class ContributionPanel {
 
   private async refresh() {
     this.paintPanels();
-    if (this.user && this.mode === 'account') await this.loadOwnIdentity();
+    if (!__CAMPUS_BETA__ && this.user && this.mode === 'account') await this.loadOwnIdentity();
     if (this.user && this.mode === 'people' && this.user.role !== 'registered') await this.loadPeople();
     if (!this.user || this.mode !== 'mine') return;
     const [{photos}, {requests}] = await Promise.all([

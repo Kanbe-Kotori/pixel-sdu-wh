@@ -27,7 +27,7 @@ async function lockAccounts(tx: Queryable, first: string, second = first) {
   if (rows.length !== (first === second ? 1 : 2)) throw new ApiError(404,'账号不存在。');
 }
 
-export function registerCommunity(app: FastifyInstance, db: CampusDatabase,
+function registerContacts(app: FastifyInstance, db: CampusDatabase,
   requireUser: (request: FastifyRequest, reviewer?: boolean) => Promise<User>, presence: ReturnType<typeof registerPresence>) {
   app.get<{Querystring:{q?:string}}>('/api/community/find',async (request) => {
     const user = await requireUser(request);
@@ -102,11 +102,17 @@ export function registerCommunity(app: FastifyInstance, db: CampusDatabase,
     if (action === 'block' || action === 'unblock') await presence.refreshBlocks();
     return {ok:true};
   });
+}
 
+export function registerCommunity(app: FastifyInstance, db: CampusDatabase,
+  requireUser: (request: FastifyRequest, reviewer?: boolean) => Promise<User>, presence: ReturnType<typeof registerPresence>,
+  publicOnly = false) {
+  if (!publicOnly) registerContacts(app,db,requireUser,presence);
   app.get<{Querystring:{after?:string;peer?:string}}>('/api/community/messages',async (request) => {
     const user = await requireUser(request);
     const after = messageId(request.query.after ?? '0');
     const peer = request.query.peer ? uuid(request.query.peer) : null;
+    if (peer && publicOnly) throw new ApiError(403,'内测期间仅开放公频。');
     const fields = `SELECT m.id::text,m.sender_id AS "senderId",u.display_name AS name,m.body AS text,m.created_at AS at
       FROM campus_messages m JOIN users u ON u.id=m.sender_id`;
     if (!peer) {
@@ -132,6 +138,7 @@ export function registerCommunity(app: FastifyInstance, db: CampusDatabase,
   app.post('/api/community/messages',async (request,reply) => {
     const user = await requireUser(request);
     const input = body(request), peer = input.peer ? uuid(input.peer) : null;
+    if (peer && publicOnly) throw new ApiError(403,'内测期间仅开放公频。');
     const text = messageText(input.text,peer ? 500 : 100);
     if (peer === user.id) throw new ApiError(400,'请选择其他同学。');
     const id = await db.transaction(async (tx) => {
@@ -161,8 +168,10 @@ export function registerCommunity(app: FastifyInstance, db: CampusDatabase,
         'INSERT INTO campus_messages (sender_id,recipient_id,body) VALUES ($1,$2,$3) RETURNING id::text',[user.id,peer,text]);
       return saved.id;
     });
+    if (!peer) presence.speak(user.id,text);
     return reply.code(201).send({id});
   });
+  if (publicOnly) return;
 
   app.delete<{Params:{id:string}}>('/api/community/conversations/:id',async (request) => {
     const user = await requireUser(request), peer = uuid(request.params.id);
