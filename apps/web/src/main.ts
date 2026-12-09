@@ -4,8 +4,9 @@ import betaNotice from 'virtual:campus-beta-notice';
 import {gateForBuilding, groundHeight, travelKey, type Building, type CampusScene, type Landmark, type Point, type TravelConfig, type TravelPoint} from '../../../packages/contracts/scene';
 import type {BuildingEntrance} from '../../../packages/contracts/entrances';
 import {travelTargets} from '../../../packages/contracts/navigation';
-import { CampusMap } from './map';
-import { makeMinimap } from './minimap';
+import { CampusMap, type FlightEvent } from './map';
+import { campusPlan, drawFlightRoute, makeMinimap } from './minimap';
+import { campusFlightRoute, flightCourseVersion, type FlightResult } from './drone-course';
 import { drawIndoorCourts } from './sports';
 import type { LocalReview } from './review';
 import type { ContributionPanel } from './contribute';
@@ -23,6 +24,11 @@ function element<T extends HTMLElement = HTMLElement>(id: string) {
   const item = document.getElementById(id);
   if (!item) throw new Error(`Missing element ${id}`);
   return item as T;
+}
+
+function renderLinkedText(id: string, value: string) {
+  element(id).replaceChildren(...value.trim().split(/(https:\/\/[^\s<>]+)/g).map(part=>
+    part.startsWith('https://') ? externalLink(part,part) : document.createTextNode(part)));
 }
 
 const search = element<HTMLInputElement>('search');
@@ -51,7 +57,16 @@ let showDemolished = false;
 let travelAdmin: TravelAdmin | undefined;
 let sceneReview: SceneReviewPanel | undefined;
 let model: CampusScene;
-let minimap: ((position?: Point, drone?: Point) => void) | undefined;
+let minimap: ReturnType<typeof makeMinimap> | undefined;
+const flightRoutePoints=campusFlightRoute.map(({point})=>point);
+const flightRankingKey=`sdwh.flight-ranking.${flightCourseVersion}`;
+let flightPilot='访客';
+let flightScores:(FlightResult & {pilot:string})[]=[];
+if (!__CAMPUS_BETA__) try {
+  const saved:unknown=JSON.parse(localStorage.getItem(flightRankingKey) ?? '[]');
+  if (Array.isArray(saved)) flightScores=saved.filter((score)=>
+    typeof score?.pilot==='string' && Number.isFinite(score.seconds) && score.seconds>0 && Number.isFinite(score.speed) && score.speed>0).slice(0,10);
+} catch { /* Rankings remain available in this session. */ }
 let overviewPlaces: (Building|Landmark)[] = [];
 let travelConfig: TravelConfig;
 let travelPoints = new Map<string, TravelPoint>();
@@ -540,7 +555,7 @@ function demolishedSitesVisible() {
 function drawLabels() {
   if (!view) return;
   compass.style.transform = `rotate(${-view.angle}rad)`;
-  minimap?.(view.position,view.dronePoint);
+  minimap?.(view.position,view.dronePoint,flightRoutePoints,view.course.active ? view.course.index : undefined);
   review?.drawMarkers();
   const sitting = element<HTMLButtonElement>('sit-action');
   sitting.textContent = view.seated ? '起身' : '坐下';
@@ -551,8 +566,17 @@ function drawLabels() {
   const travel=element<HTMLSelectElement>('travel-mode');
   travel.value=view.travelMode;
   travel.disabled=view.photographing;
+  const travelHint = {
+    walk:'步行观景，按住 Shift 或双击同一个 WASD 键跑步。', bicycle:'骑行观景，速度比步行稍快。',
+    scooter:'快速通过汽车进不去的较窄路段。', car:'适合在校园的宽路上快速移动。',
+  }[view.travelMode];
+  if (element('travel-mode-hint').textContent!==travelHint) element('travel-mode-hint').textContent=travelHint;
   const flying=view.viewMode==='drone';
-  element('recall-drone').hidden=!view.droneDeployed;
+  element('drone-actions').hidden=!view.droneDeployed;
+  const trail=element('drone-trail');
+  const trailText=view.droneTrail ? '航迹开' : '航迹关';
+  if (trail.textContent!==trailText) trail.textContent=trailText;
+  trail.setAttribute('aria-pressed',String(view.droneTrail));
   element('flight-controls').hidden=!flying || !view.canUseDirectionControls;
   element('walk-controls').hidden=!view.canUseDirectionControls;
   if (flying) {
@@ -567,10 +591,14 @@ function drawLabels() {
   element('touch-movement-help').hidden=view.photographing && !flying;
   const touchHelp=flying ? '方向按钮飞行 · 上升／下降调高度 · 拖动转向' : '方向按钮移动 · 双击方向按钮跑步 · 拖动镜头';
   if (element('touch-movement-help').textContent!==touchHelp) element('touch-movement-help').textContent=touchHelp;
-  const place = entranceInteractionReady() ? nearbyAction(view.nearbyEntrance()) : null;
+  const canInteract=entranceInteractionReady();
+  const talk=canInteract && view.nearFlightHost;
+  const place = canInteract && !talk ? nearbyAction(view.nearbyEntrance()) : null;
   const nearby = element('nearby-entrance');
-  nearby.hidden = !place || flying || !!visitControls?.interacting;
-  if (place) nearby.querySelector('span')!.textContent=primaryActionLabel(place);
+  nearby.hidden = (!talk && !place) || flying || !!visitControls?.interacting;
+  const action=talk ? '与飞行领航员对话' : place ? primaryActionLabel(place) : '';
+  if (nearby.querySelector('span')!.textContent!==action) nearby.querySelector('span')!.textContent=action;
+  drawFlightCourse(view);
   const actions=element('map-interactions');
   actions.hidden=!actions.childElementCount || !entranceInteractionReady() || !!visitControls?.interacting;
   const teleport=actions.querySelector<HTMLElement>('.map-teleport');
@@ -604,6 +632,85 @@ function drawLabels() {
       button.style.setProperty('--photo-line-top',offset < 0 ? '100%' : `${-length}px`);
     }
   }
+}
+
+function drawFlightCourse(map: CampusMap) {
+  const host=map.courseHost, label=element('flight-host-label');
+  const anchor=host && (map.canAct || map.viewMode==='first-person') &&
+    Math.hypot(host.point[0]-map.position[0],host.point[1]-map.position[1])<45 &&
+    map.screenPoint(host.point,host.height+3.15);
+  label.hidden=!anchor || !anchor.visible;
+  if (anchor && anchor.visible) {
+    label.style.left=`${anchor.x}px`;
+    label.style.top=`${anchor.y}px`;
+  }
+  const {course}=map;
+  const countdown=course.countdown;
+  const counter=element('flight-countdown');
+  const number=countdown ? String(countdown) : '';
+  if (counter.textContent!==number) counter.textContent=number;
+  counter.hidden=!countdown;
+  const gate=course.next, drone=map.dronePoint;
+  const hud=element('flight-course-hud'), arrow=element('flight-course-arrow');
+  const target=element('flight-course-target'), metrics=element('flight-course-metrics');
+  hud.hidden=!gate;
+  if (!gate || !drone || map.droneHeight===undefined) return;
+  const [x,north]=[gate.point[0]-drone[0],gate.point[1]-drone[1]];
+  const height=gate.position.y-map.droneHeight;
+  const angle=map.angle-Math.atan2(-x,north);
+  arrow.style.transform=`rotate(${angle}rad)`;
+  const title=`${course.index+1} / ${campusFlightRoute.length} · ${gate.name}`;
+  const text=countdown ? '准备起飞' : `${Math.round(Math.hypot(x,north))} 米 · ${Math.abs(height)<1 ? '高度已对齐' : `${height>0 ? '上升' : '下降'} ${Math.round(Math.abs(height))} 米`} · ${course.seconds.toFixed(1)} 秒`;
+  if (target.textContent!==title) target.textContent=title;
+  if (metrics.textContent!==text) metrics.textContent=text;
+}
+
+function openFlightCourse() {
+  const dialog=element<HTMLDialogElement>('flight-course-dialog');
+  const canvas=element<HTMLCanvasElement>('flight-course-plan');
+  const context=canvas.getContext('2d')!;
+  const plan=campusPlan(model,canvas.width,canvas.height,36,flightRoutePoints);
+  context.drawImage(plan.background,0,0);
+  drawFlightRoute(context,plan.at,flightRoutePoints);
+  element('flight-course-stops').replaceChildren(...campusFlightRoute.map((gate)=>{
+    const stop=document.createElement('li');
+    const altitude='height' in gate ? gate.height-groundHeight(model.terrain,...gate.point) : gate.altitude;
+    stop.textContent=`${gate.name} · 离地约 ${Math.round(altitude)} 米`;
+    return stop;
+  }));
+  dialog.returnValue='';
+  dialog.showModal();
+  return true;
+}
+
+function showFlightEvent(event:FlightEvent) {
+  const dialog=element<HTMLDialogElement>('flight-result-dialog');
+  const title=element('flight-result-title'), details=element('flight-result-details');
+  const ranking=element<HTMLTableElement>('flight-ranking');
+  const rows=ranking.tBodies[0];
+  const time=(seconds:number)=>`${seconds.toFixed(2)} 秒`;
+  const speed=(metres:number)=>`${(metres*3.6).toFixed(1)} 公里/小时`;
+  rows.replaceChildren();
+  ranking.hidden='crash' in event;
+  if ('crash' in event) {
+    title.textContent='你炸机了！';
+    details.textContent=`无人机${event.crash==='water' ? '落入水中' : '撞上了建筑'}，已经收回。${event.racing ? '本场比赛失败。' : ''}`;
+  } else {
+    const {result}=event;
+    title.textContent='飞行完成';
+    const record={...result,pilot:flightPilot};
+    const sorted=[...flightScores,record].sort((a,b)=>a.seconds-b.seconds);
+    const place=sorted.indexOf(record)+1;
+    flightScores=sorted.slice(0,10);
+    if (!__CAMPUS_BETA__) try { localStorage.setItem(flightRankingKey,JSON.stringify(flightScores)); } catch { /* Session records still work. */ }
+    details.textContent=`总用时 ${time(result.seconds)} · 平均速度 ${speed(result.speed)}${place>10 ? ' · 本次未进入前十' : ''}`;
+    for (const [index,entry] of flightScores.entries()) {
+      const row=rows.insertRow();
+      row.toggleAttribute('data-current',entry===record);
+      for (const value of [String(index+1),entry.pilot,time(entry.seconds),speed(entry.speed)]) row.insertCell().textContent=value;
+    }
+  }
+  dialog.showModal();
 }
 
 function entranceInteractionReady() {
@@ -668,6 +775,7 @@ function openPlace(place: Building|Landmark, entrance?: BuildingEntrance, perfor
 function openEntrance(entrance: BuildingEntrance) { return openPlace(entrance.building,entrance); }
 
 function interact(entrance: BuildingEntrance|null) {
+  if (entranceInteractionReady() && view?.nearFlightHost) return openFlightCourse();
   const place=nearbyAction(entrance);
   return place ? openPlace(place,entrance ?? undefined,true) : false;
 }
@@ -736,7 +844,8 @@ function fallback(scene: CampusScene) {
 
 async function start() {
   if (__CAMPUS_BETA__) {
-    element('beta-notice').textContent = betaNotice;
+    renderLinkedText('beta-notice',betaNotice);
+    element('flight-ranking').querySelector('caption')!.textContent='本页临时排行榜';
     element<HTMLDialogElement>('beta-dialog').showModal();
   }
   const params = new URLSearchParams(location.search);
@@ -766,7 +875,7 @@ async function start() {
     view = new CampusMap(host, model, (building) => pickBuilding(building, false), drawLabels,
       (point) => contribution?.pickGround(point) || sceneReview?.pickGround(point) || travelAdmin?.pickGround(point) ||
         (isAdmin && review?.clickGround(point)) || pickInteractiveLandmark(point),
-      interact);
+      interact,showFlightEvent);
     const map=view;
     const summer = element<HTMLButtonElement>('season-summer');
     const winter = element<HTMLButtonElement>('season-winter');
@@ -812,8 +921,9 @@ async function start() {
       void community.then((panel) => panel.account(user ?? null,chatModeration));
       void room?.then((client) => client.account(user?.id ?? null));
       isAdmin = !__CAMPUS_BETA__ && user?.role === 'admin';
-      element('account-status').textContent = '当前用户：'+(user?.displayName || '访客');
-      view?.setPlayerName(user?.displayName || '访客');
+      flightPilot=user?.displayName || '访客';
+      element('account-status').textContent = '当前用户：'+flightPilot;
+      view?.setPlayerName(flightPilot);
       const accountNote = element('account-note');
       accountNote.hidden = false;
       accountNote.textContent = user
@@ -964,11 +1074,25 @@ element('recall-drone').addEventListener('click',()=>{
   view?.recallDrone();
   host.querySelector('canvas')?.focus({preventScroll:true});
 });
+element('drone-trail').addEventListener('click',()=>{
+  view?.toggleDroneTrail();
+  host.querySelector('canvas')?.focus({preventScroll:true});
+});
+const courseDialog=element<HTMLDialogElement>('flight-course-dialog');
+courseDialog.addEventListener('close',()=>{
+  if (courseDialog.returnValue==='start') view?.startFlightCourse();
+  host.querySelector('canvas')?.focus({preventScroll:true});
+});
+element('flight-course-exit').addEventListener('click',()=>{
+  view?.dismissFlightCourse();
+  host.querySelector('canvas')?.focus({preventScroll:true});
+});
+element<HTMLDialogElement>('flight-result-dialog').addEventListener('close',()=>{
+  view?.recallDrone();
+  host.querySelector('canvas')?.focus({preventScroll:true});
+});
 element('about-open').addEventListener('click',()=>element<HTMLDialogElement>('about-dialog').showModal());
-const about=element('about-content');
-for (const part of aboutText.trim().split(/(https:\/\/[^\s<>]+)/g)) {
-  about.append(part.startsWith('https://') ? externalLink(part,part) : document.createTextNode(part));
-}
+renderLinkedText('about-content',aboutText);
 element('header-reset').addEventListener('click', resetMap);
 document.querySelector('.brand')?.addEventListener('click', (event) => {
   event.preventDefault();

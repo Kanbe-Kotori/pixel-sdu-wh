@@ -70,7 +70,22 @@ button:disabled { opacity: .52; cursor: default; }
   background: #f7f7eb; font-size: 12px;
 }
 #camera-mode { flex-basis: 100%; }
-#recall-drone { flex-basis: 100%; }
+.drone-actions { flex-basis: 100%; display:flex; gap:4px; }
+.drone-actions button { flex:1; }
+#drone-trail[aria-pressed="true"] { background:#2b5746; color:#fffaf1; }
+#travel-mode-hint { font-size: 11px; color: var(--muted); }
+.flight-host-label { position:absolute; z-index:1; transform:translate(-50%,-50%); pointer-events:none;
+  background:#284b61; color:#fffaf1; padding:3px 6px; border:1px solid #e5ebd5; border-radius:4px; white-space:nowrap; font-size:11px; }
+.flight-course-hud { position:absolute; z-index:2; top:12px; left:50%; transform:translateX(-50%);
+  max-width:calc(100% - 42px); background:#203e33; color:#faf5e6; border:1px solid #dce0bf; border-radius:6px; padding:6px 8px; }
+.flight-course-hud > div { display:flex; align-items:center; gap:8px; }
+.flight-course-hud strong, .flight-course-hud small { display:block; }
+.flight-course-hud strong { font-size:13px; }
+.flight-course-hud small { font-size:11px; color:#e0eadc; }
+.flight-course-hud button { background:#edebd7; color:#273e33; border:0; border-radius:3px; padding:4px 6px; white-space:nowrap; }
+#flight-course-arrow { display:inline-block; color:#ffd178; font-size:22px; }
+#flight-countdown { position:absolute; z-index:2; left:50%; top:44%; transform:translate(-50%,-50%);
+  color:#fff2c6; text-shadow:0 2px 10px #203e33,0 2px 3px #203e33; font-size:clamp(3.5rem,10vw,7rem); pointer-events:none; }
 #movement-status { margin: 0; max-width: 190px; color: #8b4730; }
 .flight-controls { position: absolute; right: 18px; bottom: 124px; display: flex; align-items: center; gap: 4px; }
 .flight-controls button, .flight-controls output {
@@ -281,6 +296,17 @@ kbd { flex: none; padding: 1px 5px; border: 1px solid #d5d9c9; border-radius: 4p
 }
 .about-dialog { width: min(500px,calc(100vw - 26px)); }
 .about-dialog h2 { margin-top: 0; font-size: 18px; }
+.flight-course-dialog { width:min(600px,calc(100vw - 22px)); max-height:85dvh; }
+.flight-course-dialog h2 { margin:0; font-size:18px; }
+.flight-course-dialog canvas { display:block; width:100%; height:auto; border:1px solid #c2ceb7; border-radius:4px; }
+.flight-course-dialog form { display:flex; justify-content:flex-end; }
+#flight-course-start { background:#2b5746; color:#fffaf1; }
+.flight-result-dialog { width:min(460px,calc(100vw - 22px)); }
+.flight-result-dialog h2 { margin:0; font-size:18px; }
+#flight-ranking { width:100%; border-collapse:collapse; font-size:12px; }
+#flight-ranking caption { text-align:left; font-weight:bold; padding:6px 0; }
+#flight-ranking th, #flight-ranking td { text-align:left; padding:5px; border-bottom:1px solid #d7dfcd; overflow-wrap:anywhere; }
+#flight-ranking tr[data-current] { background:#e1edde; font-weight:bold; }
 #about-content, #beta-notice { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.65; }
 .fallback-message { top: 65px; transform: none; left: 19px; }
 .map-tools { position: absolute; top: 18px; right: 18px; display: grid; gap: 11px; }
@@ -486,5 +512,7 @@ kbd { flex: none; padding: 1px 5px; border: 1px solid #d5d9c9; border-radius: 4p
   .operation-bar { flex-wrap: wrap; gap: 1px; padding: 3px 8px; }
   .walk-controls { right: 9px; bottom: 32px; grid-template: repeat(2, 30px) / repeat(3, 30px); }
   .flight-controls { right: 9px; bottom: 98px; }
+  .flight-course-hud { top:49px; left:8px; transform:none; max-width:calc(100% - 145px); }
+  .drone-actions .camera-button { padding-inline:3px; }
   .social { max-width: 92%; }
 }

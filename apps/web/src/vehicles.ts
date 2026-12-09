@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { VehicleMode } from '../../../packages/contracts/movement';
+import { carModelScale, type VehicleMode } from '../../../packages/contracts/movement';
 
 const rubber = 0x303a3b, metal = 0xc7d0ca, glass = 0x456b80, accents = 0xe6b65e;
 
@@ -33,10 +33,10 @@ function wheel(group: THREE.Group, at: THREE.Vector3Tuple, radius: number, width
 }
 
 // Models use campus metres, with the nose pointing along -Z.
-export function createVehicle(mode: VehicleMode) {
+export function createVehicle(mode: VehicleMode, paint = mode==='car' ? 0xb46a49 : mode==='bicycle' ? 0x2d8b7f : 0x6f89b0) {
   const group = new THREE.Group(), wheels: THREE.Group[] = [];
   if (mode==='car') {
-    const paint = 0xb46a49;
+    group.scale.setScalar(carModelScale);
     box(group,[1.9,.67,3.94],[0,.69,0],paint);
     box(group,[1.52,.71,1.93],[0,1.31,.14],glass);
     box(group,[1.6,.14,1.92],[0,1.72,.14],paint);
@@ -50,7 +50,7 @@ export function createVehicle(mode: VehicleMode) {
     box(group,[1.28,.15,.12],[0,.49,-2.02],rubber);
     box(group,[1.28,.15,.12],[0,.49,2.02],rubber);
   } else {
-    const bicycle = mode==='bicycle', paint = bicycle ? 0x2d8b7f : 0x6f89b0;
+    const bicycle = mode==='bicycle';
     const radius = bicycle ? .5 : .38;
     const front: THREE.Vector3Tuple = [0,radius,-.97], rear: THREE.Vector3Tuple = [0,radius,.97];
     wheels.push(wheel(group,front,radius,bicycle ? .12 : .19),wheel(group,rear,radius,bicycle ? .12 : .19));

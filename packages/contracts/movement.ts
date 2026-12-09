@@ -3,9 +3,11 @@ import type { Point } from './scene.ts';
 export const travelModes = {
   walk: {speed:8, eye:1.65, width:0, length:0},
   bicycle: {speed:12, eye:3.1, width:.85, length:2.8},
-  scooter: {speed:16, eye:3.0, width:1.1, length:3.1},
-  car: {speed:20, eye:1.8, width:2.25, length:4.5},
+  scooter: {speed:19, eye:3.0, width:1.1, length:3.1},
+  car: {speed:29, eye:2.02, width:2.47, length:4.95},
 } as const;
+
+export const carModelScale = 1.10;
 
 export type TravelMode = keyof typeof travelModes;
 export type VehicleMode = Exclude<TravelMode,'walk'>;

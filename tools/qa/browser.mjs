@@ -280,7 +280,7 @@ async function testContribution(browser) {
     await page.waitForFunction(() => document.getElementById('sidebar-tabs').scrollLeft > 0);
     await page.locator('#travel-admin-tab').click();
     const places = page.locator('#travel-admin fieldset');
-    assert.equal(await places.count(),7);
+    assert.equal(await places.count(),8);
     assert.equal(await page.locator('#travel-admin select').count(),0);
     await places.first().locator('.travel-place-heading').click();
     await places.first().getByRole('button',{name:'在地图上选落点'}).click();
@@ -296,7 +296,7 @@ async function testContribution(browser) {
     await page.getByText('已保存地点及传送落点。',{exact:true}).waitFor();
     const published = (await app.inject({method:'GET',url:'/api/travel'})).json();
     assert.equal(published.revision,1);
-    assert.equal(published.points.length,6);
+    assert.equal(published.points.length,7);
     assert.equal(published.points[0].arrival[0],tunedEast);
     const draftBuilding = page.locator('.map-label[data-building="b-w286743242"]');
     await places.first().locator('.travel-place-heading').click();
@@ -681,6 +681,35 @@ try {
   await desktop.keyboard.press('f');
   await (await libraryLink).close();
   assert.equal(await entranceDialog.isVisible(),false);
+  await desktop.locator('#guide-tab').click();
+  await desktop.locator('#search').fill('南校门');
+  await desktop.locator('#place-results').getByRole('button',{name:'传送至南校门',exact:true}).click();
+  await desktop.locator('#nearby-entrance').getByText('与飞行领航员对话').waitFor();
+  await canvas.focus();
+  await desktop.keyboard.press('f');
+  const flightCourse=desktop.getByRole('dialog',{name:'环校园飞行赛'});
+  await flightCourse.getByRole('button',{name:'开始比赛'}).click();
+  await desktop.getByText('1 / 32 · 南门内轴线',{exact:true}).waitFor();
+  const countdown=desktop.locator('#flight-countdown');
+  await countdown.waitFor();
+  await desktop.keyboard.press('Space');
+  await countdown.waitFor({state:'hidden'});
+  await desktop.locator('#drone-trail').click();
+  await desktop.getByRole('button',{name:'航迹开',pressed:true}).waitFor();
+  const altitude=Number.parseInt(await desktop.locator('#flight-altitude').textContent());
+  await desktop.keyboard.down('Space');
+  try {
+    await desktop.waitForFunction(height=>Number.parseInt(document.getElementById('flight-altitude').textContent)>height+2,altitude);
+  } finally { await desktop.keyboard.up('Space'); }
+  const raised=Number.parseInt(await desktop.locator('#flight-altitude').textContent());
+  await desktop.keyboard.down('Shift');
+  try {
+    await desktop.waitForFunction(height=>Number.parseInt(document.getElementById('flight-altitude').textContent)<height-2,raised);
+  } finally { await desktop.keyboard.up('Shift'); }
+  await desktop.locator('#flight-course-exit').click();
+  await desktop.locator('#flight-course-hud').waitFor({state:'hidden'});
+  assert.equal(await desktop.locator('#camera-mode').inputValue(),'default');
+
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, offline: true });
   const portable = await mobile.newPage();
   const external = [];
@@ -879,6 +908,10 @@ try {
       }
     }
   }
+  const narrowFrom=[-176.94,289.41], narrowTo=[-174.8,300.27];
+  const narrowYaw=Math.atan2(narrowFrom[0]-narrowTo[0],narrowTo[1]-narrowFrom[1]);
+  assert.ok(canMoveBetween(narrowFrom,narrowTo,'scooter',narrowYaw,withExterior,walkElevation));
+  assert.ok(!canMoveBetween(narrowFrom,narrowTo,'car',narrowYaw,withExterior,walkElevation));
   for (const [inside,outside] of [
     [[494,252],[501,268]],
     [[480,-128],[504,-128]],

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import type { Pose } from '../../../packages/contracts/community';
-import type { TravelMode, VehicleMode } from '../../../packages/contracts/movement';
+import { carModelScale, type TravelMode, type VehicleMode } from '../../../packages/contracts/movement';
 import { createAvatar,pedestrianScale,poseAvatar } from './avatar';
 import { createVehicle } from './vehicles';
 
 export function nameplateHeight(travel: TravelMode, pose: Pose) {
-  if (travel==='car') return 2.05;
+  if (travel==='car') return 2.05*carModelScale;
   if (travel!=='walk') return 3;
   return pose==='sitting' ? 1.9 : 2.25;
 }
@@ -37,7 +37,8 @@ export class TravelAvatar {
     this.person.position.set(0,riding ? .65 : 0,riding ? mode==='bicycle' ? .25 : .39 : 0);
     poseAvatar(this.person,mode==='bicycle' || mode==='scooter' ? 'sitting' : pose,time);
     if (mode!=='walk') {
-      for (const wheel of this.vehicles.get(mode)!.wheels) wheel.rotation.x -= distance/(mode==='bicycle' ? .5 : .37);
+      const radius=mode==='bicycle' ? .5 : mode==='car' ? .37*carModelScale : .38;
+      for (const wheel of this.vehicles.get(mode)!.wheels) wheel.rotation.x -= distance/radius;
     }
   }
 

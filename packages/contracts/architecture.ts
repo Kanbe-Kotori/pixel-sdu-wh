@@ -12,6 +12,7 @@ export interface FacadeBand {
   subdivisions?: number;
   gap?: number;
   tint?: string;
+  recess?: number;
   arch?: boolean;
   rows?: number;
   step?: number;

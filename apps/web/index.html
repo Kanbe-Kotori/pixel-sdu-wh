@@ -23,8 +23,9 @@
             <button type="button" id="toggle-labels">建筑名称 <span id="labels-state">仅重要建筑</span></button>
             <button type="button" id="toggle-context" aria-label="显示周边建筑" aria-pressed="true">显示周边建筑 <span id="context-state">已开启</span></button>
             <label class="speed-setting" for="travel-mode">出行方式
-              <select id="travel-mode"><option value="walk">走路</option><option value="bicycle">自行车</option><option value="scooter">电动车</option><option value="car">汽车</option></select>
+              <select id="travel-mode" aria-describedby="travel-mode-hint"><option value="walk">走路</option><option value="bicycle">自行车</option><option value="scooter">电动车</option><option value="car">汽车</option></select>
             </label>
+            <small id="travel-mode-hint">步行观景，按住 Shift 或双击同一个 WASD 键跑步。</small>
             <p id="movement-status" role="status" hidden></p>
             <label class="speed-setting" for="run-speed">跑步速度 <output id="run-speed-value" for="run-speed">12 米/秒</output></label>
             <input id="run-speed" type="range" min="9" max="20" step="1" value="12">
@@ -191,6 +192,7 @@
           </section>
         </div>
         <div id="map-labels" class="map-labels"></div>
+        <span id="flight-host-label" class="flight-host-label" hidden>飞行领航员</span>
         <div id="missing-map-markers" class="map-labels"></div>
         <div id="player-labels" class="map-labels"></div>
         <div id="loading" class="map-message" role="status">正在载入校园</div>
@@ -206,7 +208,10 @@
           <select id="camera-mode" aria-label="游览视角" title="游览视角">
             <option value="default">默认视角</option><option value="first-person">第一人称</option><option value="drone">无人机视角</option>
           </select>
-          <button id="recall-drone" class="camera-button" type="button" hidden>收回无人机</button>
+          <div id="drone-actions" class="drone-actions" hidden>
+            <button id="recall-drone" class="camera-button" type="button">收回无人机</button>
+            <button id="drone-trail" class="camera-button" type="button" aria-pressed="false">航迹关</button>
+          </div>
           <button id="north" class="compass" type="button" aria-label="复位方向" title="复位方向"><span>N</span><i id="north-needle"></i></button>
           <div class="tool-group">
             <button id="zoom-in" type="button" aria-label="放大" title="放大">+</button>
@@ -233,6 +238,14 @@
           <button type="button" data-flight="rise">上升</button>
           <button type="button" data-flight="descend">下降</button>
         </div>
+        <section id="flight-course-hud" class="flight-course-hud" aria-label="飞行竞赛" hidden>
+          <div>
+            <span id="flight-course-arrow" aria-hidden="true">↑</span>
+            <div><strong id="flight-course-target" role="status"></strong><small id="flight-course-metrics"></small></div>
+            <button id="flight-course-exit" type="button">退出</button>
+          </div>
+        </section>
+        <strong id="flight-countdown" role="status" aria-atomic="true" hidden></strong>
         <section id="social" class="social" aria-label="聊天室和动作">
           <section id="camera-photo-panel" class="social-panel camera-photo-panel" aria-label="拍照模式" hidden>
             <label><input type="checkbox" id="photo-people" checked> 人物</label>
@@ -281,6 +294,28 @@
         </section>
       </section>
     </main>
+    <dialog id="flight-course-dialog" class="contribution-dialog flight-course-dialog" aria-labelledby="flight-course-title">
+      <h2 id="flight-course-title">环校园飞行赛</h2>
+      <p>我是低空科学与工程学院的飞行领航员。学校正在举办无人机飞行大赛，你也来挑战一圈吧！</p>
+      <p>倒计时结束后起飞。依次穿过金色检查环，蓝色是接下来三道。注意知行会堂南匝道、闻天楼东南门和学1、学2楼间的窄段。</p>
+      <canvas id="flight-course-plan" width="560" height="290" role="img" aria-label="按顺序标出各检查环的航线图"></canvas>
+      <details><summary>查看沿途检查环</summary><ol id="flight-course-stops"></ol></details>
+      <p><kbd>WASD</kbd> 飞行 · <kbd>Space</kbd> 上升 · <kbd>Shift</kbd> 下降 · 拖动转向</p>
+      <form method="dialog">
+        <button value="start" id="flight-course-start">开始比赛</button>
+        <button value="cancel" autofocus>先逛逛</button>
+      </form>
+    </dialog>
+    <dialog id="flight-result-dialog" class="contribution-dialog flight-result-dialog" aria-labelledby="flight-result-title">
+      <h2 id="flight-result-title"></h2>
+      <p id="flight-result-details"></p>
+      <table id="flight-ranking" hidden>
+        <caption>本机排行榜</caption>
+        <thead><tr><th scope="col">名次</th><th scope="col">玩家</th><th scope="col">用时</th><th scope="col">平均速度</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <form method="dialog"><button type="submit" autofocus>确定</button></form>
+    </dialog>
     <dialog id="campus-map-dialog" class="contribution-dialog campus-map-dialog" aria-labelledby="campus-map-title">
       <div class="campus-map-heading"><h2 id="campus-map-title">大地图</h2><form method="dialog"><button type="submit">关闭</button></form></div>
       <div id="campus-map-viewport" class="campus-map-viewport">
@@ -297,7 +332,9 @@
     <dialog id="about-dialog" class="contribution-dialog about-dialog" aria-labelledby="about-title">
       <h2 id="about-title">关于像素崴砖</h2>
       <div id="about-content"></div>
-      <p>建筑窗洞几何参考 Campus Open Suite，地图使用像素崴砖的低面数实现。Copyright © 2026 Campus Open Suite 发起人及核心维护团队。<a href="https://github.com/chuqidai-dev/campus-open-suite" target="_blank" rel="noopener">上游项目</a> · <a href="https://github.com/Kanbe-Kotori/pixel-sdu-wh" target="_blank" rel="noopener">像素崴砖源码</a></p>
+      <p><a href="https://github.com/Kanbe-Kotori/pixel-sdu-wh" target="_blank" rel="noopener">像素崴砖开源仓库 · GitHub</a></p>
+      <p>项目灵感来自 HiBUAA（数字北航）。建筑窗洞几何参考 HiBUAA 作者开源的 <a href="https://github.com/chuqidai-dev/campus-open-suite" target="_blank" rel="noopener">Campus Open Suite</a>，地图使用像素崴砖的低面数实现。Copyright © 2026 Campus Open Suite 发起人及核心维护团队。</p>
+      <p>友情链接 <a href="https://hibuaa.com/" target="_blank" rel="noopener">HiBUAA · hibuaa.com</a><br>HiBUAA QQ 群 1137850001</p>
       <form method="dialog"><button type="submit">关闭</button></form>
     </dialog>
     <dialog id="beta-dialog" class="contribution-dialog about-dialog" aria-labelledby="beta-title">
@@ -317,7 +354,7 @@
         <span class="desktop-help" id="ground-help"><kbd>WASD</kbd> 移动 · 双击同一移动键或按住 <kbd>Shift</kbd> 跑步 · <kbd>F</kbd> 地点交互</span>
         <span class="desktop-help" id="first-person-help" hidden><kbd>WASD</kbd> 移动 · 拖动环视 · 双击同一移动键或按住 <kbd>Shift</kbd> 跑步 · <kbd>F</kbd> 地点交互</span>
         <span id="camera-photo-help" hidden>拍照模式 · 拖动、缩放或切换视角构图</span>
-        <span class="desktop-help" id="flight-help" hidden><kbd>WASD</kbd> 飞行 · <kbd>Space</kbd> 上升 · <kbd>C</kbd> 下降 · 拖动转向 · <kbd>Esc</kbd> 返回角色视角</span>
+        <span class="desktop-help" id="flight-help" hidden><kbd>WASD</kbd> 飞行 · <kbd>Space</kbd> 上升 · <kbd>Shift</kbd> 下降 · 拖动转向 · <kbd>Esc</kbd> 返回角色视角</span>
         <span class="touch-help" id="touch-movement-help">方向按钮移动 · 双击方向按钮跑步 · 拖动镜头</span>
         <button type="button" id="campus-map-open" aria-haspopup="dialog"><kbd>M</kbd> 大地图</button>
         <span class="desktop-help" id="ground-camera-help">左键拖动镜头 · 右键拖动旋转与俯仰 · 滚轮缩放</span>

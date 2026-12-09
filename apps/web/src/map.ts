@@ -8,12 +8,18 @@ import type { Motion } from '../../../packages/contracts/community';
 import { travelModes,type Direction,type ViewMode,type TravelMode } from '../../../packages/contracts/movement';
 import { DroneFlight } from './drone';
 import { nameplateHeight } from './travel-avatar';
+import { createAvatar } from './avatar';
+import { FlightCourse, flightHostPoint, type FlightResult } from './drone-course';
+import { createFlightCollision, type DroneCrash } from './flight-collision';
+import { createWalkElevation } from '../../../packages/contracts/navigation';
 
 const defaultYaw = -0.52;
 const defaultPitch = 0.86;
 const minimumSpan = 25;
 const maximumSpan = 2500;
 const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+export type FlightEvent = {result:FlightResult} | {crash:DroneCrash; racing:boolean};
 
 export class CampusMap {
   private readonly renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -23,6 +29,8 @@ export class CampusMap {
   private previousView = {yaw:defaultYaw,pitch:defaultPitch};
   private flightView?: {yaw:number;pitch:number;fov:number};
   private drone?: DroneFlight;
+  readonly course: FlightCourse;
+  readonly courseHost?: {point:Point; height:number};
   private readonly movementLocks = new Set<'map'|'interaction'|'photo'>();
   private photo?: { people:boolean; drone:boolean };
   private remoteAvatars?: THREE.Group;
@@ -71,6 +79,7 @@ export class CampusMap {
     private readonly afterDraw: () => void,
     private readonly onGround: (point: Point) => boolean,
     private readonly onInteract: (entrance: BuildingEntrance | null) => boolean,
+    private readonly onFlightEvent: (event:FlightEvent)=>void,
   ) {
     this.renderer.setPixelRatio(Math.min(1.65, window.devicePixelRatio));
     this.renderer.domElement.tabIndex = 0;
@@ -80,6 +89,8 @@ export class CampusMap {
     this.photoArrow.hidden = true;
     host.append(this.renderer.domElement,this.photoArrow);
     this.world = createWorld(model);
+    this.course=new FlightCourse(model);
+    this.world.scene.add(this.course.marker);
     this.world.scene.add(this.selectedOutline);
     this.world.scene.add(this.markerGroup);
     this.world.scene.add(this.photoGroup);
@@ -93,6 +104,14 @@ export class CampusMap {
       this.render();
     });
     this.world.scene.add(this.walker.avatar);
+    const hostPoint=flightHostPoint(model);
+    if (hostPoint && this.walker.permits(hostPoint)) {
+      this.courseHost={point:hostPoint,height:createWalkElevation(model)(hostPoint)};
+      const guide=createAvatar(true);
+      guide.position.set(hostPoint[0],this.courseHost.height,-hostPoint[1]);
+      guide.rotation.y=Math.PI;
+      this.world.scene.add(guide);
+    }
     this.setPlayerName('访客');
     const west = Math.min(...model.boundary.map((p) => p[0]));
     const east = Math.max(...model.boundary.map((p) => p[0]));
@@ -275,10 +294,18 @@ export class CampusMap {
   get droneDeployed() { return this.drone?.deployed ?? false; }
   get dronePoint() { return this.drone?.deployed ? this.drone.point : undefined; }
   get droneAltitude() { return this.drone?.deployed ? this.drone.altitude : undefined; }
+  get droneHeight() { return this.drone?.deployed ? this.drone.position.y : undefined; }
+  get droneTrail() { return this.drone?.trail.visible ?? false; }
+  get nearFlightHost() {
+    const host=this.courseHost;
+    return this.canAct && !!host && Math.hypot(host.point[0]-this.position[0],host.point[1]-this.position[1])<9;
+  }
   get canAct() { return !this.movementLocks.size && !this.flat && this.mode!=='drone' && this.walker.mode==='walk'; }
   get photographing() { return !!this.photo; }
 
-  private get canMoveDrone() { return !this.movementLocks.has('map') && !this.movementLocks.has('interaction'); }
+  private get canMoveDrone() {
+    return !this.course.countdown && !this.movementLocks.has('map') && !this.movementLocks.has('interaction');
+  }
 
   get canUseDirectionControls() {
     return !this.flat && (this.mode==='drone' ? this.canMoveDrone : !this.movementLocks.size);
@@ -319,6 +346,7 @@ export class CampusMap {
     this.walker.release();
     if (this.mode==='default') this.previousView={yaw:this.yaw,pitch:this.pitch};
     if (this.mode==='drone') {
+      if (this.course.active) this.course.clear();
       this.flightView={yaw:this.yaw,pitch:this.pitch,fov:this.perspective.fov};
       this.drone?.hover();
     }
@@ -333,8 +361,19 @@ export class CampusMap {
       this.perspective.fov=62;
     } else {
       if (!this.drone) {
-        this.drone=new DroneFlight(this.model,()=>this.yaw,()=>this.render());
-        this.world.scene.add(this.drone.model);
+        this.drone=new DroneFlight(this.model,createFlightCollision(this.model,this.world.groups),()=>this.yaw,()=>{
+          const result=this.course.update(this.drone!.position);
+          if (result) {
+            this.drone!.hover();
+            this.onFlightEvent({result});
+          }
+          this.render();
+        },(crash)=>{
+          const racing=this.course.active;
+          this.recallDrone();
+          this.onFlightEvent({crash,racing});
+        });
+        this.world.scene.add(this.drone.model,this.drone.trail);
       }
       const flight=this.flightView ?? {yaw:this.yaw,pitch:.52,fov:62};
       this.yaw=flight.yaw;
@@ -354,6 +393,30 @@ export class CampusMap {
     if (this.mode==='drone') this.reset();
     this.drone.recall();
     this.flightView=undefined;
+    this.render();
+  }
+
+  toggleDroneTrail() {
+    if (!this.drone?.deployed) return;
+    this.drone.toggleTrail();
+    this.render();
+  }
+
+  startFlightCourse() {
+    if (!this.nearFlightHost || !this.setViewMode('drone')) return false;
+    const drone=this.drone!, host=this.courseHost!.point;
+    drone.launch([host[0]-17.2,host[1]-4.8]);
+    this.yaw=0;
+    this.pitch=.22;
+    this.perspective.fov=62;
+    this.course.start(drone.position);
+    this.render();
+    return true;
+  }
+
+  dismissFlightCourse() {
+    if (this.course.active) this.recallDrone();
+    this.course.clear();
     this.render();
   }
 
@@ -447,6 +510,7 @@ export class CampusMap {
   }
 
   resetDirection() {
+    if (this.course.countdown) return;
     this.yaw = this.flat ? 0 : defaultYaw;
     this.render();
   }
@@ -456,19 +520,20 @@ export class CampusMap {
   }
 
   rotate(angle = Math.PI / 5) {
-    if (this.flat) return;
+    if (this.flat || this.course.countdown) return;
     this.yaw = (this.yaw + angle) % (Math.PI * 2);
     this.render();
   }
 
   tilt(delta: number) {
-    if (this.flat) return;
-    const [minimum,maximum] = this.mode==='first-person' ? [-1.18,1.18] : this.mode==='drone' ? [.12,1.28] : [.24,1.42];
+    if (this.flat || this.course.countdown) return;
+    const [minimum,maximum] = this.mode==='first-person' ? [-1.18,1.18] : this.mode==='drone' ? [-.6,1.28] : [.24,1.42];
     this.pitch = THREE.MathUtils.clamp(this.pitch + delta,minimum,maximum);
     this.render();
   }
 
   zoom(factor: number, cursor?: [number, number]) {
+    if (this.course.countdown) return;
     if (this.mode!=='default') {
       this.perspective.fov=THREE.MathUtils.clamp(this.perspective.fov*factor,32,88);
       this.render();
@@ -621,7 +686,9 @@ export class CampusMap {
       if (this.mode==='drone') {
         const point=this.drone!.position;
         camera.position.copy(point).add(new THREE.Vector3(x*12,y*12+1.8,z*12));
-        camera.lookAt(point.x-x*2,point.y-.25,point.z-z*2);
+        if (this.pitch<0) camera.position.y=Math.max(camera.position.y,
+          groundHeight(this.model.terrain,camera.position.x,-camera.position.z)+1.35);
+        camera.lookAt(point.x-x*2,point.y-.25+Math.max(0,-this.pitch)*7,point.z-z*2);
       } else {
         const eye=travelModes[this.walker.mode].eye-(this.walker.seated ? .7 : 0);
         camera.position.copy(this.avatarAnchor).add(new THREE.Vector3(0,eye,0));
@@ -797,7 +864,11 @@ export class CampusMap {
           event.preventDefault();
           return;
         }
-        if (this.canMoveDrone && this.drone?.handleKey(event.key,true)) {
+        if (this.course.countdown) {
+          event.preventDefault();
+          return;
+        }
+        if (!event.repeat && this.canMoveDrone && this.drone?.handleKey(event.key,true)) {
           event.preventDefault();
           return;
         }
@@ -818,9 +889,10 @@ export class CampusMap {
         q: () => this.rotate(-0.2), e: () => this.rotate(0.2),
         '+': () => this.zoom(0.8), '=': () => this.zoom(0.8), '-': () => this.zoom(1.25),
       };
-      if (actions[event.key]) {
+      const action=actions[event.key.toLowerCase()];
+      if (action) {
         event.preventDefault();
-        actions[event.key]();
+        action();
       }
     });
     window.addEventListener('keyup',(event)=>{

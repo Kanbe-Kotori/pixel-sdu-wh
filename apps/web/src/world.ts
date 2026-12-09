@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createParkedVehicles } from './parked-vehicles';
 import {treeGeometry, type TreeForm} from './trees';
 import {
   groundHeight, insideRing, type Building, type CampusScene, type Point, type Polygon,
@@ -620,6 +621,6 @@ export function createWorld(model: CampusScene) {
   const doors = createEntranceMesh(model);
   const groups = createBuildings(model,doors.entrances);
   scene.add(terrain, createSurfaces(model), createRoads(model), createGroundDetails(model), createStreetDetails(model,seasonal),
-    createBuildingShadows(model), ...groups.map((group) => group.mesh), doors.mesh, createFixtures(model), createTrees(model,seasonal));
+    createBuildingShadows(model), ...groups.map((group) => group.mesh), doors.mesh, createFixtures(model), createTrees(model,seasonal), createParkedVehicles(model));
   return { scene, groups, terrain, doors, setWinter: (winter: boolean) => seasonal.forEach(apply => apply(winter)) };
 }

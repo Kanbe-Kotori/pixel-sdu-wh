@@ -94,7 +94,6 @@ function recessedFacade(
   wall:Color, glass:Color, light:number, portals:WallRect[], finFloors:number,
 ) {
   const length = closeTo(a,b);
-  const depth = spec.recess!;
   const height = walls.high - base;
   const flip = !samePoint(a,spec.edge[0]);
   const at = (u:number,y:number,offset = 0) => {
@@ -114,7 +113,7 @@ function recessedFacade(
     return Array.from({length:count},(_unused,i)=>({
       left:left+i*width+margin, right:left+(i+1)*width-margin,
       low:base+band.bottom*height, high:base+band.top*height,
-      tint, panes, arch:band.arch,
+      tint, panes, arch:band.arch, depth:band.recess ?? spec.recess!,
     }));
   });
   const solidBands = [{left:0,right:1,tint:wall}];
@@ -137,6 +136,7 @@ function recessedFacade(
   const mullion = glass.clone().multiplyScalar(.69);
   const sillTint = wall.clone().multiplyScalar(1.05);
   for (const [index,opening] of openings.entries()) {
+    const {depth}=opening;
     const blocked = portals.concat(openings.slice(index+1)).filter(other =>
       other.left<opening.right && other.right>opening.left && other.low<opening.high && other.high>opening.low);
     for (const window of subtractOpenings(opening,blocked)) {
