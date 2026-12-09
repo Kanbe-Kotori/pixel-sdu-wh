@@ -27,7 +27,7 @@ export interface Building {
   heightSource: 'osm' | 'osm_levels' | '3d_globfp' | 'estimate' | 'photo_estimate' | 'imagery_estimate' | 'reviewed' | 'reviewed_levels';
   campus: boolean;
   levels: number | null;
-  updated: string | null;
+  updated?: string | null;
   landmark: string | null;
   aliases?: string[];
   namesSource?: string;
@@ -71,7 +71,7 @@ export interface Terrace {
   height: number;
   outline: Point[];
   color: string;
-  paving?: 'stone' | 'turf' | 'timber';
+  paving?: 'stone' | 'turf' | 'timber' | 'brick';
   overWater?: boolean;
   slab?: number;
 }
@@ -88,14 +88,33 @@ export interface SiteStairs {
   lowerEdge?: Point[];
   tint?: string;
   open?: boolean;
-  handrail?: boolean;
+  handrail?: boolean | string;
+}
+
+export interface SiteRamp {
+  from: Point;
+  to: Point;
+  width: number;
+  startHeight: number;
+  endHeight: number;
+}
+
+export type WalkwayPoint = [east: number, north: number, height: number];
+
+export interface SiteWalkway {
+  id: string;
+  points: WalkwayPoint[];
+  width: number;
+  color: string;
+  paving: 'turf' | 'stone' | 'brick';
+  stoneEdge?: 'left' | 'right';
 }
 
 export interface StreetDetails {
   roads: Record<string, {width: number; sidewalk: number; centerLine?: boolean; edgeLines?: boolean; fourLanes?: boolean}>;
   coveredRoads: string[];
-  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting' | 'mulch' | 'dormant' | 'clinker' | 'blue-rubber'; rise: number; hedgeHeight?: number}[];
-  curbs: {points: Point[]; width: number; height: number; base: number; masonry?: boolean}[];
+  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting' | 'ornamental-grass' | 'mulch' | 'dormant' | 'clinker' | 'blue-rubber' | 'gravel'; rise: number; hedgeHeight?: number; walkable?: boolean}[];
+  curbs: {points: Point[]; width: number; height: number; base: number; masonry?: boolean; taper?: number}[];
   crossings: {from: Point; to: Point; width: number; rise?: number}[];
   diamondLines: {from: Point; to: Point; size: number; rise: number}[];
   markings?: {from: Point; to: Point; width: number; rise: number; tint: string}[];
@@ -130,8 +149,10 @@ export interface CampusScene {
   site?: {
     terraces: Terrace[];
     stairs: SiteStairs[];
-    railings?: {points: Point[]; floor?: number; courtScreen?: boolean; timber?:string}[];
-    stonePaths?: {points: Point[]; spacing: number; width: number; shape?: 'round' | 'paired'}[];
+    ramps?: SiteRamp[];
+    walkways?: SiteWalkway[];
+    railings?: {points: Point[]; floor?: number; endFloor?: number; floors?: number[]; courtScreen?: boolean; timber?:string}[];
+    stonePaths?: {points: Point[]; spacing: number; width: number; shape?: 'round' | 'paired' | 'paired-round'}[];
     waterPlants?: {lakeId: string; center: Point; size: Point}[];
     treeRows: {points: Point[]; spacing: number; type: 'deciduous' | 'conifer' | 'hedge' | 'street-tree' | 'pine' | 'pollard' | 'topiary' | 'winter-tree'; pit?: boolean | 'grate'; size?: number}[];
   };

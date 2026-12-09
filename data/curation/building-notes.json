@@ -14,20 +14,22 @@
     "osm:way/286755081", "osm:way/286755114", "osm:way/286742659", "osm:way/286743148",
     "osm:way/286742281", "osm:way/286743056", "osm:way/287735452", "osm:way/286742065",
     "osm:way/286742704", "osm:way/426074642", "osm:way/426074847",
-    "osm:way/424022704", "osm:way/155223629", "osm:way/286742827"
+    "osm:way/424022704", "osm:way/155223629", "osm:way/286742827",
+    "osm:way/286742080", "osm:way/286742865", "osm:way/288426792", "osm:way/288426855",
+    "osm:way/288426814", "osm:way/288426890", "osm:way/288427196", "osm:way/288427296"
   ],
   "buildings": {
     "osm:way/426074642": { "partOf": "b-w426074847", "roofColor": "#85816f" },
-    "osm:way/424022704": { "roofColor": "#8a8c77" },
-    "osm:way/286742080": { "roofColor": "#7a7e77" },
+    "osm:way/424022704": { "name": "供电站", "roofColor": "#8a8c77", "source": "人工核对，2026-12-09" },
+    "osm:way/286742080": { "name": "金工实习楼", "roofColor": "#85746e", "source": "人工核对，2026-12-09" },
     "osm:way/286742102": { "roofColor": "#858781" },
-    "osm:way/286742865": { "roofColor": "#9f6557" },
+    "osm:way/286742865": { "name": "海洋生物综合实验室", "roofColor": "#9f6557", "source": "人工核对，2026-12-09" },
     "osm:way/288426792": { "roofColor": "#a46d62" },
-    "osm:way/288426814": { "roofColor": "#9a8879" },
-    "osm:way/288426855": { "roofColor": "#9a796a" },
-    "osm:way/288426890": { "roofColor": "#978677" },
-    "osm:way/288427196": { "roofColor": "#9b7964" },
-    "osm:way/288427296": { "roofColor": "#a3735d" },
+    "osm:way/288426814": { "partOf": "b-w287735452", "roofColor": "#9a8879", "source": "人工核对，2026-12-09" },
+    "osm:way/288426855": { "name": "后勤管理处楼群", "roofColor": "#9a796a", "source": "人工核对，2026-12-09" },
+    "osm:way/288426890": { "partOf": "b-w287735452", "roofColor": "#978677", "source": "人工核对，2026-12-09" },
+    "osm:way/288427196": { "partOf": "b-w288426855", "roofColor": "#9b7964", "source": "人工核对，2026-12-09" },
+    "osm:way/288427296": { "partOf": "b-w288426855", "roofColor": "#a3735d", "source": "人工核对，2026-12-09" },
     "osm:way/426074847": {
       "footprintNeedsReview": true,
       "description": "西侧经架空低廊与南侧艺术楼相连。轮廓细部与连接段标高待现场核实。"

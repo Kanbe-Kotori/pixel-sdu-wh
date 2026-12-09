@@ -768,6 +768,17 @@ async function start() {
         (isAdmin && review?.clickGround(point)) || pickInteractiveLandmark(point),
       interact);
     const map=view;
+    const summer = element<HTMLButtonElement>('season-summer');
+    const winter = element<HTMLButtonElement>('season-winter');
+    const setSeason = (isWinter: boolean) => {
+      summer.setAttribute('aria-pressed',String(!isWinter));
+      winter.setAttribute('aria-pressed',String(isWinter));
+      map.setWinter(isWinter);
+      try { localStorage.setItem('sdwh.season',isWinter ? 'winter' : 'summer'); } catch { /* Session preference still works. */ }
+    };
+    summer.addEventListener('click',() => setSeason(false));
+    winter.addEventListener('click',() => setSeason(true));
+    try { if (localStorage.getItem('sdwh.season') === 'winter') setSeason(true); } catch { /* Summer is the default. */ }
     visitControls=bindVisitControls(map,model,()=>travelConfig.points,(point)=>{
       if (!map.canLand(point.arrival) || map.photographing) return false;
       if (map.viewMode==='drone') map.setViewMode('default');

@@ -15,13 +15,16 @@ const finishes: Record<Material, {tones: string[]; seam: string; cell: number; p
   brick: {tones: ['#995f4b','#a36a54','#98664f','#a56a55'], seam: '#825745', cell: 16, period: 1.55},
   turf: {tones: ['#859764','#819361','#8e9c6c','#798b58'], seam: '#859764', cell: 8, period: 6.4},
   mulch: {tones: ['#8e7c60','#81745a','#9a8867','#75694f'], seam: '#8e7c60', cell: 4, period: 5.4},
+  gravel: {tones: ['#666761','#95948a','#535650','#afab9f'], seam: '#666761', cell: 4, period: 1.85},
   planting: {tones: ['#687b4e','#798854','#86965e','#5d7147'], seam: '#687b4e', cell: 8, period: 4.2},
+  'ornamental-grass': {tones: ['#b57e84','#c38d94','#a6747b','#85745a'], seam: '#997e71', cell: 8, period: 3.1},
   asphalt: {tones: ['#515956','#535b58','#555c59','#4f5754'], seam: '#535b58', cell: 4, period: 3.6},
   relief: {tones: ['#b5a07d','#bca884','#c4af8b','#baa481'], seam: '#9c886a', cell: 16, period: 17},
 };
 
-function pavingMaterial(kind: Material) {
-  const {tones,seam,cell} = finishes[kind];
+function pavingMaterial(kind: Material, palette = kind) {
+  const {tones,seam} = finishes[palette];
+  const {cell} = finishes[kind];
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 64;
   const context = canvas.getContext('2d')!;
@@ -47,7 +50,7 @@ function pavingMaterial(kind: Material) {
       context.fillStyle=tones[(1+y/cell)%4];
       context.fillRect(split+1,y,63-split,cell-1);
     }
-  } else if (kind === 'planting') {
+  } else if (kind === 'planting' || kind === 'ornamental-grass') {
     for (let y=0;y<64;y+=8) {
       for (let x=0;x<64;x+=8) {
         const shift = (Math.imul(x+13,8831)^Math.imul(y+7,1531)) >>> 8;
@@ -55,7 +58,7 @@ function pavingMaterial(kind: Material) {
         context.fillRect(x+(shift%3),y+(shift%2),5+(shift%2),4);
       }
     }
-  } else if (kind === 'asphalt' || kind === 'turf' || kind === 'dormant' || kind === 'mulch' || kind === 'blue-rubber') {
+  } else if (kind === 'asphalt' || kind === 'turf' || kind === 'dormant' || kind === 'mulch' || kind === 'blue-rubber' || kind === 'gravel') {
     for (let y = 0; y < 64; y++) {
       for (let x = 0; x < 64; x++) {
         const hash = Math.imul(x + 1, 15485863) ^ Math.imul(y + 7, 7297);
@@ -86,8 +89,13 @@ function pavingMaterial(kind: Material) {
   return new THREE.MeshBasicMaterial({map: texture, side: THREE.DoubleSide});
 }
 
-export function texturedPaving(mesh: MeshBuilder, kind: Material) {
-  const surface = mesh.mesh(pavingMaterial(kind));
+export function texturedPaving(mesh: MeshBuilder, kind: Material, seasonal?: ((winter: boolean) => void)[]) {
+  const summer = pavingMaterial(kind,kind === 'dormant' && seasonal ? 'turf' : kind);
+  const surface = mesh.mesh(summer);
+  if (seasonal && (kind === 'turf' || kind === 'planting' || kind === 'dormant' || kind === 'ornamental-grass')) {
+    const dormant = pavingMaterial(kind,kind === 'planting' ? 'mulch' : 'dormant');
+    seasonal.push(winter => { surface.material = winter ? dormant : summer; });
+  }
   const positions = surface.geometry.getAttribute('position');
   const uv = new Float32Array(positions.count * 2);
   const period = finishes[kind].period;
@@ -101,7 +109,7 @@ export function texturedPaving(mesh: MeshBuilder, kind: Material) {
   return surface;
 }
 
-export function addCurb(mesh: MeshBuilder, scene: CampusScene, a: Point, b: Point, width: number, base: number, height: number, finish?: string) {
+export function addCurb(mesh: MeshBuilder, scene: CampusScene, a: Point, b: Point, width: number, base: number, height: number | [number,number], finish?: string) {
   const topColor = finish ? new THREE.Color(finish) : color(0xb9b6aa);
   const faceColor = finish ? topColor.clone().multiplyScalar(.76) : color(0x8f8c81);
   const segments = Math.ceil(closeTo(a,b) / 2);
@@ -110,7 +118,8 @@ export function addCurb(mesh: MeshBuilder, scene: CampusScene, a: Point, b: Poin
     const corners = stroke(from,to,width);
     if (!corners.length) continue;
     const levels = corners.map(point => groundHeight(scene.terrain,...point) + base);
-    const top = corners.map((point,i) => vertex(point, levels[i] + height));
+    const heightAt = (t: number) => typeof height === 'number' ? height : THREE.MathUtils.lerp(...height,t);
+    const top = corners.map((point,i) => vertex(point, levels[i] + heightAt((index+(i===1||i===2?1:0))/segments)));
     mesh.quad(top[0],top[1],top[2],top[3],topColor);
     for (const [left,right] of [[0,1],[2,3]]) {
       mesh.quad(vertex(corners[left],levels[left]),vertex(corners[right],levels[right]),top[right],top[left],faceColor);
@@ -118,14 +127,16 @@ export function addCurb(mesh: MeshBuilder, scene: CampusScene, a: Point, b: Poin
   }
 }
 
-export function createStreetDetails(scene: CampusScene) {
+export function createStreetDetails(scene: CampusScene, seasonal: ((winter: boolean) => void)[]) {
   const group = new THREE.Group();
   const data = scene.streets;
   if (!data) return group;
   const meshes = new Map<Material, MeshBuilder>();
+  const hedgeTops = new MeshBuilder();
+  const planterTops = new MeshBuilder();
   const mesh = new MeshBuilder();
-  function pave(outline: Point[], material: Material, rise: number) {
-    let mesh = meshes.get(material);
+  function pave(outline: Point[], material: Material, rise: number, clippedHedge = false) {
+    let mesh = clippedHedge ? hedgeTops : meshes.get(material);
     if (!mesh) {
       mesh = new MeshBuilder();
       meshes.set(material,mesh);
@@ -134,7 +145,7 @@ export function createStreetDetails(scene: CampusScene) {
     for (const face of triangulate([[...outline,outline[0]]])) paint([...face],rise,color(0xffffff));
   }
   for (const {outline,material,rise,hedgeHeight = 0} of data.surfaces) {
-    pave(outline,material,rise+hedgeHeight);
+    pave(outline,material,rise+hedgeHeight,hedgeHeight > 0);
     if (!hedgeHeight) continue;
     for (const [i,a] of outline.entries()) {
       const b = outline[(i+1)%outline.length];
@@ -165,14 +176,19 @@ export function createStreetDetails(scene: CampusScene) {
     }
   }
   for (const [kind,mesh] of meshes) {
-    group.add(texturedPaving(mesh,kind));
+    group.add(texturedPaving(mesh,kind,seasonal));
   }
+  if (hedgeTops.count) group.add(texturedPaving(hedgeTops,'planting'));
   const paint = groundPainter(mesh,scene.terrain);
-  for (const {points,width,base,height,masonry} of data.curbs) {
+  for (const {points,width,base,height,masonry,taper} of data.curbs) {
+    const distances = [0];
+    if(taper) for(let i=1;i<points.length;i++) distances.push(distances[i-1]+closeTo(points[i-1],points[i]));
+    const length = distances[distances.length-1];
+    const heightAt = (distance: number) => height*Math.min(1,Math.min(distance,length-distance)/(taper ?? 1));
     for (let i = 1; i < points.length; i++) {
       const a=points[i-1], b=points[i];
       if (!masonry) {
-        addCurb(mesh,scene,a,b,width,base,height);
+        addCurb(mesh,scene,a,b,width,base,taper?[heightAt(distances[i-1]),heightAt(distances[i])]:height);
         continue;
       }
       const length = closeTo(a,b);
@@ -193,17 +209,18 @@ export function createStreetDetails(scene: CampusScene) {
   for (const {from,to,width,rise,tint} of data.markings ?? []) {
     paint(stroke(from,to,width),rise,new THREE.Color(tint));
   }
+  const paintPlanter = groundPainter(planterTops,scene.terrain);
   for (const {at,radius,base,height,rim,square} of data.planters ?? []) {
     const ring: Point[] = square ? [[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([x,y]) => [at[0]+x*radius,at[1]+y*radius]) : Array.from({length:17},(_,index): Point => {
       const angle = index*Math.PI/8;
       return [at[0]+Math.cos(angle)*radius,at[1]+Math.sin(angle)*radius];
     });
-    const turf = color(0x87925d);
     for (let index=1;index<ring.length;index++) {
-      paint([at,ring[index-1],ring[index]],base+height-.03,turf);
+      paintPlanter([at,ring[index-1],ring[index]],base+height-.03,color(0xffffff));
       addCurb(mesh,scene,ring[index-1],ring[index],.42,base,height,rim);
     }
   }
+  if (planterTops.count) group.add(texturedPaving(planterTops,'planting',seasonal));
   for (const {from,to,width,rise=1.066} of data.crossings) {
     const length = closeTo(from,to);
     const stripes = Math.max(1,Math.floor(length/.88));

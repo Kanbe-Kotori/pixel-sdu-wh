@@ -70,11 +70,13 @@ class RebuildTest(unittest.TestCase):
             for filename in ["scene.json", "quality.json", "building-ids.json"]:
                 self.assertEqual((left / filename).read_bytes(), (right / filename).read_bytes())
             quality = json.loads((left / "quality.json").read_bytes())
-            self.assertEqual((quality["buildings"], quality["inCampus"], quality["ownershipMatches"]), (629, 67, 25))
+            self.assertEqual((quality["buildings"], quality["inCampus"], quality["ownershipMatches"]), (630, 68, 25))
             self.assertEqual(len(quality["repairedElevations"]), 5)
             self.assertEqual(quality["missingGeometry"], [])
             scene = json.loads((left / "scene.json").read_bytes())
             buildings = scene["buildings"]
+            cover = scene["groundCover"]["rows"]
+            self.assertEqual(set("".join(cover)), {".", "w"})
             self.assertEqual(quality["buildingNotes"], 39)
             self.assertEqual(sum("roofColor" in building for building in buildings), 12)
             by_source = {building["sourceId"]: building for building in buildings}
@@ -83,9 +85,18 @@ class RebuildTest(unittest.TestCase):
             self.assertEqual(by_source["osm:way/286742960"]["name"], "风雨操场")
             self.assertNotIn("风雨操场", by_source["osm:way/426074847"].get("aliases", []))
             self.assertEqual(quality["campusHeightSources"], {
-                "3d_globfp": 4, "estimate": 14, "osm_levels": 2, "photo_estimate": 47,
+                "3d_globfp": 4, "estimate": 3, "osm_levels": 2, "photo_estimate": 59,
             })
-            self.assertEqual(sum(building.get("checked", False) for building in buildings), 57)
+            self.assertEqual(sum(building.get("checked", False) for building in buildings), 66)
+            for parent, parts in {
+                "b-w287735452": ("288426814", "288426890"),
+                "b-w288426855": ("288427196", "288427296"),
+            }.items():
+                for part in parts:
+                    wing = by_source["osm:way/" + part]
+                    self.assertEqual(wing["partOf"], parent)
+                    self.assertNotIn("duplicateOf", wing)
+                    self.assertTrue(wing["model"]["volumes"])
             self.assertEqual(by_source["osm:way/286743132"]["name"], "学2")
             dorms = [by_source[f"osm:way/{id}"] for id in (286743099, 286743132)]
             self.assertTrue(all(len(building["polygons"]) == 2 and building["area"] > 1000 for building in dorms))

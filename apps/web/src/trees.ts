@@ -5,7 +5,7 @@ import type {CampusScene} from '../../../packages/contracts/scene';
 export type TreeForm = NonNullable<CampusScene['site']>['treeRows'][number]['type'];
 
 // One model per silhouette, shared by every instance. Units are crown radii.
-export function treeGeometry(form: TreeForm) {
+export function treeGeometry(form: TreeForm, winter = false) {
   const parts: THREE.BufferGeometry[] = [];
   function add(shape: THREE.BufferGeometry, tint: number) {
     const geometry = shape.index ? shape.toNonIndexed() : shape;
@@ -41,40 +41,33 @@ export function treeGeometry(form: TreeForm) {
       stem([.09,y-.54,0], [x,y,z], .06,.028,bark);
       crown(x,y,z,w,.34,w*.89,y>2.15 ? 0x63845b : 0x406b54);
     }
-  } else if (form === 'winter-tree') {
-    stem([0,0,0],[0,.44,0],.093,.081,0xdcd9c7);
-    stem([0,.44,0],[.05,1.13,0],.082,.067,bark);
-    // The mature avenue trees fork above the whitewashed base.
-    for (let i=0;i<5;i++) {
-      const angle=i*2.4, dx=Math.cos(angle), dz=Math.sin(angle);
-      const spread=.67+.1*(i%3), height=1.53+i*.11;
-      const fork=[spread*.62*dx,height,spread*.62*dz];
-      stem([.035,.93+.05*i,0],fork,.065,.046,bark);
-      const tip=[spread*dx,height+.49,spread*dz];
-      stem(fork,tip,.047,.029,bark);
-      stem(tip,[tip[0]+.19*dx,height+.95,tip[2]+.17*dz],.029,.009,bark);
-      stem(fork,[fork[0]-.25*dz,height+.52,fork[2]+.25*dx],.032,.012,bark);
-      stem(tip,[tip[0]-.26*dz,height+.69,tip[2]+.26*dx],.025,.008,bark);
-    }
   } else if (form === 'pollard') {
     stem([0,0,0], [.02,.58,0], .15,.115,0xd7d2bd);
     stem([.02,.58,0], [-.035,1.07,0], .115,.14,bark);
     for (const [x,y,z] of [[-.38,1.56,.12],[.28,1.64,.22],[.13,1.52,-.39],[-.21,1.71,-.19]]) {
       stem([-.035,1.03,0],[x,y,z],.115,.082,bark);
       stem([x*.91,y-.11,z],[x*1.23,y+.21,z*.97],.043,.018,0x71644d);
+      if (!winter) crown(x*1.2,y+.26,z*1.2,.48,.46,.45,0x829656);
     }
   } else if (form === 'topiary') {
     stem([0,0,0], [0,.72,0],.11,.075,bark);
     add(new THREE.SphereGeometry(1,8,5).scale(.98,.81,.95).translate(0,1.02,0),0x65854d);
   } else {
-    const avenue = form === 'street-tree';
-    stem([0,0,0],[0,avenue ? .44 : 1.53,0],.087,avenue ? .078 : .045,avenue ? 0xd7d6c3 : bark);
-    if (avenue) stem([0,.44,0],[0,1.5,0],.078,.055,bark);
-    for (const [x,y,z] of [[-.48,1.47,.13],[.49,1.63,-.17]]) {
-      if (avenue) stem([0,.8,0],[x,y,z],.063,.031,bark);
-      crown(x,y+.16,z,.72,.69,.75,avenue ? 0x8b9c56 : 0x648552);
+    const avenue = form === 'street-tree' || form === 'winter-tree';
+    stem([0,0,0],[0,.44,0],.093,.081,avenue ? 0xdcd9c7 : bark);
+    stem([0,.44,0],[.05,1.28,0],.082,.059,bark);
+    for (let i=0;i<5;i++) {
+      const angle=i*2.4, dx=Math.cos(angle), dz=Math.sin(angle);
+      const spread=.46+.09*(i%3), height=1.43+i*.09;
+      const fork=[spread*.64*dx,height,spread*.64*dz];
+      const tip=[spread*dx,height+.38,spread*dz];
+      stem([.035,.86+.06*i,0],fork,.058,.039,bark);
+      stem(fork,tip,.039,.025,bark);
+      stem(tip,[tip[0]+.13*dx,height+.75,tip[2]+.13*dz],.025,.008,bark);
+      stem(fork,[fork[0]-.24*dz,height+.44,fork[2]+.24*dx],.027,.009,bark);
+      if (!winter) crown(tip[0],tip[1]+.13,tip[2],.58,.61,.59,avenue ? 0x8b9c56 : 0x648552);
     }
-    crown(-.07,2.09,.02,.87,.86,.85,avenue ? 0xa8ad61 : 0x83a05f);
+    if (!winter) crown(-.07,2.22,.02,.75,.68,.72,avenue ? 0xa8ad61 : 0x83a05f);
   }
   return mergeGeometries(parts);
 }

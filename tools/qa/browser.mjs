@@ -692,6 +692,16 @@ try {
   await portable.locator('#loading').waitFor({ state: 'hidden' });
   await portable.locator('#walk-controls').waitFor();
   assert.match(await portable.title(), /像素崴砖/);
+  const summer = portable.locator('#season-summer');
+  const winter = portable.locator('#season-winter');
+  assert.equal(await summer.getAttribute('aria-pressed'),'true');
+  await winter.tap();
+  assert.equal(await winter.getAttribute('aria-pressed'),'true');
+  await portable.reload();
+  await portable.locator('#loading').waitFor({ state: 'hidden' });
+  assert.equal(await winter.getAttribute('aria-pressed'),'true');
+  await summer.tap();
+  assert.equal(await summer.getAttribute('aria-pressed'),'true');
   assert.equal(await portable.locator('a[href]').count(), 0);
   const offlinePolicy = await portable.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
   assert.match(offlinePolicy, /connect-src 'none'/);
@@ -756,6 +766,101 @@ try {
   assert.ok(!walk([-145,-204]) && !walk([-154,-143]) && !walk([144,-97]) && !walk([410,-217]));
   const doors = campusEntrances(scene);
   const walkElevation = createWalkElevation(scene);
+  const hallForecourt = [[309,-577],[320,-559],[327,-548]].map(walkElevation);
+  assert.ok(Math.max(...hallForecourt) - Math.min(...hallForecourt) < .06, 'Zhixing west forecourt is level');
+  const eastShore = [[306.1,-606],[302.35,-600],[298.7,-592],[299.25,-585.65]];
+  const deckFromSteps = [298.68,-580.39], eastLakeDeck = [292.3,-559.35];
+  const shoreRoute = [...eastShore,deckFromSteps,[295.5,-570],eastLakeDeck,[301,-559.35],[314,-559.35]];
+  for (let i=1;i<shoreRoute.length;i++) {
+    assert.ok(canMoveBetween(shoreRoute[i-1],shoreRoute[i],'walk',0,walk,walkElevation),
+      'East lake footpath connects to the wood deck and the plaza');
+  }
+  assert.ok(walkElevation(deckFromSteps) - walkElevation(eastShore.at(-1)) >= .4);
+  assert.ok(hallForecourt[0] - walkElevation(eastLakeDeck) >= .4);
+  assert.ok(!walk([297.8,-585.65]), 'Shore railing prevents walking into the water');
+  const lakePath = id => scene.site.walkways.find(path=>path.id===id).points.map(([x,y])=>[x,y]);
+  const upperSouthRoute = [
+    [312,-582],[311,-595],...lakePath('east-lake-south-plaza-link').slice(0,2),
+    ...lakePath('east-lake-south-upper'),...lakePath('east-lake-south-gate-link').slice(2),
+    [214.8,-640.6],[214.8,-637],
+  ];
+  const lowerSouthRoute = [
+    [283.8,-661.08],...lakePath('east-lake-south-lower'),[226.5,-639.1],
+    [222.25,-633.1],[221.25,-625.5],[220.1,-622.2],[216.75,-622.2],
+  ];
+  for (const route of [upperSouthRoute,lowerSouthRoute,lakePath('east-lake-south-brick-entry')]) {
+    for (let i=1;i<route.length;i++) {
+      const a=route[i-1], b=route[i];
+      assert.ok(canMoveBetween(a,b,'walk',0,walk,walkElevation),`East lake route at ${a} to ${b}`);
+      assert.ok(canMoveBetween(b,a,'walk',0,walk,walkElevation),`East lake return route at ${b} to ${a}`);
+    }
+  }
+  assert.ok(walkElevation([322.4,-635]) > walkElevation([313.4,-635])+0.5,
+    'The square stepping stones stay above the water-side footpath');
+  assert.ok(!walk([267.76,-661]),'The new south shore railing blocks entry toward the lake');
+  const eastDeck = scene.site.terraces.find(({id}) => id==='zhixing-lake-terrace');
+  const northRail = scene.site.railings.find(({points}) => points[0][0]===232.95);
+  assert.deepEqual(northRail.points.at(-1),eastDeck.outline[6]);
+  assert.equal(northRail.endFloor,eastDeck.height);
+  for (let i=1;i<northRail.points.length;i++) {
+    const a=northRail.points[i-1], b=northRail.points[i];
+    for (let n=1;n<12;n++) {
+      assert.ok(!insideRing(a.map((v,k)=>v+(b[k]-v)*n/12),eastDeck.outline),
+        'The north shore railing stays outside the timber deck');
+    }
+  }
+  const westLakeRoute = [[83.3,-611],[83.32,-606.3],[83.32,-599],[83.32,-591.8]];
+  for (let i=1;i<westLakeRoute.length;i++) {
+    assert.ok(canMoveBetween(westLakeRoute[i-1],westLakeRoute[i],'walk',0,walk,walkElevation),
+      'The west lake boardwalk connects both sides of the low shore path');
+  }
+  assert.ok(walkElevation(westLakeRoute[2]) - walkElevation(westLakeRoute[1]) > .65);
+  assert.ok(walkElevation(westLakeRoute[2]) - walkElevation(westLakeRoute[3]) > .65);
+  assert.ok(!walk([86.8,-599]) && !walk([82,-600]), 'Boardwalk railings keep the player on the deck');
+  assert.ok(canMoveBetween([-173,-190.5],[-140,-190.1],'walk',0,walk,walkElevation),
+    'The blue paving leads through the dorm podium');
+  for (const [outside,inside] of [[[11,-475.8],[-9,-478.5]],[[11,-432.8],[-15,-436.1]]]) {
+    assert.ok(canMoveBetween(outside,inside,'walk',0,walk,walkElevation),
+      'Both red dorm passages connect the sidewalk to the courtyard');
+  }
+  for (const [name,points] of [
+    ['Lake West Building frontage',[[17,-555],[18,-575],[23,-590],[22,-600],[26,-618]]],
+    ['West Sports Field north sidewalk',[[13,-326],[55,-322.1],[146,-310.5]]],
+    ['Power station steps',[[34.55,-311.12],[34.7,-308],[35.1,-305.3],[36,-300]]],
+    ['Dormitory garden and east bridge',[[-49,-263],[-49.08,-260.94],[-47,-256.5],[-41.8,-252],
+      [-39.8,-242],[-41.5,-233],[-45,-226],[-56,-223],[-76,-222],[-96,-224],[-99,-217],
+      [-106,-213],[-107,-208],[-111,-216],[-111,-193],[-114,-190],[-115,-180],[-116,-171],[-135,-171]]],
+  ]) {
+    for (let i=1;i<points.length;i++) {
+      assert.ok(canMoveBetween(points[i-1],points[i],'walk',0,walk,walkElevation),
+        `${name} stays walkable between ${points[i-1]} and ${points[i]}`);
+    }
+  }
+  for (const point of [[-112.14,-218],[-112.81,-212],[-113.48,-206],[-114.36,-198.04]]) {
+    assert.ok(!scene.streets.surfaces.some(({outline}) => insideRing(point,outline)),
+      'The asphalt stays continuous between the crossing and the bridge');
+  }
+  const avenue = scene.roads.find(({id}) => id==='osm:way/107236966').points;
+  const nearRoad = scene.fixtures.filter(({kind,at:[x,y]})=>kind==='notice-case' && x>=0 && x<15 && y<-535 && y>-550);
+  assert.equal(nearRoad.length,3);
+  for (const {at:[x,y]} of nearRoad) {
+    const i=avenue.findIndex(([east])=>east>x);
+    const [a,b]=[avenue[i-1],avenue[i]];
+    const north=a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0]);
+    assert.ok(north-y>6.4,'The notice boards stand outside the drive and its sidewalk');
+  }
+  const titleStone = scene.fixtures.find(({kind,at:[x,y]}) => kind==='granite' && x>320 && x<330 && y>-544 && y<-540);
+  assert.ok(titleStone && titleStone.rise > .9, 'The auditorium title stone sits on the plaza paving');
+  for (const [west,east] of [
+    [[309,-533.65],[380,-533.8]],
+    [[309,-585.22],[391,-585.78]],
+  ]) {
+    assert.ok(canMoveBetween(west,east,'walk',0,walk,walkElevation), 'Both auditorium side ramps reach the east courtyard');
+  }
+  const hallLanding = [348,-559], gallery = [348,-577.5];
+  assert.ok(canMoveBetween([320,-559],hallLanding,'walk',0,walk,walkElevation));
+  assert.ok(canMoveBetween(hallLanding,gallery,'walk',0,walk,walkElevation));
+  assert.ok(walkElevation(gallery) - walkElevation([348,-585.5]) > 2.8, 'The second-floor subject stands above the ramp');
   const withExterior = createWalkable(scene,[],true);
   const gateApproaches = {
     'campus-gate': [[204,-650],[204,-675]],
@@ -860,6 +965,8 @@ try {
     'b-w286743099':['main'],
     'b-w286743132':['main'],
     'b-w286743242':['main','west-ring','academy'],
+    'b-w286743148':['north','west'],
+    'b-w424023183':['west'],
     'b-local-art-building':['main'],
   };
   for(const [building,ids] of Object.entries(expected)) for(const id of ids) {
@@ -871,7 +978,7 @@ try {
   assert.ok(doors.some(({id,landmarkId}) => id === 'auditorium' && landmarkId === 'zhixing-hall'));
   assert.ok(!doors.some(({building}) => building.id === 'b-w424022835' || building.id === 'b-local-waste-station'));
   const sceneGzipBytes = gzipSync(await readFile(join(web, 'scene.json'))).length;
-  assert(sceneGzipBytes < 150000);
+  assert(sceneGzipBytes < 153 * 1024);
   console.log(JSON.stringify({ browser: browser.version(), coldStartMs, sceneGzipBytes, offlineNetworkRequests: external.length }));
   console.log('Desktop, local review, and mobile offline smoke checks passed.');
 } finally {

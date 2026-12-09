@@ -286,6 +286,28 @@ function drawRoofProfile(mesh: MeshBuilder, ring: Point[], base: number, top: nu
     solid(corners,inset(.78),base,top);
     return;
   }
+  if (profile === 'roof-arch') {
+    for (const offset of [.14,.86]) {
+      const archPoint = (angle: number, side: number, inner: boolean) => {
+        const span = (inner ? .455 : .5)*Math.cos(angle)+.5;
+        const from = interpolate(corners[0],corners[1],offset+side);
+        const to = interpolate(corners[3],corners[2],offset+side);
+        return vertex(interpolate(from,to,span),base+Math.sin(angle)*(top-base)*(inner ? .91 : 1));
+      };
+      for (let i=0;i<10;i++) {
+        const a=i*Math.PI/10,b=(i+1)*Math.PI/10,half=.026;
+        for (const side of [-half,half]) {
+          mesh.quad(archPoint(a,side,false),archPoint(b,side,false),
+            archPoint(b,side,true),archPoint(a,side,true),wall);
+        }
+        for (const inner of [false,true]) {
+          mesh.quad(archPoint(a,-half,inner),archPoint(b,-half,inner),
+            archPoint(b,half,inner),archPoint(a,half,inner),roof);
+        }
+      }
+    }
+    return;
+  }
   if (profile === 'splayed-piers') {
     const head = inset(.49), ledge = base+(top-base)*.77;
     const pier = (edge: Point[], i: number) => {
@@ -512,7 +534,7 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
   }
   if(prop.kind==='silver-bud' || prop.kind==='silver-ribbon') {
     const bud=prop.kind==='silver-bud', pedestal=bud ? .38 : .21;
-    block(-w*.72,w*.72,0,h*pedestal,-d*.78,d*.78,color(bud ? 0xa19a8a : 0x88735e));
+    block(-w*.72,w*.72,0,h*pedestal,-d*.78,d*.78,prop.tint ? tint : color(bud ? 0xa19a8a : 0x88735e));
     if(bud) for(let i=0;i<8;i++) {
       const equator=(j:number)=>at(w*.32*Math.cos(j*Math.PI/4),d*.36*Math.sin(j*Math.PI/4),h*.72);
       mesh.triangle(equator(i),equator(i+1),at(0,0,h*.87),color(0xc5c5b7));
@@ -756,6 +778,11 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
     }
     return;
   }
+  if (prop.kind === 'stone-seat') {
+    for (const leg of [-w*.62,w*.62]) block(leg-w*.12,leg+w*.12,0,h*.66,-d*.82,d*.82,tint);
+    block(-w,w,h*.65,h,-d,d,tint);
+    return;
+  }
   if (prop.kind === 'bench') {
     const iron = color(0x565851), wood = color(0x765e4e);
     for (const leg of [-w*.66,w*.66]) {
@@ -900,6 +927,24 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
     return;
   }
   if (prop.kind === 'granite' || prop.kind === 'bust') {
+    if (prop.kind === 'granite' && prop.inscription) {
+      const silhouette: Point[] = [[-.83,0],[.87,0],[1,.19],[.87,.53],[.58,.84],
+        [.14,1],[-.33,.95],[-.74,.68],[-.97,.31]];
+      const face = -.78*d;
+      const front = (u: number,z: number) => at(u*w*.87,face,z*h*.94+.018);
+      const center = front(0,.48);
+      for (let i=0;i<silhouette.length;i++) {
+        const [u,z] = silhouette[i], [v,t] = silhouette[(i+1)%silhouette.length];
+        const a = front(u,z), b = front(v,t);
+        const rear = at(u*w,d*.64,z*h), next = at(v*w,d*.64,t*h);
+        mesh.triangle(center,a,b,tint);
+        mesh.quad(a,rear,next,b,tint.clone().multiplyScalar(.76+.054*(i%4)));
+        mesh.triangle(at(0,d*.64,h*.46),next,rear,tint.clone().multiplyScalar(.84));
+      }
+      const offset = -face+.007;
+      return signMesh({at:[x+offset*s,y-offset*c],elevation:h*.51,size:[prop.width*.22,h*.74],
+        text:prop.inscription,bearing:prop.bearing,ink:'#a54238',vertical:true},base);
+    }
     const foot = boxRing([0,0,w*2,d*2]).slice(0,-1);
     const bottom = prop.kind === 'bust' ? h*0.45 : 0;
     if (bottom) block(-w,w,0,bottom,-d,d,color(0xa39c8b));
@@ -1020,8 +1065,12 @@ function signMesh(sign: CampusSign, base: number) {
 
 export function createFixtures(scene: CampusScene) {
   const mesh = new MeshBuilder();
-  for (const prop of scene.fixtures ?? []) fixture(mesh,scene,prop);
+  const inscriptions = (scene.fixtures ?? []).flatMap(prop => {
+    const lettering = fixture(mesh,scene,prop);
+    return lettering ? [lettering] : [];
+  });
   const group = mesh.chunked();
+  for (const inscription of inscriptions) group.add(inscription);
   for(const board of scene.fixtures ?? []) if(board.kind==='map-board') group.add(mapBoardFace(scene,board));
   for (const sign of scene.signs ?? []) {
     const building = sign.buildingId && scene.buildings.find(({id}) => id === sign.buildingId);

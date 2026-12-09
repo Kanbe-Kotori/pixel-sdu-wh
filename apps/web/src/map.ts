@@ -111,6 +111,11 @@ export class CampusMap {
     return this.renderer.domElement;
   }
 
+  setWinter(winter: boolean) {
+    this.world.setWinter(winter);
+    this.render();
+  }
+
   reset() {
     this.setViewMode('default');
     this.entranceView = false;

@@ -139,7 +139,7 @@ def build(osm, dem, configuration, ownership, environment, notes, travel_points,
                     "id": scene_key(feature), "sourceId": key, "name": note.get("name", name), "polygons": polygons,
                     "center": center, "base": round(sample_height(terrain, *center), 2),
                     "area": round(area), "campus": campus, "height": height, "heightSource": height_source,
-                    "levels": levels, "updated": feature.get("timestamp"), "landmark": label,
+                    "levels": levels, "landmark": label,
                     **({"namesSource": note.get("source", notes["source"]), "aliases": aliases, "description": note.get("description", "")}
                        if note else {}),
                     **({"checked": True} if key in checked else {}),
@@ -310,6 +310,9 @@ def apply_sports_grounds(scene, curation):
 
 def apply_campus_site(scene, curation):
     scene["terrain"] = grade_sports_terrain(scene["terrain"], curation.get("courtyardGrades", ()))
+    for path in curation.get("pathCuts", ()):
+        scene["terrain"] = cut_terrain(scene["terrain"], path["points"], path["height"],
+                                       path["blend"], clearance=path["clearance"])
     terraces = {terrace["id"]: terrace for terrace in curation["terraces"]}
     stairs = []
     for entry in curation["stairs"]:
@@ -321,6 +324,17 @@ def apply_campus_site(scene, curation):
     scene["site"] = {"terraces": list(terraces.values()), "stairs": stairs, "treeRows": curation["treeRows"],
                      "railings": curation.get("railings", []),
                      "waterPlants": curation.get("waterPlants", []), "stonePaths": curation.get("stonePaths", [])}
+    if ramps := curation.get("ramps"):
+        if any(ramp["from"] == ramp["to"] or ramp["width"] <= 0 for ramp in ramps):
+            raise ValueError("A ramp needs two distinct endpoints and a positive width")
+        scene["site"]["ramps"] = ramps
+    if walkways := curation.get("walkways"):
+        for path in walkways:
+            if path["width"] <= 0 or len(path["points"]) < 2 or any(
+                len(point) != 3 for point in path["points"]
+            ) or any(a[:2] == b[:2] for a, b in zip(path["points"], path["points"][1:])):
+                raise ValueError(f"Invalid walkable path: {path['id']}")
+        scene["site"]["walkways"] = walkways
     scene["groundDetails"].extend(curation["paving"])
 
 
@@ -406,7 +420,9 @@ def apply_ground_cover(scene, source):
             or columns < 2 or rows < 2 or len(source["rows"]) != rows
             or any(len(row) != columns or set(row) - set(".cgsw") for row in source["rows"])):
         raise ValueError("Invalid campus ground cover grid")
-    scene["groundCover"] = {key: source[key] for key in ("bounds", "size", "rows")}
+    # Remote sensing is used to place woodland, not to classify the visible paved surface.
+    scene["groundCover"] = {key: source[key] for key in ("bounds", "size")}
+    scene["groundCover"]["rows"] = [row.translate(str.maketrans("csg", "...")) for row in source["rows"]]
     scene["land"] = [land for land in scene["land"] if land["kind"] not in {"green", "wood"}]
 
 

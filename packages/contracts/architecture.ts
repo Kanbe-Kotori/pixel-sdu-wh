@@ -32,7 +32,7 @@ export interface BuildingVolume {
   top: number;
   floors?: number;
   facade?: Facade;
-  profile?: 'arcade' | 'splayed-piers' | 'hip';
+  profile?: 'arcade' | 'splayed-piers' | 'hip' | 'roof-arch';
   spacing?: number;
   wall?: string;
   roof?: string;
@@ -66,7 +66,7 @@ export interface CampusFixture {
   kind: 'granite' | 'motto' | 'hang' | 'map-board' | 'display' | 'bust' | 'tablet' | 'quotation'
     | 'glass-kiosk' | 'utility-room' | 'figure' | 'seated-figure' | 'loop' | 'road-sign' | 'bleachers'
     | 'plaza-star' | 'plaza-compass' | 'flagpole' | 'streetlight' | 'plaza-light' | 'bench' | 'pergola'
-    | 'pavilion' | 'parcel-lockers' | 'gate-pier' | 'stone-bollard' | 'garden-lamp' | 'notice-case'
+    | 'pavilion' | 'parcel-lockers' | 'gate-pier' | 'stone-bollard' | 'garden-lamp' | 'notice-case' | 'stone-seat'
     | 'fitness-bars' | 'parallel-bars' | 'sorting-bins' | 'stone-book' | 'stone-disc' | 'silver-bud' | 'silver-ribbon'
     | 'vending-pair' | 'cycle-rails' | 'cycle-charge-shelter' | 'lifebuoy' | 'vine-arch' | 'inspection-cover';
   at: Point;
@@ -79,6 +79,7 @@ export interface CampusFixture {
   rise?: number;
   lanterns?: boolean;
   floodlights?: boolean;
+  inscription?: string;
 }
 
 export type CampusGroundDetail =

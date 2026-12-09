@@ -98,6 +98,8 @@ export function canMoveBetween(before:Point, after:Point, travel:TravelMode, yaw
 
 export function createWalkElevation(scene: CampusScene) {
   const siteHeight = createSiteElevation(scene);
+  const paths = (scene.streets?.surfaces ?? []).filter(surface => surface.walkable)
+    .sort((a,b) => b.rise-a.rise);
   const steps = scene.buildings.flatMap((building) => building.status === 'demolished' || building.duplicateOf ? []
     : (building.model?.volumes ?? []).filter((volume) => volume.walkableTop)
       .map((volume) => ({
@@ -105,7 +107,8 @@ export function createWalkElevation(scene: CampusScene) {
         height:building.base+volume.top*modelScale(building),
       })));
   return (point: Point) => {
-    let height = siteHeight(point) ?? groundHeight(scene.terrain,...point) + .96;
+    const path = paths.find(({outline}) => insideRing(point,outline));
+    let height = siteHeight(point) ?? groundHeight(scene.terrain,...point) + (path?.rise ?? .96);
     for (const step of steps) {
       if (step.height > height && step.polygons.some((polygon) => inside(point,polygon))) height = step.height;
     }

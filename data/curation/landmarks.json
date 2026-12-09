@@ -8,6 +8,7 @@
   {"id":"hang-sculpture","name":"雕塑《航》","aliases":["红烧鸡翅"],"kind":"sculpture","coordinates":[122.055215,37.5287856]},
   {"id":"parcel-station","name":"快递驿站","kind":"facility","coordinates":[122.0497787,37.5265289]},
   {"id":"east-gate","name":"东门","kind":"gate","coordinates":[122.0601315,37.5292273]},
+  {"id":"project-office","name":"项目部","kind":"facility","coordinates":[122.0601101,37.5278242]},
   {"id":"northwest-gate","name":"西北门","kind":"gate","point":[-412.7,38.2],"description":"校园西北侧车道出入口。"},
   {"id":"zhixing-south","name":"知行南楼","kind":"building-part","buildingId":"b-w228341941","point":[380,-606]},
   {"id":"zhixing-north","name":"知行北楼","kind":"building-part","buildingId":"b-w228341941","point":[380,-503]},

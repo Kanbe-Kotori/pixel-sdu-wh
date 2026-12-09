@@ -296,6 +296,9 @@ kbd { flex: none; padding: 1px 5px; border: 1px solid #d5d9c9; border-radius: 4p
   border: 1px solid #bac8b4; color: #30483a; background: #f8f5ed; box-shadow: 0 2px 6px #24362b1f; border-radius: 5px;
 }
 .map-tools button:hover, .map-key button:hover { background: #fffff8; }
+.map-season { display: grid; grid-template-columns: repeat(2,1fr); gap: 4px; }
+.map-season button { min-height: 30px; padding: 4px 6px; font-size: 12px; }
+.map-season button[aria-pressed=true] { color: #fff; background: #365846; border-color: #365846; }
 .map-tools .compass { width: 33px; height: 34px; display: grid; justify-items: center; align-content: center; gap: 2px; font-size: 10px; font-weight: 700; }
 .compass i { display: block; width: 0; height: 0; border: 5px solid transparent; border-top: 0; border-bottom: 13px solid #ac603c; transform-origin: 50% 65%; }
 .tool-group { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px; }
