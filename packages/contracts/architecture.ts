@@ -71,8 +71,8 @@ export interface CampusFixture {
     | 'glass-kiosk' | 'utility-room' | 'figure' | 'seated-figure' | 'loop' | 'road-sign' | 'bleachers'
     | 'plaza-star' | 'plaza-compass' | 'flagpole' | 'streetlight' | 'plaza-light' | 'bench' | 'pergola'
     | 'pavilion' | 'parcel-lockers' | 'gate-pier' | 'stone-bollard' | 'garden-lamp' | 'notice-case' | 'stone-seat'
-    | 'fitness-bars' | 'parallel-bars' | 'sorting-bins' | 'stone-book' | 'stone-disc' | 'silver-bud' | 'silver-ribbon'
-    | 'vending-pair' | 'cycle-rails' | 'cycle-charge-shelter' | 'lifebuoy' | 'vine-arch' | 'inspection-cover';
+    | 'fitness-bars' | 'parallel-bars' | 'sorting-bins' | 'stone-book' | 'stone-disc' | 'pierced-stone' | 'silver-bud' | 'silver-ribbon'
+    | 'vending-pair' | 'cycle-rails' | 'cycle-charge-shelter' | 'loading-canopy' | 'lifebuoy' | 'vine-arch' | 'inspection-cover';
   at: Point;
   width: number;
   depth: number;

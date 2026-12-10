@@ -546,8 +546,10 @@ def main():
         item["heightSource"] for item in scene["buildings"] if item["campus"]
     ).items()))
     args.output.mkdir(parents=True, exist_ok=True)
-    # Keep the large numeric DEM after the vector features so gzip can reuse
-    # coordinate and property sequences across the map layers.
+    # Group the small named objects and their fixtures before the much larger
+    # footprint collection so their repeated fields share a gzip window.
+    scene = {**{key: scene[key] for key in ("schema", "origin", "sourceDate", "boundary",
+                                           "landmarks", "signs", "fixtures")}, **scene}
     scene["terrain"] = scene.pop("terrain")
     report["sceneSha256"] = write(args.output / "scene.json", compact_coordinates(scene))
     report["intake"] = review_report(ids)

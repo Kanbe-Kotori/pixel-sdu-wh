@@ -118,7 +118,7 @@ export interface StreetDetails {
   curbs: {points: Point[]; width: number; height: number; base: number; masonry?: boolean; taper?: number}[];
   crossings: {from: Point; to: Point; width: number; rise?: number}[];
   diamondLines: {from: Point; to: Point; size: number; rise: number}[];
-  markings?: {from: Point; to: Point; width: number; rise: number; tint: string}[];
+  markings?: {from: Point; to: Point; width: number; rise: number; tint: string; dash?: [number, number]}[];
   planters?: {at: Point; radius: number; base: number; height: number; rim?: string; square?:boolean}[];
 }
 

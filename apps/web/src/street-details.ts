@@ -222,8 +222,19 @@ export function createStreetDetails(scene: CampusScene, seasonal: ((winter: bool
     }
   }
   if (masonryFaces.count) group.add(texturedPaving(masonryFaces,'masonry'));
-  for (const {from,to,width,rise,tint} of data.markings ?? []) {
-    paint(stroke(from,to,width),rise,new THREE.Color(tint));
+  for (const {from,to,width,rise,tint,dash} of data.markings ?? []) {
+    const pigment = new THREE.Color(tint);
+    if (!dash) {
+      paint(stroke(from,to,width),rise,pigment);
+      continue;
+    }
+    const length = closeTo(from,to);
+    const [stripe,gap] = dash;
+    if (stripe <= 0 || gap < 0) continue;
+    for (let start = 0; start < length; start += stripe + gap) {
+      const end = Math.min(length,start + stripe);
+      paint(stroke(interpolate(from,to,start/length),interpolate(from,to,end/length),width),rise,pigment);
+    }
   }
   const paintPlanter = groundPainter(planterTops,scene.terrain);
   for (const {at,radius,base,height,rim,square} of data.planters ?? []) {

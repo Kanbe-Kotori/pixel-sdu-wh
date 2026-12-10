@@ -448,7 +448,10 @@ function createTrees(scene: CampusScene, seasonal: ((winter: boolean) => void)[]
   const streetSurfaces = [...(scene.streets?.surfaces ?? [])].sort((a, b) => b.rise - a.rise);
   const plantingSurface = (surface: typeof streetSurfaces[number]) => ['turf', 'planting', 'mulch', 'dormant'].includes(surface.material);
   const surfaceAt = (point: Point) => streetSurfaces.find(({outline}) => insideRing(point, outline));
-  const planterAt = (point: Point) => scene.streets?.planters?.find(({at}) => closeTo(at, point) < .35);
+  const planterAt = (point: Point) => scene.streets?.planters?.find(({at,radius,square}) => {
+    const distance = square ? Math.max(Math.abs(at[0]-point[0]),Math.abs(at[1]-point[1])) : closeTo(at,point);
+    return distance < radius - .21;
+  });
   const pavedTerraces = (scene.site?.terraces ?? []).filter(terrace => terrace.paving !== 'turf');
   const plantedTerraces = (scene.site?.terraces ?? []).filter(terrace => terrace.paving === 'turf');
   const clearOfRoads = segmentClearance([

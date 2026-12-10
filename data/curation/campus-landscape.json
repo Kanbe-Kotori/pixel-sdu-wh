@@ -493,7 +493,7 @@
     ],
     "railings": [
       {"points":[[26,-479.4],[55,-477.6],[85.4,-476]],"timber":"#dfdfd3"},
-      {"points":[[90.4,-475.7],[120,-474.75],[153,-474]],"timber":"#dfdfd3"}
+      {"points":[[90.4,-475.7],[120,-474.75],[149.4,-474.2]],"timber":"#dfdfd3"}
     ],
     "treeRows": [
       {"type":"winter-tree","points":[[28.2,-478],[68.8,-475.3],[130.7,-473.9],[153.3,-474.1]],"spacing":8.9,"size":2.75},
@@ -545,7 +545,7 @@
     "area": "学一、学二裙房和宿舍步道",
     "photos": "78–86、167–169、239–240、247–249；12 月 9 日步行录像第二段 02:09–03:46",
     "groundDetails": [
-      {"kind":"three-color-walk","points":[[-135,-448.6],[-105,-449.6],[-61.6,-445.8]],"width":4.15,"rise":1.076},
+      {"kind":"three-color-walk","points":[[-135,-449.2],[-105,-446.0],[-61.6,-441.4]],"width":4.15,"rise":1.076},
       {"kind":"keep-clear","points":[[-172,-228.6],[-158,-227.4]],"width":4.8,"rise":1.074}
     ],
     "fixtures": [
@@ -930,6 +930,93 @@
     ],
     "surfaces":[
       {"material":"stone","rise":1.067,"outline":[[-96,-256.6],[-90.8,-253.5],[-63,-250],[-63.3,-247.3],[-91.3,-250.1],[-97.3,-253.7]]}
+    ]
+  },
+  {
+    "area":"学4南侧器械场与学5西侧林径",
+    "surfaces":[
+      {"material":"concrete","outline":[[-231,-164],[-232,-156],[-197,-152],[-195,-160]],"rise":1.045}
+    ],
+    "fixtures":[
+      {"kind":"fitness-bars","at":[-225,-161.0],"width":3.2,"depth":0.18,"height":2.18,"bearing":6,"rise":1.05,"tint":"#40866b"},
+      {"kind":"fitness-bars","at":[-219,-160.334],"width":3.2,"depth":0.18,"height":2.18,"bearing":6,"rise":1.05,"tint":"#40866b"},
+      {"kind":"fitness-bars","at":[-213,-159.668],"width":3.2,"depth":0.18,"height":2.18,"bearing":6,"rise":1.05,"tint":"#40866b"},
+      {"kind":"sorting-bins","at":[-230,-226],"width":4,"depth":0.75,"height":1.05,"bearing":6,"rise":1.05}
+    ],
+    "markings":[
+      {"from":[-229,-158],"to":[-197,-154.5],"width":0.12,"tint":"#efece3","rise":1.068},
+      {"from":[-229,-162.8],"to":[-197,-159.3],"width":0.12,"tint":"#efece3","rise":1.068},
+      {"from":[-227,-162.6],"to":[-227.55,-158],"width":0.12,"tint":"#efece3","rise":1.068}
+    ],
+    "groundDetails":[
+      {"kind":"parking","points":[[-235,-230],[-227,-229]],"width":-2.0,"rise":1.085},
+      {"kind":"flagstones","points":[[-229,-166],[-232,-181],[-236,-195],[-236,-214]],"width":2.45,"rise":1.075}
+    ]
+  },
+  {
+    "area":"泰园餐厅背面的服务道和挡墙",
+    "curbs":[
+      {"points":[[-240,-273.8],[-278,-278],[-283,-281],[-277,-346]],"height":1.42,"base":0.91,"width":0.48,"masonry":true},
+      {"points":[[-260,-274],[-282,-276],[-285,-281],[-281,-321]],"height":1.15,"base":1.96,"width":0.48,"masonry":true}
+    ],
+    "groundDetails":[
+      {"kind":"drain","points":[[-249,-282],[-263,-283.5]],"width":0.31,"rise":1.075},
+      {"kind":"drain","points":[[-249,-282.65],[-263,-284.15]],"width":0.21,"rise":1.075}
+    ],
+    "markings":[
+      {"from":[-252,-279.5],"to":[-276,-282],"width":0.16,"tint":"#c3a15c","rise":1.025,"dash":[1.8,4.5]},
+      {"from":[-279,-285],"to":[-272.5,-344],"width":0.16,"tint":"#c3a15c","rise":1.025,"dash":[1.8,4.5]},
+      {"from":[-269,-347.5],"to":[-148,-333.8],"width":0.16,"tint":"#c3a15c","rise":1.025,"dash":[1.8,4.5]}
+    ],
+    "fixtures":[
+      {"kind":"loading-canopy","at":[-257,-281],"width":9.6,"depth":2.6,"height":2.65,"bearing":6,"rise":1.05},
+      {"kind":"sorting-bins","at":[-273,-303],"width":3,"depth":0.65,"height":1.07,"bearing":96,"rise":1.05}
+    ],
+    "treeRows":[
+      {"type":"street-tree","points":[[-245,-349],[-209,-345],[-164,-340]],"spacing":8.3,"size":3.3}
+    ]
+  },
+  {
+    "area":"学23南侧院内石景和松树花池",
+    "planters":[
+      {"at":[-92,-467],"radius":3.1,"base":1.02,"height":0.38,"rim":"#96938b"}
+    ],
+    "fixtures":[
+      {"kind":"pierced-stone","at":[-92,-467],"width":2.9,"depth":0.97,"height":2.45,"bearing":6,"rise":1.4,"tint":"#aaa39a"}
+    ],
+    "treeRows":[
+      {"type":"pine","points":[[-94.2,-467.6]],"spacing":1,"size":2.5},
+      {"type":"pine","points":[[-89.8,-466.7]],"spacing":1,"size":2.8}
+    ],
+    "surfaces":[
+      {"material":"stone","outline":[[-98,-465],[-96,-462],[-91,-461],[-87,-463],[-86,-468],[-89,-472],[-94,-473],[-98,-470]],"rise":1.054},
+      {"material":"planting","outline":[[-95.4,-454],[-94.7,-460.5],[-96.2,-460.7],[-97,-454.2]],"rise":1.018,"hedgeHeight":0.53},
+      {"material":"planting","outline":[[-91.4,-453.8],[-89.5,-453.6],[-89.1,-460],[-90.8,-460.2]],"rise":1.018,"hedgeHeight":0.53}
+    ],
+    "groundDetails":[
+      {"kind":"parking","points":[[-123,-450],[-101,-447.7]],"width":-2.0,"rise":1.085},
+      {"kind":"brick-inlay","points":[[-93.8,-446],[-93.3,-454],[-92.7,-461.8]],"width":2.05,"rise":1.075},
+      {"kind":"three-color-walk","points":[[-76,-486],[-51,-483.5],[-29,-481],[-13,-479]],"width":4.3,"rise":1.075}
+    ]
+  },
+  {
+    "area":"西运动场南侧种植畦步道与知行南楼湖畔停车处",
+    "surfaces":[{"material":"stone","outline":[[312,-590],[316,-589.5],[318.2,-606],[314,-606.5]],"rise":1.07,"walkable":true}],
+    "railings":[
+      {"points":[[28,-497.7],[40.8,-496.8]],"timber":"#dfdfd3"},
+      {"points":[[44,-496.5],[53.8,-495.9]],"timber":"#dfdfd3"},
+      {"points":[[57,-495.6],[87.4,-493.5]],"timber":"#dfdfd3"},
+      {"points":[[90.5,-493.3],[119.4,-491.4]],"timber":"#dfdfd3"},
+      {"points":[[122.5,-491.1],[150,-489.4],[149.4,-475.2]],"timber":"#dfdfd3"}
+    ],
+    "fixtures":[
+      {"kind":"bench","at":[72,-497],"width":1.8,"depth":0.59,"height":0.85,"bearing":4,"rise":1.05},
+      {"kind":"bench","at":[116,-494.6],"width":1.85,"depth":0.59,"height":0.85,"bearing":4,"rise":1.05},
+      {"kind":"cycle-charge-shelter","at":[314.3,-599.9],"width":10,"depth":2.85,"height":2.6,"bearing":98,"rise":1.05}
+    ],
+    "groundDetails":[
+      {"kind":"parking","points":[[316.4,-605.5],[314.9,-594.1],[314.3,-590]],"width":-2.0,"rise":1.085},
+      {"kind":"garden-path","points":[[151,-490.25],[151.4,-482.4],[152.6,-477],[155,-471.5]],"width":1.55,"rise":1.031}
     ]
   }
 ]

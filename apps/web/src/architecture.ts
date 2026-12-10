@@ -637,7 +637,7 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
     }
     return;
   }
-  if (prop.kind === 'cycle-charge-shelter') {
+  if (prop.kind === 'cycle-charge-shelter' || prop.kind === 'loading-canopy') {
     const steel = color(0xa0a5a2), roof = color(0xc4c8c3), sockets = color(0x535d5b);
     const roofEdge = (u:number,v:number) => at(u,v,h-.18*v/d);
     mesh.quad(roofEdge(-w,-d),roofEdge(w,-d),roofEdge(w,d),roofEdge(-w,d),roof);
@@ -647,6 +647,12 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
       block(u-.055,u+.055,0,h-.11,d-.26,d-.15,steel);
       mesh.quad(at(u-.045,d-.21,h-.59),at(u+.045,d-.21,h-.59),
         roofEdge(u+.045,-d+.35),roofEdge(u-.045,-d+.35),steel);
+    }
+    if (prop.kind === 'loading-canopy') {
+      for (const u of [-w+.28,w-.28]) block(u-.065,u+.065,0,h+.12,-d+.12,-d+.25,steel);
+      block(-w*.74,-w*.32,0,.85,-d*.2,d*.65,color(0x527465));
+      block(-w*.25,w*.34,0,1.08,-d*.22,d*.72,color(0xa4524b));
+      return;
     }
     block(-w+.24,w-.24,.97,1.04,d-.36,d-.20,steel);
     for (let u=-w+.68;u<w-.39;u+=.97) {
@@ -716,7 +722,8 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
     return;
   }
   if (prop.kind === 'fitness-bars') {
-    const post = color(0x675276), bar = color(0xc3aa69);
+    const post = prop.tint ? new Color(prop.tint) : color(0x675276);
+    const bar = prop.tint ? color(0xb5c0b4) : color(0xc3aa69);
     for (const u of [-w,0,w]) {
       block(u-.06,u+.06,0,h,-.06,.06,post);
       block(u-.08,u+.08,h-.04,h+.025,-.08,.08,bar);
@@ -988,6 +995,23 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
   if (prop.kind === 'motto' || prop.kind === 'tablet') {
     block(-w*1.08,w*1.08,0,h*0.15,-d*1.15,d*1.15,color(0x908980));
     block(-w,w,h*0.14,h,-d,d,tint);
+    return;
+  }
+  if (prop.kind === 'pierced-stone') {
+    block(-w,w,0,h*.13,-d,d,color(0x797771));
+    // Matching rings form the irregular opening and its recessed stone reveal.
+    const outline: Point[] = [[-.90,.13],[.84,.13],[.75,.40],[.96,.65],[.79,.93],[.14,1],[-.70,.96],[-.99,.67]];
+    const hole: Point[] = [[-.53,.49],[.34,.48],[.52,.54],[.55,.65],[.37,.70],[.04,.68],[-.43,.73],[-.63,.62]];
+    for (let i=0;i<outline.length;i++) {
+      const j=(i+1)%outline.length;
+      const corner=(p:Point,depth:number) => at(p[0]*w,depth*d,p[1]*h);
+      const a=outline[i], b=outline[j], c=hole[j], e=hole[i];
+      const face=tint.clone().multiplyScalar(.9+.035*(i%3));
+      mesh.quad(corner(a,-.72),corner(b,-.72),corner(c,-.72),corner(e,-.72),face);
+      mesh.quad(corner(b,.72),corner(a,.72),corner(e,.72),corner(c,.72),face);
+      mesh.quad(corner(a,.72),corner(b,.72),corner(b,-.72),corner(a,-.72),tint);
+      mesh.quad(corner(e,-.72),corner(c,-.72),corner(c,.72),corner(e,.72),tint.clone().multiplyScalar(.72));
+    }
     return;
   }
   if (prop.kind === 'granite' || prop.kind === 'bust') {

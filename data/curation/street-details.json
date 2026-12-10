@@ -1,5 +1,6 @@
 {
   "roads": {
+    "osm:way/658166208":{"width":5.9,"sidewalk":0.6},
     "west-courts-south-road":{"width":8.4,"sidewalk":1.65,"centerLine":true,"edgeLines":true},
     "osm:way/110497601":{"width":5.7,"sidewalk":1.05},
     "osm:way/110497603":{"width":6.45,"sidewalk":0.92},
@@ -49,7 +50,7 @@
     {"id":"west-courts-northwest-entrance","kind":"footway","name":"","finish":{"kind":"flagstones","width":2.8,"rise":1.05},"points":[[11.5,-326],[18,-327.7],[24.4,-329.4],[30,-330.5]]},
     {"id":"west-courts-basketball-entrance","kind":"footway","name":"","finish":{"kind":"flagstones","width":2.4,"rise":1.018},"points":[[17.2,-405.8],[23.9,-405.8],[34.2,-405.8]]},
     {"id":"west-courts-tennis-entrance","kind":"footway","name":"","finish":{"kind":"flagstones","width":2.4,"rise":1.018},"points":[[18.5,-434.75],[24.65,-434.6],[35.2,-434.4]]},
-    {"id":"west-courts-garden-walk","kind":"footway","name":"","finish":{"kind":"garden-path","width":1.38,"rise":1.029,"tint":"#a68473"},"points":[[28,-498.75],[55,-496.85],[89,-494.5],[120,-492.15],[151,-490.25]]},
+    {"id":"west-courts-garden-walk","kind":"footway","name":"","finish":{"kind":"garden-path","width":1.62,"rise":1.029,"tint":"#996f61"},"points":[[28,-498.75],[55,-496.85],[89,-494.5],[120,-492.15],[151,-490.25]]},
     {"id":"east-courts-south-path","kind":"footway","name":"","finish":{"kind":"flagstones","width":1.9,"rise":1.015},"points":[[377.25,-444.5],[380.6,-442.1],[384,-441],[387.3,-437.4],[391.8,-435.9],[395,-436.8],[400.2,-435.1],[404,-428.8],[409.7,-423.1],[433,-422.35],[461.8,-421.46],[478.8,-420.54],[486.9,-419.1]]},
     {"id":"east-courts-entrance-path","kind":"footway","name":"","points":[[470.3,-420.7],[471.08,-407.75],[471.65,-400.08],[468.02,-400.08]]},
     {"id":"west-courts-south-road","kind":"service","name":"","points":[[19.53,-468.07],[48.5,-465.45],[90,-463.2],[137,-462.15],[178.1,-462.65]]},
