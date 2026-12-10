@@ -6,7 +6,6 @@ import type {BuildingEntrance} from '../../../packages/contracts/entrances';
 import {travelTargets} from '../../../packages/contracts/navigation';
 import { CampusMap, type FlightEvent } from './map';
 import { campusPlan, drawFlightRoute, makeMinimap } from './minimap';
-import { drawFilmingDots, installFilmingPlan } from './filming-plan';
 import { campusFlightRoute, flightCourseVersion, type FlightResult } from './drone-course';
 import { drawIndoorCourts } from './sports';
 import type { LocalReview } from './review';
@@ -59,7 +58,6 @@ let travelAdmin: TravelAdmin | undefined;
 let sceneReview: SceneReviewPanel | undefined;
 let model: CampusScene;
 let minimap: ReturnType<typeof makeMinimap> | undefined;
-let filmingVisible = true;
 const flightRoutePoints=campusFlightRoute.map(({point})=>point);
 const flightRankingKey=`sdwh.flight-ranking.${flightCourseVersion}`;
 let flightPilot='访客';
@@ -557,7 +555,7 @@ function demolishedSitesVisible() {
 function drawLabels() {
   if (!view) return;
   compass.style.transform = `rotate(${-view.angle}rad)`;
-  minimap?.(view.position,view.dronePoint,flightRoutePoints,view.course.active ? view.course.index : undefined,filmingVisible);
+  minimap?.(view.position,view.dronePoint,flightRoutePoints,view.course.active ? view.course.index : undefined);
   review?.drawMarkers();
   const sitting = element<HTMLButtonElement>('sit-action');
   sitting.textContent = view.seated ? '起身' : '坐下';
@@ -870,13 +868,8 @@ async function start() {
   setTravel({ revision: 0, points: model.travelPoints ?? [] });
   element('data-caption').textContent = draftId ? '待发布草稿 · 只读预览' : versionId ? '历史版本 · 只读预览'
     : `校园数据 · ${model.sourceDate}${published ? ` · v${published.revision}` : ''}`;
-  minimap = makeMinimap(element<HTMLCanvasElement>('minimap'), model, drawFilmingDots);
+  minimap = makeMinimap(element<HTMLCanvasElement>('minimap'), model);
   minimap();
-  installFilmingPlan(model, visible => {
-    filmingVisible = visible;
-    if (view) drawLabels();
-    else minimap?.(undefined,undefined,undefined,undefined,visible);
-  });
   refreshPlaces();
   try {
     view = new CampusMap(host, model, (building) => pickBuilding(building, false), drawLabels,
