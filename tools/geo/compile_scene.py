@@ -536,6 +536,9 @@ def main():
         polygons = [[[background_point(point, grid) for point in ring] for ring in polygon] for polygon in building["polygons"]]
         if all(len({tuple(point) for point in ring[:-1]}) == len(ring) - 1 for polygon in polygons for ring in polygon):
             building.update(polygons=polygons, center=background_point(building["center"], grid))
+    # Keep campus draw/pick order stable. Nearby background footprints share
+    # coordinate prefixes when serialized together for the first map download.
+    scene["buildings"].sort(key=lambda b: (0, 0) if b["campus"] else (1, b["center"][0]))
     report["roads"] = len(scene["roads"])
     report["buildings"] = len(scene["buildings"])
     report["inCampus"] = sum(item["campus"] for item in scene["buildings"])

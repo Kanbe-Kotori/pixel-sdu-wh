@@ -21,7 +21,7 @@
   {"id": "library-west-ring", "name": "图西环楼", "kind": "building-part", "buildingId": "b-w286743242", "point": [114.99, -117.91], "description": "图书馆西面的弧形翼楼，靠近中央广场的一段可从底层穿出。"},
   {"id": "library-east-ring", "name": "图东环楼", "kind": "building-part", "buildingId": "b-w286743242", "point": [265.12, -117.82], "description": "图书馆东面的弧形翼楼。"},
   {"id": "library-east-teaching", "name": "图东教学楼", "kind": "building-part", "buildingId": "b-w286743242", "point": [252.3, -48.13], "description": "主楼东侧教学楼。"},
-  {"id": "linglong-academy", "name": "玲珑学堂", "kind": "building-part", "buildingId": "b-w286743242", "point": [187.21, -16.58], "description": "主楼北面的半圆形学堂，两侧有小路通至图书馆一侧。"},
+  {"id": "linglong-academy", "name": "玲珑学堂", "kind": "building-part", "buildingId": "b-w286743242", "point": [187.21, -16.58], "description": "主楼北侧的室内大礼堂。北门位于弧形柱廊内，东西两侧有小路通往图书馆。"},
   {"id": "confucius-statue", "name": "孔子像", "kind": "sculpture", "point": [371.52, -27.08], "description": "文学楼南侧轴线的孔子像。"},
   {"id":"xuesi-southwest","name":"海洋学院","kind":"building-part","buildingId":"b-w228341736","point":[260.5,-431],"description":"学思楼西南侧，设有弧形玻璃入口。"},
   {"id":"xuesi-northwest","name":"商学院","kind":"building-part","buildingId":"b-w228341736","point":[254.8,-318],"description":"学思楼西北侧，设有弧形入口。"},

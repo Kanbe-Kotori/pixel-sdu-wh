@@ -86,6 +86,7 @@ export function createSiteMesh(scene: CampusScene, seasonal: ((winter: boolean) 
     const plan = stairPlan(stairs);
     const tread = stairs.tint ? new Color(stairs.tint) : color(0xb9b1a4);
     const riser = tread.clone().multiplyScalar(.74);
+    const stripe = stairs.edgeStripe ? new Color(stairs.edgeStripe) : undefined;
     const seat = stairs.seating ? new Color(stairs.seating) : null;
     const handrail = stairs.handrail;
     if (handrail) {
@@ -126,7 +127,14 @@ export function createSiteMesh(scene: CampusScene, seasonal: ((winter: boolean) 
       const top = plan.stepHeight(index + 1), below = plan.stepHeight(index);
       for (const [section,{at}] of plan.sections.entries()) {
         const a = at(from,0), b = at(from,1), c = at(to,1), d = at(to,0);
-        mesh.quad(vertex(a,top),vertex(b,top),vertex(c,top),vertex(d,top),tread);
+        if (stripe) {
+          const edge = from + (to-from)*.16;
+          const innerA = vertex(at(edge,0),top), innerB = vertex(at(edge,1),top);
+          mesh.quad(vertex(a,top),vertex(b,top),innerB,innerA,stripe);
+          mesh.quad(innerA,innerB,vertex(c,top),vertex(d,top),tread);
+        } else {
+          mesh.quad(vertex(a,top),vertex(b,top),vertex(c,top),vertex(d,top),tread);
+        }
         mesh.quad(vertex(a,below),vertex(b,below),vertex(b,top),vertex(a,top),seat ?? riser);
         if (stairs.open) {
           mesh.quad(vertex(d,top-.24),vertex(a,below-.24),vertex(b,below-.24),vertex(c,top-.24),riser);

@@ -11,7 +11,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { createApp } from '../../apps/api/app.ts';
 import { bootstrapAdmin } from '../../apps/api/auth.ts';
 import { initialize } from '../../apps/api/db.ts';
-import { boxRing } from '../../packages/contracts/architecture.ts';
+import { boxRing, modelScale, volumePolygons } from '../../packages/contracts/architecture.ts';
 import { campusEntrances, entrancePosition } from '../../packages/contracts/entrances.ts';
 import { canMoveBetween, createWalkable, createWalkElevation } from '../../packages/contracts/navigation.ts';
 import { perimeterFenceSegments } from '../../packages/contracts/perimeter.ts';
@@ -795,6 +795,34 @@ try {
   assert.ok(!walk([-145,-204]) && !walk([-154,-143]) && !walk([144,-97]) && !walk([410,-217]));
   const doors = campusEntrances(scene);
   const walkElevation = createWalkElevation(scene);
+  for (const id of ['b-w286742039','b-w286742527']) {
+    const door = doors.find(e=>e.building.id===id && e.id==='main');
+    assert.ok(door && Math.abs(walkElevation(door.approach)-door.base)<.08,
+      'Teaching street entrance landing meets its door threshold');
+  }
+  assert.ok(!walk([184.64,-11.29]),'The front arcade pier blocks walking through it');
+  for (const point of [[487,-115],[487.5,-166],[488,-226]]) {
+    const road = scene.streets.surfaces.filter(s=>insideRing(point,s.outline)).sort((a,b)=>b.rise-a.rise)[0];
+    assert.equal(road?.material,'asphalt','Science building east carriageway uses campus asphalt');
+  }
+  assert.ok(canMoveBetween([393.76,-191.72],[436,-191.72],'walk',0,walk,walkElevation),
+    'The west colonnade opens into the paved laboratory courtyard');
+  for (let y=-210;y<=-177;y+=.5) {
+    assert.ok(!canMoveBetween([437,y],[470,y],'walk',0,walk,walkElevation),
+      'The east wing closes the back of the courtyard, including both junctions');
+  }
+  assert.ok(!walk([433,-167]),'The main laboratory block has no public through passage');
+  const academy = doors.find(e=>e.landmarkId==='linglong-academy');
+  assert.ok(academy?.portal && walk(academy.approach) && !walk([191,-20]) && !walk([180,-26]),
+    'Linglong has an exterior entrance and an enclosed auditorium');
+  const dorm = scene.buildings.find(b=>b.id==='b-w286742094');
+  const soffit = dorm.model.volumes.find(v=>v.soffit && !v.ring && !v.box);
+  for (const y of [-391,-448]) for (let x=-250;x<=-226;x+=.5) {
+    if (insideRing([x,y],dorm.polygons[0][0])) {
+      assert.ok(dorm.base+soffit.bottom*modelScale(dorm)-walkElevation([x,y])>2.35,
+        'West dormitory passages have headroom above the actual paving');
+    }
+  }
   const eastCourt=scene.buildings.find(b=>b.id==='b-w286743100');
   const portalPoint=[-80,274.4];
   assert.ok(eastCourt.model.volumes.some(v=>v.soffit && v.ring && insideRing(portalPoint,v.ring) &&
@@ -862,6 +890,12 @@ try {
     ['Lake West Building frontage',[[17,-555],[18,-575],[23,-590],[22,-600],[26,-618]]],
     ['West Sports Field north sidewalk',[[13,-326],[55,-322.1],[146,-310.5]]],
     ['Power station steps',[[34.55,-311.12],[34.7,-308],[35.1,-305.3],[36,-300]]],
+    ['Track east gate',[[67.5,86.4],[60.45,86.4],[50.1,86.4],[44.3,86.4],[38,86.4]]],
+    ['Academy front door',[[191,-4],academy.approach]],
+    ['Academy west outside path',[[162,-7],[162,-34]]],
+    ['Academy east outside path',[[216,-6],[216,-35]]],
+    ['Electronics entrance',[[136,0],[136,7.4],[136,10.1]]],
+    ['Network entrance',[[251,-2],[251,4.6],[251,6.5]]],
     ['Dormitory garden and east bridge',[[-49,-263],[-49.08,-260.94],[-47,-256.5],[-41.8,-252],
       [-39.8,-242],[-41.5,-233],[-45,-226],[-56,-223],[-76,-222],[-96,-224],[-99,-217],
       [-106,-213],[-107,-208],[-111,-216],[-111,-193],[-114,-190],[-115,-180],[-116,-171],[-135,-171]]],
@@ -890,7 +924,16 @@ try {
     [[309,-533.65],[380,-533.8]],
     [[309,-585.22],[391,-585.78]],
   ]) {
-    assert.ok(canMoveBetween(west,east,'walk',0,walk,walkElevation), 'Both auditorium side ramps reach the east courtyard');
+    assert.ok(canMoveBetween(west,east,'walk',0,walk,walkElevation), 'Both side paths reach the east courtyard');
+  }
+  for (let x=324;x<=381;x++) for (const y of [-535,-533.7,-532.5]) {
+    assert.ok(Math.abs(walkElevation([x,y])-3.16)<.01,'North auditorium passage is level across its width');
+  }
+  const zhixing = scene.buildings.find(b=>b.id==='b-w228341941');
+  for (const point of [[375,-543],[387,-559],[378,-576]]) {
+    assert.ok(zhixing.model.volumes.some(v=>!v.bottom && v.top>4 &&
+      volumePolygons(zhixing,v).some(([ring])=>insideRing(point,ring))),
+      'The oval auditorium has exterior walls at ground level');
   }
   const hallLanding = [348,-559], gallery = [348,-577.5];
   assert.ok(canMoveBetween([320,-559],hallLanding,'walk',0,walk,walkElevation));
@@ -984,12 +1027,21 @@ try {
       }
     }
   }
-  for (const id of ['west-courts-basketball-entrance','west-courts-tennis-entrance']) {
+  for (const id of ['west-courts-northwest-entrance','west-courts-basketball-entrance','west-courts-tennis-entrance']) {
     const {points} = scene.roads.find(road => road.id === id);
     for (const [i,to] of points.slice(1).entries()) {
       assert.ok(canMoveBetween(points[i],to,'walk',0,walk,walkElevation),id+' remains open');
     }
   }
+  const courtExit = [[-68,-1],[-68,-8],[-67,-12],[-66,-19],[-58,-23],[-48,-39],
+    [-33,-50],[-22,-62],[-21,-75],[-21,-91]];
+  for (const [i,to] of courtExit.slice(1).entries()) {
+    assert.ok(canMoveBetween(courtExit[i],to,'walk',0,walk,walkElevation),'Court gates and southern steps connect');
+  }
+  assert.ok(walkElevation(courtExit[0])-walkElevation(courtExit[1])>1.5);
+  assert.ok(walkElevation(courtExit[7])-walkElevation(courtExit.at(-1))>1);
+  const lakeGalleryDoor = doors.find(door=>door.building.id==='b-w286743148' && door.id==='east-gallery');
+  assert.ok(lakeGalleryDoor && Math.abs(walkElevation(lakeGalleryDoor.approach)-lakeGalleryDoor.base)<.25,'Lake gallery entry meets its landing');
   const expected = {
     'b-w228341736':['main','northwest'],
     'b-w228341941':['main','north-back','north-east','south-west','south-north','auditorium'],

@@ -5,7 +5,7 @@ import {MeshBuilder, color, vertex} from './mesh';
 import {groundPainter, stroke} from './ground-painter';
 
 const palette: Record<SportGround['tone'],string> = {
-  turquoise:'#659591', rust:'#ad6956', grass:'#688e54', hard:'#aea492', sand:'#c9b48e', blue:'#527dab',
+  turquoise:'#659591', rust:'#ad6956', grass:'#688e54', hard:'#aea492', sand:'#c9b48e', blue:'#527dab', sage:'#89977b',
 };
 const white = color(0xeee7cb);
 const trackLanes = 6;

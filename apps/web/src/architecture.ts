@@ -383,6 +383,27 @@ function drawRoofProfile(mesh: MeshBuilder, ring: Point[], base: number, top: nu
   mesh.quad(a,b,c,d,roof);
 }
 
+function drawRoofFrame(mesh: MeshBuilder, frame: NonNullable<BuildingVolume['roofFrame']>, base: number, scale: number) {
+  const iron = color(0x657478), shade = color(0x485659);
+  const crown = base + frame.height * scale;
+  function bar(outline: Point[], bottom: number, top: number) {
+    const [a,b,c,d] = outline;
+    mesh.quad(vertex(a,top),vertex(b,top),vertex(c,top),vertex(d,top),iron);
+    for (const [p,q] of [[a,b],[b,c],[c,d],[d,a]]) {
+      mesh.quad(vertex(p,bottom),vertex(q,bottom),vertex(q,top),vertex(p,top),shade);
+    }
+  }
+  const inner = frame.rim.map(p => interpolate(p,frame.center,frame.depth/closeTo(p,frame.center)));
+  for (let i=0;i<inner.length;i++) {
+    const p = inner[i], q = frame.rim[i];
+    bar(boxRing([...p,.26,.26]),base,crown);
+    bar(stroke(p,q,.19),crown-.2,crown);
+    if (i===0) continue;
+    bar(stroke(inner[i-1],p,.21),crown-.24,crown);
+    bar(stroke(frame.rim[i-1],q,.24),crown-.28,crown);
+  }
+}
+
 export function drawArchitecture(mesh: MeshBuilder, building: Building, terrain: CampusScene['terrain'], entrances: BuildingEntrance[]) {
   const model = building.model!;
   const scale = modelScale(building);
@@ -401,6 +422,7 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, terrain:
     const top = building.base + volume.top*scale;
     const wall = new Color(volume.wall ?? model.wall);
     const roof = new Color(volume.roof ?? model.roof);
+    if (volume.roofFrame) drawRoofFrame(mesh,volume.roofFrame,top,scale);
     if (volume.profile && volume.box) {
       drawRoofProfile(mesh,boxRing(volume.box),base,top,wall,roof,volume.profile);
       continue;
@@ -836,7 +858,7 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
     return;
   }
   if (prop.kind === 'pergola') {
-    const stem = color(0xb5a793), trellis = color(0x81745f);
+    const stem = prop.tint ? new Color(prop.tint) : color(0xb5a793), trellis = color(0x81745f);
     const foliage = [0x62764a,0x73824c,0x778348].map(color);
     for (const side of [-1,1]) {
       const u=side*(w-.18);

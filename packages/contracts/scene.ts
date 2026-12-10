@@ -85,6 +85,7 @@ export interface SiteStairs {
   steps: number;
   seating?: string;
   stoneSides?: boolean;
+  edgeStripe?: string;
   lowerEdge?: Point[];
   tint?: string;
   open?: boolean;

@@ -44,6 +44,7 @@ export interface BuildingVolume {
   hemisphericalRoof?: boolean;
   roofBeds?: Point[][];
   canopyStays?: [foot:Point, anchor:Point, rise:number][];
+  roofFrame?: {rim:Point[]; center:Point; depth:number; height:number};
   // An inset outline can keep the upper path clear of a ground-level entrance.
   walkableTop?: boolean | Point[];
   blocksPassage?: boolean;
@@ -111,7 +112,7 @@ export interface SportGround {
   id: string;
   kind: 'surface' | 'track' | 'football' | 'practice' | 'basketball' | 'tennis' | 'badminton' | 'volleyball';
   plan: BoxPlan;
-  tone: 'turquoise' | 'rust' | 'grass' | 'hard' | 'sand' | 'blue';
+  tone: 'turquoise' | 'rust' | 'grass' | 'hard' | 'sand' | 'blue' | 'sage';
   buildingId?: string;
   shape?: 'oval';
   equipment?: boolean;

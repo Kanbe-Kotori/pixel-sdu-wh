@@ -35,11 +35,11 @@ function groundCoverAt(cover: NonNullable<CampusScene['groundCover']>, x: number
   ];
 }
 
-function createTerrain(scene: CampusScene) {
+function createTerrain(scene: CampusScene, seasonal: ((winter:boolean)=>void)[]) {
   const mesh = new MeshBuilder();
   const [columns, rows] = scene.terrain.size;
   const [west, south, east, north] = scene.terrain.bounds;
-  const ground = color(0xb1aea3), forestSoil = color(0xa79f86);
+  const ground = color(0xb1aea3);
   const cover = scene.groundCover;
   const dx = (east - west) / (columns - 1), dy = (north - south) / (rows - 1);
   const points: Vertex[] = [];
@@ -48,22 +48,42 @@ function createTerrain(scene: CampusScene) {
       points.push(vertex([west + dx*x,north - dy*y],scene.terrain.heights[y*columns+x]));
     }
   }
-  // Only continuous woodland gets exposed soil. Lawn, brick and paving use surveyed outlines.
-  const woodland = cover?.rows.map((line,row) => Array.from(line,(kind,column) => kind === 'w' &&
-    [row-1,row,row+1].every(y => cover.rows[y]?.slice(Math.max(0,column-1),column+2).includes('w')) &&
-    [column-1,column+1].every(x => line[x] === 'w' || cover.rows[row-1]?.[x] === 'w' && cover.rows[row+1]?.[x] === 'w')));
   for (let y = 0; y < rows - 1; y++) {
     for (let x = 0; x < columns - 1; x++) {
       const a = y * columns + x, b = a + 1, d = a + columns, c = d + 1;
-      let tint = ground;
-      if (cover && woodland) {
-        const [column,row] = groundCoverAt(cover,west+dx*(x+.5),north-dy*(y+.5)).map(Math.round);
-        if (woodland[row][column]) tint = forestSoil;
-      }
-      mesh.quad(points[a],points[b],points[c],points[d],tint);
+      mesh.quad(points[a],points[b],points[c],points[d],ground);
     }
   }
-  return mesh.chunked();
+  if (!cover) return mesh.chunked();
+  const [width,height] = cover.size;
+  function coverTexture(wood: number) {
+    const pixels = new Uint8Array(width*height*4);
+    for (const [row,line] of cover!.rows.entries()) for (let col=0;col<width;col++) {
+      const rgb = line[col]==='w' ? wood : 0xb1aea3;
+      pixels.set([rgb>>16,(rgb>>8)&255,rgb&255,255],4*(row*width+col));
+    }
+    const texture = new THREE.DataTexture(pixels,width,height);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.magFilter = texture.minFilter = THREE.LinearFilter;
+    texture.needsUpdate = true;
+    return texture;
+  }
+  const summer = coverTexture(0x86a36f), winter = coverTexture(0xa79f86);
+  const material = new THREE.MeshBasicMaterial({map:summer,side:THREE.DoubleSide});
+  seasonal.push(isWinter=>{ material.map = isWinter ? winter : summer; });
+  const tiles = mesh.chunked(material);
+  const [left,bottom,right,top] = cover.bounds;
+  for (const tile of tiles.children) {
+    const geometry = (tile as THREE.Mesh).geometry;
+    const pos = geometry.getAttribute('position');
+    const uv = new Float32Array(pos.count*2);
+    for(let i=0;i<pos.count;i++) {
+      uv[2*i] = (pos.getX(i)-left)/(right-left);
+      uv[2*i+1] = (top+pos.getZ(i))/(top-bottom);
+    }
+    geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  }
+  return tiles;
 }
 
 function createSurfaces(scene: CampusScene) {
@@ -607,7 +627,7 @@ export function createWorld(model: CampusScene) {
   const sunshine = new THREE.DirectionalLight(0xffead2, 1.65);
   sunshine.position.set(-600, 900, 430);
   scene.add(new THREE.HemisphereLight(0xfffbec, 0x758f73, 1.85), sunshine);
-  const terrain = createTerrain(model);
+  const terrain = createTerrain(model,seasonal);
   terrain.children.forEach(tile => { tile.renderOrder = -2; });
   if (model.site) terrain.add(createSiteMesh(model,seasonal));
   const doors = createEntranceMesh(model);

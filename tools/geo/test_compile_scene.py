@@ -85,7 +85,7 @@ class RebuildTest(unittest.TestCase):
             self.assertEqual(by_source["osm:way/286742960"]["name"], "风雨操场")
             self.assertNotIn("风雨操场", by_source["osm:way/426074847"].get("aliases", []))
             self.assertEqual(quality["campusHeightSources"], {
-                "3d_globfp": 4, "estimate": 3, "osm_levels": 2, "photo_estimate": 59,
+                "3d_globfp": 4, "estimate": 2, "osm_levels": 2, "photo_estimate": 60,
             })
             self.assertEqual(sum(building.get("checked", False) for building in buildings), 66)
             for parent, parts in {
