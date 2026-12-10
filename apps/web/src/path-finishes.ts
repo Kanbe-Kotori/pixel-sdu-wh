@@ -1,13 +1,30 @@
 import {Color} from 'three';
 import type {CampusGroundDetail} from '../../../packages/contracts/architecture';
 import type {Point,Terrain} from '../../../packages/contracts/scene';
-import {MeshBuilder, closeTo, color, interpolate} from './mesh';
+import {MeshBuilder, closeTo, color, interpolate, vertex} from './mesh';
 import {groundPainter,stroke} from './ground-painter';
 
 export function drawPathFinish(mesh:MeshBuilder,terrain:Terrain,detail:CampusGroundDetail) {
   const {kind,points}=detail;
+  if (kind==='utility-cover') {
+    const paint=groundPainter(mesh,terrain);
+    for (const [x,y] of points) {
+      const disc=(radius:number,lift:number,tint:Color) => {
+        const ring=Array.from({length:12},(_,i):Point=>[x+radius*Math.cos(i*Math.PI/6),y+radius*Math.sin(i*Math.PI/6)]);
+        if (detail.floor===undefined) paint(ring,detail.rise+lift,tint);
+        else for (let i=2;i<ring.length;i++) {
+          const floor=detail.floor+detail.rise+lift;
+          mesh.triangle(vertex(ring[0],floor),vertex(ring[i-1],floor),vertex(ring[i],floor),tint);
+        }
+      };
+      disc(detail.width/2,0,color(0x78786d));
+      disc(detail.width*.43,.006,color(0x525851));
+    }
+    return true;
+  }
   if (kind!=='paired-slabs' && kind!=='flagstones' && kind!=='garden-path' && kind!=='brick-inlay' && kind!=='courtyard-tiles' && kind!=='three-color-walk' && kind!=='drain' && kind!=='keep-clear') return false;
   const paint=groundPainter(mesh,terrain), {rise,width}=detail;
+  const floor=kind==='drain' ? detail.floor : undefined;
   const red=color(0x975d51), cream=color(0xd2c7a6), yellow=color(0xcfab54);
   const stones=[0xada999,0xbcb8a6,0x9eaaa2,0xa5a59c,0xb2aa98].map(color);
   const pathTint = kind==='garden-path' && detail.tint ? new Color(detail.tint) : color(0xc4baa1);
@@ -34,8 +51,13 @@ export function drawPathFinish(mesh:MeshBuilder,terrain:Terrain,detail:CampusGro
       const normal=interpolate(joins[i-1],joins[i],u/len);
       return [a[0]+u*dx+v*normal[0],a[1]+u*dy+v*normal[1]];
     };
-    const patch=(l:number,r:number,v:number,V:number,z:number,tint:typeof red) =>
-      paint([at(l,v),at(r,v),at(r,V),at(l,V)],z,tint);
+    const patch=(l:number,r:number,v:number,V:number,z:number,tint:typeof red) => {
+      const corners=[at(l,v),at(r,v),at(r,V),at(l,V)];
+      if (floor!==undefined) {
+        const [a,b,c,d]=corners.map(point=>vertex(point,floor+z));
+        mesh.quad(a,b,c,d,tint);
+      } else paint(corners,z,tint);
+    };
     const half=width/2;
     if(kind==='garden-path') {
       const edge=Math.min(.15,half*.2);

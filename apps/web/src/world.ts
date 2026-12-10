@@ -7,12 +7,13 @@ import {
 
 import {MeshBuilder, closeTo, color, interpolate, tileKey, triangulate, vertex, type Vertex} from './mesh';
 import {drawArchitecture, createFixtures} from './architecture';
-import {boxRing} from '../../../packages/contracts/architecture';
+import {boxRing, parkingBayCount} from '../../../packages/contracts/architecture';
 import {createEntranceMesh} from './entrance-mesh';
 import type {BuildingEntrance} from '../../../packages/contracts/entrances';
 import {drawSportsGrounds} from './sports';
 import {createSiteMesh} from './site';
 import {groundPainter, stroke} from './ground-painter';
+import {siteGroundPainter} from './site-paving';
 import {addCurb, createStreetDetails} from './street-details';
 import {drawPathFinish} from './path-finishes';
 
@@ -68,7 +69,7 @@ function createTerrain(scene: CampusScene) {
 function createSurfaces(scene: CampusScene) {
   const mesh = new MeshBuilder();
   const lakes = new MeshBuilder();
-  const paint = groundPainter(mesh, scene.terrain);
+  const paint = siteGroundPainter(mesh, scene);
   const level = (point: Point, extra: number) => vertex(point, groundHeight(scene.terrain, ...point) + extra);
   function triangle(a: Point, b: Point, c: Point, tint: THREE.Color, raise: number, depth: number, maxEdge = 34) {
     if (depth && Math.max(closeTo(a, b), closeTo(b, c), closeTo(c, a)) > maxEdge) {
@@ -116,14 +117,14 @@ function createSurfaces(scene: CampusScene) {
     for (const polygon of land.polygons) {
       const shape = track && soccer?.every((point) => insideRing(point, polygon[0])) ? [...polygon, soccer] : polygon;
       for (const face of triangulate(shape)) {
-        if (land.kind === 'green') paint([...face], raise, tint);
-        else triangle(...face, tint, raise, 5);
+        if (land.kind === 'coast' || land.kind === 'sand' || land.kind === 'water') triangle(...face,tint,raise,5);
+        else paint([...face],raise,tint);
       }
     }
   }
   const courtyard = scene.roads.find((road) => road.id === courtyardRoadId);
   if (courtyard && !hasPavedCourtyard(scene,courtyard.points)) {
-    for (const [a, b, c] of triangulate([courtyard.points])) triangle(a, b, c, color(0xdac8a7), 0.74, 4);
+    for (const face of triangulate([courtyard.points])) paint([...face],.74,color(0xdac8a7));
   }
   for (const detail of scene.groundDetails ?? []) {
     if (detail.kind !== 'paving') continue;
@@ -164,18 +165,7 @@ function createSurfaces(scene: CampusScene) {
 }
 
 function groundStripe(mesh: MeshBuilder, scene: CampusScene, a: Point, b: Point, width: number, rise: number, tint: THREE.Color) {
-  const length = closeTo(a, b);
-  if (length < 0.02) return;
-  const offset: Point = [(b[1] - a[1]) / length * width / 2, (a[0] - b[0]) / length * width / 2];
-  const at = (point: Point, sign: number) => {
-    const side: Point = [point[0] + offset[0] * sign, point[1] + offset[1] * sign];
-    return vertex(side, groundHeight(scene.terrain, ...side) + rise);
-  };
-  const steps = Math.ceil(length / 5);
-  for (let i = 0; i < steps; i++) {
-    const from = interpolate(a, b, i / steps), to = interpolate(a, b, (i + 1) / steps);
-    mesh.quad(at(from, 1), at(to, 1), at(to, -1), at(from, -1), tint);
-  }
+  if (closeTo(a,b)>.02) siteGroundPainter(mesh,scene)(stroke(a,b,width),rise,tint);
 }
 
 function createGroundDetails(scene: CampusScene) {
@@ -225,7 +215,8 @@ function createGroundDetails(scene: CampusScene) {
         const painted = detail.tint ? new THREE.Color(detail.tint) : color(0xeae6d9);
         const rise = detail.rise ?? 1.20;
         const floor = detail.floor;
-        const slots = Math.max(1,Math.round(length/2.65));
+        const slots = parkingBayCount(length,detail.parallel);
+        if (!slots) continue;
         const stripe = (from: Point,to: Point) => {
           if (floor === undefined) groundStripe(mesh,scene,from,to,.13,rise,painted);
           else {
@@ -234,6 +225,7 @@ function createGroundDetails(scene: CampusScene) {
           }
         };
         stripe(a,b);
+        if (detail.parallel) stripe(side(a,width),side(b,width));
         for (let j = 0; j <= slots; j++) {
           const start = interpolate(a,b,j/slots);
           stripe(start,side(start,width));
@@ -265,7 +257,7 @@ function roadWidth(kind: string) {
 
 function createRoads(scene: CampusScene) {
   const mesh = new MeshBuilder();
-  const paint = groundPainter(mesh, scene.terrain);
+  const paint = siteGroundPainter(mesh,scene);
   const coveredRoads = new Set(scene.streets?.coveredRoads);
   function join(point: Point, radius: number) {
     return Array.from({length: 12}, (_, index): Point => {

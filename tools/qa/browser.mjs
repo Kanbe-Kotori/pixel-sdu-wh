@@ -795,6 +795,12 @@ try {
   assert.ok(!walk([-145,-204]) && !walk([-154,-143]) && !walk([144,-97]) && !walk([410,-217]));
   const doors = campusEntrances(scene);
   const walkElevation = createWalkElevation(scene);
+  const eastCourt=scene.buildings.find(b=>b.id==='b-w286743100');
+  const portalPoint=[-80,274.4];
+  assert.ok(eastCourt.model.volumes.some(v=>v.soffit && v.ring && insideRing(portalPoint,v.ring) &&
+    eastCourt.base+v.bottom>walkElevation(portalPoint)+2.6),'Wentian east passage has a roof above walking clearance');
+  assert.ok(!walk([-83.98,275.65]),'Wentian east colonnade has solid piers');
+  assert.ok(canMoveBetween([-97,274.4],[-66.2,274.4],'walk',0,walk,walkElevation),'Upper court connects through the colonnade to Haiyang Road');
   const hallForecourt = [[309,-577],[320,-559],[327,-548]].map(walkElevation);
   assert.ok(Math.max(...hallForecourt) - Math.min(...hallForecourt) < .06, 'Zhixing west forecourt is level');
   const eastShore = [[306.1,-606],[302.35,-600],[298.7,-592],[299.25,-585.65]];
@@ -1011,7 +1017,7 @@ try {
   assert.ok(doors.some(({id,landmarkId}) => id === 'auditorium' && landmarkId === 'zhixing-hall'));
   assert.ok(!doors.some(({building}) => building.id === 'b-w424022835' || building.id === 'b-local-waste-station'));
   const sceneGzipBytes = gzipSync(await readFile(join(web, 'scene.json'))).length;
-  assert(sceneGzipBytes < 153 * 1024);
+  assert(sceneGzipBytes < 154 * 1024, `Compressed scene is ${sceneGzipBytes} bytes`);
   console.log(JSON.stringify({ browser: browser.version(), coldStartMs, sceneGzipBytes, offlineNetworkRequests: external.length }));
   console.log('Desktop, local review, and mobile offline smoke checks passed.');
 } finally {

@@ -50,19 +50,29 @@ export function campusPlan(scene: CampusScene,width: number,height: number,margi
   return {background,at};
 }
 
-export function makeMinimap(canvas: HTMLCanvasElement,scene: CampusScene) {
+export function makeMinimap(canvas: HTMLCanvasElement,scene: CampusScene,
+  annotate?: (context:CanvasRenderingContext2D, at:(point:Point)=>Point)=>void) {
   const context=canvas.getContext('2d')!;
   const {background,at}=campusPlan(scene,canvas.width,canvas.height,14);
+  let marked = background;
+  if (annotate) {
+    marked = background.cloneNode() as HTMLCanvasElement;
+    const layer = marked.getContext('2d')!;
+    layer.drawImage(background,0,0);
+    annotate(layer,at);
+  }
 
   let lastPosition: Point | undefined;
   let lastDrone: Point | undefined;
   let lastGate: number | undefined;
-  return (position?: Point, drone?: Point, course?: Point[], gate?: number) => {
-    if (position===lastPosition && drone?.[0]===lastDrone?.[0] && drone?.[1]===lastDrone?.[1] && gate===lastGate && position) return;
+  let lastMarked: boolean | undefined;
+  return (position?: Point, drone?: Point, course?: Point[], gate?: number, showMarks = true) => {
+    if (position===lastPosition && drone?.[0]===lastDrone?.[0] && drone?.[1]===lastDrone?.[1] && gate===lastGate && showMarks===lastMarked && position) return;
     lastPosition = position;
     lastDrone = drone;
     lastGate = gate;
-    context.drawImage(background, 0, 0);
+    lastMarked = showMarks;
+    context.drawImage(showMarks ? marked : background, 0, 0);
     if (course && gate!==undefined) drawFlightRoute(context,at,course,gate);
     if (!position) return;
     const [x, y] = at(position);

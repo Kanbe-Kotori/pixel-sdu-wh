@@ -1,16 +1,23 @@
 import * as THREE from 'three';
+import {siteGroundPainter} from './site-paving';
 import {groundHeight, type CampusScene, type Point, type StreetDetails} from '../../../packages/contracts/scene';
 import {groundPainter, stroke} from './ground-painter';
 import {closeTo, color, interpolate, MeshBuilder, triangulate, vertex} from './mesh';
 
-type Material = StreetDetails['surfaces'][number]['material'] | 'timber';
+type Material = StreetDetails['surfaces'][number]['material'] | 'timber' | 'masonry';
 
 const finishes: Record<Material, {tones: string[]; seam: string; cell: number; period: number}> = {
   'blue-rubber': {tones:['#5283a0','#5587a4','#4c7998','#5887a0'],seam:'#54839e',cell:4,period:3},
+  'red-rubber': {tones:['#a75754','#ac5b56','#9e5452','#b1605a'],seam:'#a75754',cell:4,period:3},
   timber: {tones:['#716653','#7b7059','#84765c','#726952'],seam:'#484739',cell:8,period:1.9},
+  masonry: {tones:['#98927f','#a59e89','#928d7c','#9d9783'],seam:'#807c6c',cell:16,period:2.4},
   dormant: {tones: ['#aa966c','#ae9a6d','#9f8f64','#b19d72'], seam: '#aa966c', cell: 8, period: 4.8},
   clinker: {tones: ['#69665e','#726d64','#6d6961','#756e65'], seam: '#58574f', cell: 8, period: 1.8},
+  'grass-pavers': {tones:['#969779','#858b65','#969069','#8b855e'],seam:'#a9a491',cell:8,period:1.85},
   stone: {tones: ['#bdb8ad','#b0aca3','#b8b5ab','#b3afa6'], seam: '#9e9a90', cell: 16, period: 2.9},
+  concrete: {tones:['#aba599','#a9a396','#ada79b','#aaa49a'],seam:'#969084',cell:32,period:10},
+  'white-pavers': {tones:['#ccc5b3','#c3bdad','#d0c9b8','#c8c1af'],seam:'#77776c',cell:8,period:1.36},
+  'blue-pavers': {tones:['#749cac','#81a7b6','#85aab7','#688f9f'],seam:'#647f85',cell:8,period:1.36},
   mosaic: {tones: ['#bdbaa9','#b5ae9c','#b8b7ae','#637e89'], seam: '#8f8c7e', cell: 8, period: 2.1},
   brick: {tones: ['#995f4b','#a36a54','#98664f','#a56a55'], seam: '#825745', cell: 16, period: 1.55},
   turf: {tones: ['#859764','#819361','#8e9c6c','#798b58'], seam: '#859764', cell: 8, period: 6.4},
@@ -42,6 +49,11 @@ function pavingMaterial(kind: Material, palette = kind) {
         context.fillRect(x, y + sway + 1, 1, 1);
       }
     }
+  } else if (kind === 'grass-pavers') {
+    for (let y=0;y<64;y+=cell) for (let x=0;x<64;x+=cell) {
+      context.fillStyle=tones[(x/cell+3*y/cell)%4];
+      context.fillRect(x+1,y+1,cell-2,cell-2);
+    }
   } else if (kind === 'timber') {
     for (let y=0;y<64;y+=cell) {
       const split=(y*3+19)%64;
@@ -58,7 +70,7 @@ function pavingMaterial(kind: Material, palette = kind) {
         context.fillRect(x+(shift%3),y+(shift%2),5+(shift%2),4);
       }
     }
-  } else if (kind === 'asphalt' || kind === 'turf' || kind === 'dormant' || kind === 'mulch' || kind === 'blue-rubber' || kind === 'gravel') {
+  } else if (kind === 'asphalt' || kind === 'turf' || kind === 'dormant' || kind === 'mulch' || kind === 'blue-rubber' || kind === 'red-rubber' || kind === 'gravel') {
     for (let y = 0; y < 64; y++) {
       for (let x = 0; x < 64; x++) {
         const hash = Math.imul(x + 1, 15485863) ^ Math.imul(y + 7, 7297);
@@ -69,9 +81,10 @@ function pavingMaterial(kind: Material, palette = kind) {
       }
     }
   } else {
-    const height = kind === 'brick' ? cell / 2 : cell;
+    const courses = kind === 'brick' || kind === 'masonry';
+    const height = courses ? cell / 2 : cell;
     for (let y = 0; y < 64; y += height) {
-      const shift = kind === 'brick' && (y / height) % 2 ? cell / 2 : 0;
+      const shift = courses && (y / height) % 2 ? cell / 2 : 0;
       for (let x = -shift; x < 64; x += cell) {
         const col = (x + shift) / cell, row = y / height;
         const hash = Math.imul(col + 11, 374761393) ^ Math.imul(row + 3, 1261009);
@@ -101,7 +114,19 @@ export function texturedPaving(mesh: MeshBuilder, kind: Material, seasonal?: ((w
   const period = finishes[kind].period;
   surface.geometry.computeBoundingBox();
   const bounds = surface.geometry.boundingBox!;
+  let masonryAxis: 'getX' | 'getZ' = 'getX';
   for (let i=0;i<positions.count;i++) {
+    if (kind==='masonry') {
+      if (i%3===0) {
+        // Choose the horizontal axis from the triangle's extent. Its first
+        // two vertices can be a vertical edge.
+        const span=(axis:'getX'|'getZ')=>Math.max(Math.abs(positions[axis](i+1)-positions[axis](i)),Math.abs(positions[axis](i+2)-positions[axis](i)));
+        masonryAxis=span('getX')>=span('getZ') ? 'getX' : 'getZ';
+      }
+      uv[2*i]=positions[masonryAxis](i)/period;
+      uv[2*i+1]=positions.getY(i)/period;
+      continue;
+    }
     uv[2*i] = kind === 'relief' ? (positions.getX(i)-bounds.min.x)/(bounds.max.x-bounds.min.x) : positions.getX(i)/period;
     uv[2*i+1] = kind === 'relief' ? (bounds.max.z-positions.getZ(i))/(bounds.max.z-bounds.min.z) : -positions.getZ(i)/period;
   }
@@ -109,7 +134,7 @@ export function texturedPaving(mesh: MeshBuilder, kind: Material, seasonal?: ((w
   return surface;
 }
 
-export function addCurb(mesh: MeshBuilder, scene: CampusScene, a: Point, b: Point, width: number, base: number, height: number | [number,number], finish?: string) {
+export function addCurb(mesh: MeshBuilder, scene: CampusScene, a: Point, b: Point, width: number, base: number, height: number | [number,number], finish?: string, faces=mesh) {
   const topColor = finish ? new THREE.Color(finish) : color(0xb9b6aa);
   const faceColor = finish ? topColor.clone().multiplyScalar(.76) : color(0x8f8c81);
   const segments = Math.ceil(closeTo(a,b) / 2);
@@ -122,7 +147,7 @@ export function addCurb(mesh: MeshBuilder, scene: CampusScene, a: Point, b: Poin
     const top = corners.map((point,i) => vertex(point, levels[i] + heightAt((index+(i===1||i===2?1:0))/segments)));
     mesh.quad(top[0],top[1],top[2],top[3],topColor);
     for (const [left,right] of [[0,1],[2,3]]) {
-      mesh.quad(vertex(corners[left],levels[left]),vertex(corners[right],levels[right]),top[right],top[left],faceColor);
+      faces.quad(vertex(corners[left],levels[left]),vertex(corners[right],levels[right]),top[right],top[left],faceColor);
     }
   }
 }
@@ -134,6 +159,7 @@ export function createStreetDetails(scene: CampusScene, seasonal: ((winter: bool
   const meshes = new Map<Material, MeshBuilder>();
   const hedgeTops = new MeshBuilder();
   const planterTops = new MeshBuilder();
+  const masonryFaces = new MeshBuilder();
   const mesh = new MeshBuilder();
   function pave(outline: Point[], material: Material, rise: number, clippedHedge = false) {
     let mesh = clippedHedge ? hedgeTops : meshes.get(material);
@@ -141,7 +167,7 @@ export function createStreetDetails(scene: CampusScene, seasonal: ((winter: bool
       mesh = new MeshBuilder();
       meshes.set(material,mesh);
     }
-    const paint = groundPainter(mesh,scene.terrain);
+    const paint = clippedHedge ? groundPainter(mesh,scene.terrain) : siteGroundPainter(mesh,scene);
     for (const face of triangulate([[...outline,outline[0]]])) paint([...face],rise,color(0xffffff));
   }
   for (const {outline,material,rise,hedgeHeight = 0} of data.surfaces) {
@@ -191,21 +217,11 @@ export function createStreetDetails(scene: CampusScene, seasonal: ((winter: bool
         addCurb(mesh,scene,a,b,width,base,taper?[heightAt(distances[i-1]),heightAt(distances[i])]:height);
         continue;
       }
-      const length = closeTo(a,b);
-      const courses = Math.max(1,Math.round(height/.29));
-      const lift = (height-.12)/courses;
-      const stones = ['#8e8874','#a19b83','#aaa38b','#938d7c'];
-      for (let j=0;j<courses;j++) {
-        for (let run=-(j%2)*.48, k=0;run<length;run+=1.04,k++) {
-          const start=Math.max(run,0), end=Math.min(run+1.04,length);
-          if (end<=start) continue;
-          addCurb(mesh,scene,interpolate(a,b,start/length),interpolate(a,b,end/length),width,base+j*lift,
-            lift,stones[(k*7+j*3+i)%stones.length]);
-        }
-      }
+      addCurb(mesh,scene,a,b,width,base,height-.12,'#a19b83',masonryFaces);
       addCurb(mesh,scene,a,b,width+.13,base+height-.12,.12,'#b2aa95');
     }
   }
+  if (masonryFaces.count) group.add(texturedPaving(masonryFaces,'masonry'));
   for (const {from,to,width,rise,tint} of data.markings ?? []) {
     paint(stroke(from,to,width),rise,new THREE.Color(tint));
   }

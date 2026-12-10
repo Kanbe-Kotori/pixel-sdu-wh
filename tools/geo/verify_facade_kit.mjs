@@ -24,6 +24,7 @@ for (const [buildingId, building] of Object.entries(source.models)) {
       let glassBays = 0;
       let upstreamTriangles = 0;
       for (const band of bands) {
+        if (band.flush) continue;
         const bays = band.bays ?? 1, floors = band.rows ?? 1;
         const paneHeight = (band.top-band.bottom)*height;
         const floorH = floors>1 ? band.step*height : paneHeight+.3;

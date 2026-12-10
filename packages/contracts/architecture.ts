@@ -13,6 +13,7 @@ export interface FacadeBand {
   gap?: number;
   tint?: string;
   recess?: number;
+  flush?: boolean;
   arch?: boolean;
   rows?: number;
   step?: number;
@@ -37,6 +38,7 @@ export interface BuildingVolume {
   spacing?: number;
   wall?: string;
   roof?: string;
+  soffit?: string;
   eaves?: number;
   roofRise?: number;
   hemisphericalRoof?: boolean;
@@ -84,10 +86,12 @@ export interface CampusFixture {
 }
 
 export type CampusGroundDetail =
-  | {kind:'paired-slabs' | 'flagstones' | 'brick-inlay' | 'courtyard-tiles' | 'three-color-walk' | 'drain' | 'keep-clear'; points:Point[]; width:number; rise:number}
+  | {kind:'paired-slabs' | 'flagstones' | 'brick-inlay' | 'courtyard-tiles' | 'three-color-walk' | 'keep-clear'; points:Point[]; width:number; rise:number}
+  | {kind:'drain'; points:Point[]; width:number; rise:number; floor?:number}
+  | {kind:'utility-cover'; points:Point[]; width:number; rise:number; floor?:number}
   | {kind:'path' | 'steps' | 'plaza'; points:Point[]; width:number}
   | {kind:'garden-path'; points:Point[]; width:number; rise:number; tint?:string}
-  | {kind:'parking'; points:Point[]; width:number; tint?:string; rise?:number; floor?:number}
+  | {kind:'parking'; points:Point[]; width:number; tint?:string; rise?:number; floor?:number; parallel?:boolean}
   | {kind:'paving'; points:Point[]; tint:string; rise?:number; hedgeHeight?:number};
 
 export interface CampusSign {
@@ -131,4 +135,8 @@ export function volumePolygons(building: Building, volume: BuildingVolume): Poly
 
 export function modelScale(building: Building) {
   return building.model ? building.height / Math.max(...building.model.volumes.map(({top,roofRise = 0}) => top + roofRise)) : 1;
+}
+
+export function parkingBayCount(length: number, parallel?: boolean) {
+  return parallel ? Math.floor(length/5.3) : Math.max(1,Math.round(length/2.65));
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { parkingBayCount } from '../../../packages/contracts/architecture';
 import { canPlaceVehicle } from '../../../packages/contracts/movement';
 import { createWalkable, createWalkElevation } from '../../../packages/contracts/navigation';
 import type { CampusScene, Point } from '../../../packages/contracts/scene';
@@ -20,13 +21,15 @@ export function parkedVehiclePlacements(scene: CampusScene) {
   const placements: {mode: ParkedKind; point: Point; height: number; yaw: number; paint: number}[] = [];
   for (const detail of scene.groundDetails ?? []) {
     if (detail.kind!=='parking' || Math.abs(detail.width)<1.7) continue;
-    const {points,width,floor}=detail;
-    const mode: ParkedKind=Math.abs(width)>=4.1 ? 'car' : 'bicycle';
+    const {points,width,floor,parallel}=detail;
+    const mode: ParkedKind=parallel || Math.abs(width)>=4.1 ? 'car' : 'bicycle';
     for (const [i,a] of points.slice(0,-1).entries()) {
       const b=points[i+1], dx=b[0]-a[0], dn=b[1]-a[1];
-      const length=Math.hypot(dx,dn), count=Math.round(length/2.65);
+      const length=Math.hypot(dx,dn);
+      if (length<1.325) continue;
+      const count=parkingBayCount(length,parallel);
       const side=width>0 ? 1 : -1;
-      const yaw=Math.atan2(-dn*side,dx*-side);
+      const yaw=parallel ? Math.atan2(-dx,dn) : Math.atan2(-dn*side,dx*-side);
       for (let j=0;j<count;j++) {
         const along=(j+.5)/count, depth=width*.5;
         const point: Point=[a[0]+dx*along+dn/length*depth,a[1]+dn*along-dx/length*depth];

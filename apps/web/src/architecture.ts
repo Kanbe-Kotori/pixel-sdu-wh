@@ -7,6 +7,7 @@ import {avatarParts} from './avatar';
 import {drawFacadeEquipment} from './facade-equipment';
 import {makeMinimap} from './minimap';
 import {groundPainter, stroke} from './ground-painter';
+import {createPavedElevation} from '../../../packages/contracts/site';
 import sduSign from './media/sdu-sign.png?inline';
 
 type WallRect = {left:number; right:number; low:number; high:number};
@@ -45,6 +46,36 @@ function subtractOpenings(rect: WallRect, openings: WallRect[]) {
     });
   }
   return regions;
+}
+
+// Sweep one storey at a time. A continuous spandrel or pier needs just one
+// rectangle, regardless of the number of windows bordering it.
+function wallPanels(wall: WallRect, cuts: WallRect[]) {
+  const levels = [...new Set([wall.low,wall.high,...cuts.flatMap(c => [c.low,c.high])
+    .filter(h => h>wall.low && h<wall.high)])].sort((a,b)=>a-b);
+  const panels: WallRect[] = [];
+  let previous = new Map<string,WallRect>();
+  for (let i=1;i<levels.length;i++) {
+    const low=levels[i-1], high=levels[i];
+    const holes=cuts.filter(c => c.high>low && c.low<high && c.right>wall.left && c.left<wall.right)
+      .sort((a,b)=>a.left-b.left);
+    const current=new Map<string,WallRect>();
+    function fill(left:number,right:number) {
+      if (right-left<.000001) return;
+      const key=left+','+right;
+      const existing=previous.get(key);
+      if (existing) { existing.high=high; current.set(key,existing); }
+      else { const panel={left,right,low,high}; panels.push(panel); current.set(key,panel); }
+    }
+    let start=wall.left;
+    for (const hole of holes) {
+      fill(start,Math.min(wall.right,hole.left));
+      start=Math.max(start,hole.right);
+    }
+    fill(start,wall.right);
+    previous=current;
+  }
+  return panels;
 }
 
 function facadeOverride(volume:BuildingVolume,a:Point,b:Point) {
@@ -102,7 +133,13 @@ function recessedFacade(
   };
   const quad = ({left,right,low,high}:WallRect, tint:Color, offset:number) =>
     mesh.quad(at(left,low,offset),at(right,low,offset),at(right,high,offset),at(left,high,offset),tint);
-  const openings = facadeBands(spec).flatMap((band) => {
+  const bands = facadeBands(spec);
+  const courses = bands.filter(band=>band.flush).map(band=>({
+    left:flip ? 1-band.to : band.from,right:flip ? 1-band.from : band.to,
+    low:base+band.bottom*height,high:base+band.top*height,
+    tint:band.tint ? new Color(band.tint).multiplyScalar(light) : wall,
+  }));
+  const openings = bands.filter(band=>!band.flush).flatMap((band) => {
     const [left,right] = flip ? [1-band.to,1-band.from] : [band.from,band.to];
     const bays = band.bays ?? 1;
     const count = band.gap || band.arch ? bays : 1;
@@ -124,12 +161,15 @@ function recessedFacade(
       {left,right,tint:new Color(tint).multiplyScalar(light)},{left:right,right:1,tint:wall});
   }
   for (const band of solidBands) {
-    const solids = subtractOpenings({...walls,left:band.left,right:band.right},[...portals,...openings]);
+    const solids = wallPanels({...walls,left:band.left,right:band.right},[...portals,...openings,...courses]);
     for (const {left,right,low,high} of solids) {
       const gl = ground(interpolate(a,b,left)), gr = ground(interpolate(a,b,right));
       mesh.quad(at(left,Math.max(low,gl)),at(right,Math.max(low,gr)),
         at(right,Math.max(high,gr)),at(left,Math.max(high,gl)),band.tint);
     }
+  }
+  for (const course of courses) {
+    for (const panel of wallPanels(course,[...portals,...openings])) quad(panel,course.tint,0);
   }
   const jamb = wall.clone().multiplyScalar(.83);
   const soffit = wall.clone().multiplyScalar(.70);
@@ -411,8 +451,10 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, terrain:
         mesh.quad(vertex(a,top),vertex(b,top+rise*scale),vertex(c,top+rise*scale),vertex(d,top),color(0xb3b9b6));
         mesh.quad(vertex(a,top-.07),vertex(b,top+rise*scale-.07),vertex(b,top+rise*scale),vertex(a,top),color(0x7a8988));
       }
-      if (volume.bottom) {
-        for (const [a,b,c] of triangulate(polygon)) mesh.triangle(vertex(a,base),vertex(b,base),vertex(c,base),wall.clone().multiplyScalar(0.62));
+      const suspended=!!volume.bottom && (volume.bottom>0 || !!volume.walkableTop);
+      if (suspended) {
+        const soffit=volume.soffit ? new Color(volume.soffit) : wall.clone().multiplyScalar(.62);
+        for (const [a,b,c] of triangulate(polygon)) mesh.triangle(vertex(a,base),vertex(b,base),vertex(c,base),soffit);
       }
       for (const ring of polygon) {
         for (let i = 1; i < ring.length; i++) {
@@ -420,7 +462,7 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, terrain:
           const length = closeTo(a,b);
           if (length < 0.03) continue;
           const light = 0.88 + 0.16*((b[0]-a[0]) + (b[1]-a[1])) / length;
-          const ground = (point: Point) => volume.bottom ? base : Math.min(base-0.15,groundHeight(terrain,...point)-0.25);
+          const ground = (point: Point) => suspended ? base : Math.min(base-0.15,groundHeight(terrain,...point)-0.25);
           const cuts = portals.flatMap((entry) => portalCut(a,b,entry) ?? []);
           const tint = wall.clone().multiplyScalar(light);
           const gallery = volume.galleryEdges?.some(([p,q]) =>
@@ -481,12 +523,12 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, terrain:
   }
 }
 
-function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
+function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, elevation:ReturnType<typeof createPavedElevation>) {
   const [x,y] = prop.at;
   const axisMonument = scene.streets && (prop.landmarkId === 'hang-sculpture' || prop.landmarkId === 'motto-stone');
   const floor = scene.site?.terraces.find(({outline}) => insideRing(prop.at,outline))?.height;
-  const base = floor === undefined ? groundHeight(scene.terrain,x,y) + (prop.rise ?? (axisMonument || prop.kind === 'pergola' ? .99 : .12))
-    : floor - (prop.kind === 'flagpole' ? .82 : 0);
+  const base=elevation(prop.at,axisMonument || prop.kind==='pergola' ? .99 : .12,prop.rise)
+    - (floor!==undefined && prop.kind==='flagpole' ? .82 : 0);
   const angle = (prop.bearing ?? 0)*Math.PI/180;
   const c = Math.cos(angle), s = Math.sin(angle);
   const w = prop.width/2, d = prop.depth/2, h = prop.height;
@@ -1002,7 +1044,7 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture) {
   block(-w*0.92,w*0.92,h*.83,h*.96,-d-.02,-d,color(0xd8d4bf));
 }
 
-function mapBoardFace(scene:CampusScene,board:CampusFixture) {
+function mapBoardFace(scene:CampusScene,board:CampusFixture,floor:number) {
   const canvas=document.createElement('canvas'), map=document.createElement('canvas');
   canvas.width=512; canvas.height=212; map.width=224; map.height=174;
   makeMinimap(map,scene)(board.at);
@@ -1018,7 +1060,6 @@ function mapBoardFace(scene:CampusScene,board:CampusFixture) {
   texture.colorSpace=SRGBColorSpace; texture.magFilter=NearestFilter;
   const face=new Mesh(new PlaneGeometry(board.width*.915,board.height*.466),new MeshBasicMaterial({map:texture}));
   const [x,y]=board.at, angle=(board.bearing ?? 0)*Math.PI/180, depth=board.depth*.5+.033;
-  const floor=scene.site?.terraces.find(t=>insideRing(board.at,t.outline))?.height ?? groundHeight(scene.terrain,x,y)+(board.rise ?? .12);
   face.position.set(x+Math.sin(angle)*depth,floor+board.height*.533,-y+Math.cos(angle)*depth);
   face.rotation.y=angle;
   return face;
@@ -1065,13 +1106,14 @@ function signMesh(sign: CampusSign, base: number) {
 
 export function createFixtures(scene: CampusScene) {
   const mesh = new MeshBuilder();
+  const elevation=createPavedElevation(scene);
   const inscriptions = (scene.fixtures ?? []).flatMap(prop => {
-    const lettering = fixture(mesh,scene,prop);
+    const lettering = fixture(mesh,scene,prop,elevation);
     return lettering ? [lettering] : [];
   });
   const group = mesh.chunked();
   for (const inscription of inscriptions) group.add(inscription);
-  for(const board of scene.fixtures ?? []) if(board.kind==='map-board') group.add(mapBoardFace(scene,board));
+  for(const board of scene.fixtures ?? []) if(board.kind==='map-board') group.add(mapBoardFace(scene,board,elevation(board.at,.12,board.rise)));
   for (const sign of scene.signs ?? []) {
     const building = sign.buildingId && scene.buildings.find(({id}) => id === sign.buildingId);
     group.add(signMesh(sign,building ? building.base : groundHeight(scene.terrain,...sign.at)));

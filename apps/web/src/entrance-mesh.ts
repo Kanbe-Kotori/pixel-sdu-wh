@@ -40,10 +40,18 @@ export function createEntranceMesh(scene: CampusScene) {
       panel(grip-.025,grip+.025,doorTop*.39,doorTop*.52,.41,handle);
     }
     if (canopy) {
-      const left = -half-.38, right = half+.38, y = height + (portal ? .06 : .21);
-      const plate = color(0x687779);
-      geometry.quad(at(left,y,-.08),at(right,y,-.08),at(right,y,canopy),at(left,y,canopy),plate);
-      geometry.quad(at(left,y,canopy),at(right,y,canopy),at(right,y+.15,canopy),at(left,y+.15,canopy),frame);
+      const glazed=typeof canopy==='object';
+      const depth=glazed ? canopy.depth : canopy;
+      const right=glazed ? canopy.width/2 : half+.38, left=-right;
+      const y=height+(portal ? .06 : .21);
+      const plate=color(glazed ? 0x708f87 : 0x687779);
+      geometry.quad(at(left,y,-.08),at(right,y,-.08),at(right,y,depth),at(left,y,depth),plate);
+      geometry.quad(at(left,y,depth),at(right,y,depth),at(right,y+.15,depth),at(left,y+.15,depth),frame);
+      if (glazed) for (let i=0;i<=canopy.bays;i++) {
+        const u=left+(right-left)*i/canopy.bays;
+        geometry.quad(at(u-.05,y-.085,0),at(u+.05,y-.085,0),at(u+.05,y-.085,depth),at(u-.05,y-.085,depth),frame);
+        geometry.quad(at(u,y,depth-.28),at(u,y+.09,depth-.28),at(u,y+1.02,0),at(u,y+.93,0),frame);
+      }
     }
     return geometry.count;
   });

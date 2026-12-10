@@ -1,6 +1,6 @@
 import {Color} from 'three';
 import {groundHeight, insideRing, type CampusScene, type Point, type WalkwayPoint} from '../../../packages/contracts/scene';
-import {createSiteElevation,stairPlan,walkwaySections} from '../../../packages/contracts/site';
+import {createPavedElevation,stairPlan,walkwaySections} from '../../../packages/contracts/site';
 import {perimeterFenceSegments} from '../../../packages/contracts/perimeter';
 import {color, interpolate, MeshBuilder, triangulate, vertex} from './mesh';
 import {stroke} from './ground-painter';
@@ -9,13 +9,8 @@ import {texturedPaving} from './street-details';
 export function createSiteMesh(scene: CampusScene, seasonal: ((winter: boolean) => void)[]) {
   const mesh = new MeshBuilder();
   const finishes = {stone:new MeshBuilder(),turf:new MeshBuilder(),timber:new MeshBuilder(),brick:new MeshBuilder()};
-  const siteHeight = createSiteElevation(scene);
-  const surfaces = [...(scene.streets?.surfaces ?? [])].sort((a,b) => b.rise-a.rise);
-  const pavedHeight = (point: Point) => {
-    const terrain = groundHeight(scene.terrain,...point);
-    const finish = surfaces.find(s => insideRing(point,s.outline));
-    return siteHeight(point) ?? terrain + (finish?.rise ?? .22);
-  };
+  const elevation=createPavedElevation(scene);
+  const pavedHeight=(point:Point)=>elevation(point,.22);
   function beam(outline: Point[], base: number, top: number, tint: Color) {
     const corners = outline.map(point => vertex(point,top));
     mesh.quad(corners[0],corners[1],corners[2],corners[3],tint);

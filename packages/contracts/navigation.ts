@@ -33,13 +33,13 @@ export function createWalkable(scene: CampusScene, vestibules: WalkableVestibule
       const {polygons} = feature;
       const passages = 'campus' in feature
         ? [...(feature.model?.passages ?? []),...(passagesByBuilding.get(feature.id) ?? [])] : [];
-      const outer = polygons.flatMap((polygon) => polygon[0]);
-      const x = outer.map(([value]) => value), y = outer.map(([, value]) => value);
       const water = 'kind' in feature && feature.kind === 'water';
       const supports = 'campus' in feature
         ? (feature.model?.volumes ?? []).filter(({blocksPassage}) => blocksPassage)
           .flatMap(volume => volumePolygons(feature,volume))
         : [];
+      const outer = [...polygons,...supports].flatMap(polygon => polygon[0]);
+      const x = outer.map(([value]) => value), y = outer.map(([, value]) => value);
       return {polygons,passages,supports,water,bounds:[Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)]};
     });
   const perimeter = perimeterFenceSegments(scene);

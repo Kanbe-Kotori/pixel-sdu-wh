@@ -204,6 +204,13 @@ class RebuildTest(unittest.TestCase):
             self.assertEqual(len(beds), 16)
             self.assertTrue(all(contains(point, outline) for bed, outline in beds for point in bed))
             courts = {terrace["id"]: terrace for terrace in site["terraces"]}
+            for terrace in courts.values():
+                outline = terrace["outline"]
+                for a, b in zip(outline, outline[1:] + outline[:1]):
+                    samples = max(1, round(max(abs(a[0]-b[0]), abs(a[1]-b[1]))))
+                    for i in range(samples):
+                        x, y = (u + (v-u)*i/samples for u, v in zip(a, b))
+                        self.assertLessEqual(sample_height(scene["terrain"], x, y), terrace["height"]+.01, terrace["id"])
             self.assertLess(courts["xuesi-court-stair-turn"]["height"],courts["xuesi-court-landing"]["height"])
             self.assertLess(courts["wentian-lower-court"]["height"],courts["wentian-upper-court"]["height"])
             self.assertTrue(any(road["id"] == "haiyang-campus-road" for road in scene["roads"]))

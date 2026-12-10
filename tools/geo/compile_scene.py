@@ -28,6 +28,15 @@ def write(path, value):
     return sha256(body).hexdigest()
 
 
+def compact_coordinates(value):
+    """Serialize whole metres and whole degrees without a redundant .0 suffix."""
+    if isinstance(value, list):
+        return [compact_coordinates(item) for item in value]
+    if isinstance(value, dict):
+        return {key: compact_coordinates(item) for key, item in value.items()}
+    return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
 def osm_key(item):
     return f"osm:{item['type']}/{item['id']}"
 
@@ -256,6 +265,9 @@ def apply_photo_models(scene, curation):
     photo_height_preferred = set(curation.get("preferPhotoHeight", ()))
     for key, model in curation["models"].items():
         building = by_id[key]
+        if "baseElevation" in model:
+            building["base"] = model["baseElevation"]
+            model = {key: value for key, value in model.items() if key != "baseElevation"}
         for volume in model["volumes"]:
             if volume["top"] <= volume.get("bottom", 0):
                 raise ValueError(f"Photo model volume is inverted: {key}")
@@ -531,7 +543,10 @@ def main():
         item["heightSource"] for item in scene["buildings"] if item["campus"]
     ).items()))
     args.output.mkdir(parents=True, exist_ok=True)
-    report["sceneSha256"] = write(args.output / "scene.json", scene)
+    # Keep the large numeric DEM after the vector features so gzip can reuse
+    # coordinate and property sequences across the map layers.
+    scene["terrain"] = scene.pop("terrain")
+    report["sceneSha256"] = write(args.output / "scene.json", compact_coordinates(scene))
     report["intake"] = review_report(ids)
     write(args.output / "quality.json", report)
     write(args.output / "building-ids.json", ids)

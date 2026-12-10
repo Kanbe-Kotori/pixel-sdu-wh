@@ -198,7 +198,10 @@
         <div id="loading" class="map-message" role="status">正在载入校园</div>
         <div class="map-tools" aria-label="地图操作">
           <figure class="minimap" aria-label="北朝上的校园小地图">
-            <canvas id="minimap" width="160" height="130" aria-label="校园边界、道路和角色位置"></canvas><figcaption>N ↑</figcaption>
+            <button id="filming-open" type="button" aria-haspopup="dialog" aria-controls="filming-dialog" disabled>
+              <canvas id="minimap" width="160" height="130" aria-label="校园边界、道路和角色位置"></canvas>
+              <span>补拍机位图 ↗</span>
+            </button><figcaption>N ↑</figcaption>
           </figure>
           <div class="map-season" role="group" aria-label="校园季节">
             <button type="button" id="season-summer" aria-pressed="true">夏天</button>
@@ -315,6 +318,25 @@
         <tbody></tbody>
       </table>
       <form method="dialog"><button type="submit" autofocus>确定</button></form>
+    </dialog>
+    <dialog id="filming-dialog" class="contribution-dialog filming-dialog" aria-labelledby="filming-title">
+      <div class="campus-map-heading"><h2 id="filming-title">视频补拍机位</h2><form method="dialog"><button type="submit" autofocus>关闭</button></form></div>
+      <div class="filming-layout">
+        <div>
+          <div class="filming-plan">
+            <canvas id="filming-canvas" width="780" height="850" aria-label="北朝上，编号为建议站位，箭头为起拍朝向"></canvas>
+            <div id="filming-pins"></div><b class="filming-north">北 ↑</b>
+          </div>
+          <p class="filming-key"><b class="filming-first">● 优先</b>　<b class="filming-later">● 另排</b>　箭头为起拍朝向</p>
+        </div>
+        <div class="filming-notes">
+          <div id="filming-detail" aria-live="polite">
+            <h3 id="filming-name"></h3><p id="filming-start"></p><p id="filming-shot"></p><p id="filming-gap"></p>
+          </div>
+          <div id="filming-list" aria-label="选择补拍机位"></div>
+          <label class="filming-toggle"><input id="filming-visible" type="checkbox" checked> 在右上角小地图显示机位</label>
+        </div>
+      </div>
     </dialog>
     <dialog id="campus-map-dialog" class="contribution-dialog campus-map-dialog" aria-labelledby="campus-map-title">
       <div class="campus-map-heading"><h2 id="campus-map-title">大地图</h2><form method="dialog"><button type="submit">关闭</button></form></div>

@@ -60,7 +60,7 @@ export function stairPlan(stairs: SiteStairs) {
 
 export function createSiteElevation(scene: CampusScene) {
   const stairs = (scene.site?.stairs ?? []).map(stairPlan);
-  const terraces = scene.site?.terraces ?? [];
+  const terraces = [...(scene.site?.terraces ?? [])].sort((a,b)=>b.height-a.height);
   const walkways = (scene.site?.walkways ?? []).flatMap(walkwaySections);
   const ramps = (scene.site?.ramps ?? []).map(({from:[x,y],to,width,startHeight,endHeight}) => {
     const dx = to[0] - x, dy = to[1] - y;
@@ -77,7 +77,7 @@ export function createSiteElevation(scene: CampusScene) {
   return (point: Point) => {
     for (const flight of stairs) {
       const index = flight.stepAt(point);
-      if (index) return Math.max(flight.stepHeight(index), groundHeight(scene.terrain, ...point));
+      if (index) return flight.stepHeight(index);
     }
     for (const ramp of ramps) {
       const height = ramp(point);
@@ -85,9 +85,23 @@ export function createSiteElevation(scene: CampusScene) {
     }
     for (const [a,b,c,d] of walkways) {
       const height=triangleHeight(point,a,b,c) ?? triangleHeight(point,a,c,d);
-      if (height !== undefined) return Math.max(height,groundHeight(scene.terrain,...point));
+      if (height !== undefined) return height;
     }
     const terrace = terraces.find(({outline}) => insideRing(point, outline));
-    return terrace && Math.max(terrace.height, groundHeight(scene.terrain, ...point));
+    return terrace?.height;
+  };
+}
+
+export function createPavedElevation(scene:CampusScene) {
+  const siteHeight=createSiteElevation(scene);
+  const surfaces=[
+    ...(scene.streets?.surfaces ?? []).map(s=>({outline:s.outline,rise:s.rise})),
+    ...(scene.groundDetails ?? []).flatMap(d=>d.kind==='paving' ? [{outline:d.points,rise:d.rise ?? 1}] : []),
+  ].sort((a,b)=>b.rise-a.rise);
+  return (point:Point,fallback:number,authoredRise?:number) => {
+    const floor=siteHeight(point);
+    if (floor!==undefined) return floor;
+    const rise=authoredRise ?? surfaces.find(s=>insideRing(point,s.outline))?.rise ?? fallback;
+    return groundHeight(scene.terrain,...point)+rise;
   };
 }
