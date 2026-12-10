@@ -8,12 +8,56 @@ import { PGlite } from '@electric-sql/pglite';
 import Fastify from 'fastify';
 import { createApp } from './app.ts';
 import { bootstrapAdmin, initializeStaff, inviteDigest, registerAuth, startLocalAdminSession } from './auth.ts';
-import { initialize, memoryDatabase, type CampusDatabase } from './db.ts';
+import { initialize, pgliteDatabase, type CampusDatabase } from './db.ts';
 import { syncWorkstationScene } from './publications.ts';
 import type { Building, CampusScene, Point } from '../../packages/contracts/scene.ts';
+import { flightCourses } from '../../packages/contracts/flight.ts';
+
+test('beta flight rankings and accounts persist across database reopen', async () => {
+  const storage = await mkdtemp(join(tmpdir(),'campus-flight-test-'));
+  const database = join(storage,'database');
+  const options = {
+    scene:{schema:1} as CampusScene,
+    photoRoot:storage, buildingChecksFile:join(storage,'checks.json'),
+    origin:'http://localhost:5173', secret:'test-flight-session-secret-for-fixture',
+    secureCookies:false, campusDomains:[], beta:true, async deliver() {},
+  };
+  const account = {email:'pilot@example.test',displayName:'飞行员甲',password:'TestPass8'};
+  const payload = {course:flightCourses.challenge.id,seconds:120,speed:32};
+  let db=await pgliteDatabase(database);
+  let app = createApp(db,options);
+  try {
+    const signup=await app.inject({method:'POST',url:'/api/auth/register',payload:account});
+    assert.equal(signup.statusCode,200,signup.body);
+    const cookie = signup.cookies[0].name+'='+signup.cookies[0].value;
+    const post=(values:object)=>app.inject({method:'POST',url:'/api/flight/score',payload:values,headers:{cookie}});
+    assert.equal((await post({...payload,course:'campus-ridge-v4'})).statusCode,409);
+    assert.equal((await post({...payload,seconds:0})).statusCode,400);
+    const response=await post({...payload,pilot:'忽略客户端昵称'});
+    assert.equal(response.statusCode,200,response.body);
+    assert.deepEqual(response.json(),{place:1,scores:[{pilot:account.displayName,seconds:120,speed:32}]});
+    const pilotId=signup.json().user.id;
+    assert.deepEqual((await db.query('SELECT user_id FROM campus_flight_scores WHERE seconds=120')).rows,[{user_id:pilotId}]);
+    await db.query('UPDATE users SET display_name=$1 WHERE id=$2',['飞行员改名后',pilotId]);
+    await app.close();
+    db=await pgliteDatabase(database);
+    app=createApp(db,options);
+    const login=await app.inject({method:'POST',url:'/api/auth/password',payload:account});
+    assert.equal(login.statusCode,200,login.body);
+    const guest=await app.inject({method:'POST',url:'/api/flight/score',payload:{...payload,seconds:140}});
+    assert.equal(guest.statusCode,200,guest.body);
+    assert.deepEqual(guest.json().scores.map((score:{pilot:string})=>score.pilot),['飞行员改名后','访客']);
+    const easy=await post({...payload,course:flightCourses.easy.id,seconds:45,speed:22});
+    assert.equal(easy.statusCode,200,easy.body);
+    assert.deepEqual(easy.json(),{place:1,scores:[{pilot:'飞行员改名后',seconds:45,speed:22}]});
+  } finally {
+    await app.close();
+    await rm(storage,{recursive:true,force:true});
+  }
+});
 
 test('deployment initializes several staff accounts and revokes sessions when an account changes role', async (context) => {
-  const db = await memoryDatabase();
+  const db = await pgliteDatabase();
   const app = Fastify();
   context.after(async () => {
     await app.close();

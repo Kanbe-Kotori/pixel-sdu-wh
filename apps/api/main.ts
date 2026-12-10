@@ -1,12 +1,12 @@
-import { access, readFile } from 'node:fs/promises';
+import { access, mkdir, readFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import nodemailer from 'nodemailer';
 import type { CampusScene } from '../../packages/contracts/scene.ts';
 import { createApp } from './app.ts';
 import { initializeStaff } from './auth.ts';
-import { memoryDatabase, postgres } from './db.ts';
+import { pgliteDatabase, postgres } from './db.ts';
 
 function setting(name: string) {
   const value = process.env[name];
@@ -25,7 +25,10 @@ if (webRoot) {
   await access(join(webRoot,'index.html')).catch(() => { throw new Error('找不到服务端网页，请先运行 npm run build:server。'); });
 }
 const scene: CampusScene = JSON.parse(await readFile(new URL('../../data/generated/scene.json', import.meta.url), 'utf8'));
-const db = beta ? await memoryDatabase() : await postgres(setting('CAMPUS_DATABASE_URL'));
+const betaDatabase = beta ? resolve(process.env.CAMPUS_BETA_DATABASE_PATH ||
+  fileURLToPath(new URL('../../local/workstation/database/',import.meta.url))) : undefined;
+if (betaDatabase) await mkdir(dirname(betaDatabase),{recursive:true});
+const db = betaDatabase ? await pgliteDatabase(betaDatabase) : await postgres(setting('CAMPUS_DATABASE_URL'));
 const staffCount = await initializeStaff(db,process.env.CAMPUS_STAFF_ACCOUNTS).catch(async (error) => {
   await db.close();
   throw error;

@@ -9,7 +9,8 @@ import { travelModes,type Direction,type ViewMode,type TravelMode } from '../../
 import { DroneFlight } from './drone';
 import { nameplateHeight } from './travel-avatar';
 import { createAvatar } from './avatar';
-import { FlightCourse, flightHostPoint, type FlightResult } from './drone-course';
+import { FlightCourse, flightHostPoint, flightRoutes } from './drone-course';
+import type { FlightCourseId, FlightDifficulty, FlightResult } from '../../../packages/contracts/flight';
 import { createFlightCollision, type DroneCrash } from './flight-collision';
 import { createWalkElevation } from '../../../packages/contracts/navigation';
 
@@ -19,7 +20,7 @@ const minimumSpan = 25;
 const maximumSpan = 2500;
 const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-export type FlightEvent = {result:FlightResult} | {crash:DroneCrash; racing:boolean};
+export type FlightEvent = {result:FlightResult; course:FlightCourseId} | {crash:DroneCrash; racing:boolean};
 
 export class CampusMap {
   private readonly renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -29,6 +30,7 @@ export class CampusMap {
   private previousView = {yaw:defaultYaw,pitch:defaultPitch};
   private flightView?: {yaw:number;pitch:number;fov:number};
   private drone?: DroneFlight;
+  private resetJoystick = () => {};
   readonly course: FlightCourse;
   readonly courseHost?: {point:Point; height:number};
   private readonly movementLocks = new Set<'map'|'interaction'|'photo'>();
@@ -317,6 +319,7 @@ export class CampusMap {
     else this.movementLocks.delete(lock);
     this.walker.release();
     this.drone?.release();
+    this.resetJoystick();
     this.render();
   }
 
@@ -343,6 +346,7 @@ export class CampusMap {
   setViewMode(mode: ViewMode) {
     if (mode===this.mode) return true;
     if (this.flat && mode!=='default') return false;
+    this.resetJoystick();
     this.walker.release();
     if (this.mode==='default') this.previousView={yaw:this.yaw,pitch:this.pitch};
     if (this.mode==='drone') {
@@ -365,7 +369,7 @@ export class CampusMap {
           const result=this.course.update(this.drone!.position);
           if (result) {
             this.drone!.hover();
-            this.onFlightEvent({result});
+            this.onFlightEvent({result,course:this.course.id});
           }
           this.render();
         },(crash)=>{
@@ -402,14 +406,14 @@ export class CampusMap {
     this.render();
   }
 
-  startFlightCourse() {
+  startFlightCourse(difficulty:FlightDifficulty) {
     if (!this.nearFlightHost || !this.setViewMode('drone')) return false;
     const drone=this.drone!, host=this.courseHost!.point;
-    drone.launch([host[0]-17.2,host[1]-4.8]);
+    drone.launch([host[0]-17.2,host[1]-4.8],flightRoutes[difficulty].launch);
     this.yaw=0;
     this.pitch=.22;
     this.perspective.fov=62;
-    this.course.start(drone.position);
+    this.course.start(drone.position,difficulty);
     this.render();
     return true;
   }
@@ -792,6 +796,48 @@ export class CampusMap {
   private bind() {
     const pointers = new Map<number, Point>();
     let dragged = false;
+    const joystick=document.getElementById('touch-joystick')!;
+    let joystickPointer: number|undefined;
+    const setStick=(stick?: Point)=>{
+      if (this.mode==='drone') this.drone?.setStick(stick);
+      else this.walker.setStick(stick);
+    };
+    this.resetJoystick=()=>{
+      if (joystickPointer===undefined) return;
+      const pointer=joystickPointer;
+      joystickPointer=undefined;
+      if (joystick.hasPointerCapture(pointer)) joystick.releasePointerCapture(pointer);
+      joystick.style.removeProperty('--stick-x');
+      joystick.style.removeProperty('--stick-y');
+      setStick();
+    };
+    const steer=(event:PointerEvent)=>{
+      if (joystickPointer!==event.pointerId) return;
+      if (!this.canUseDirectionControls) { this.resetJoystick(); return; }
+      const bounds=joystick.getBoundingClientRect();
+      const distance=bounds.width*.34;
+      if (!distance) { this.resetJoystick(); return; }
+      const x=(event.clientX-bounds.left-bounds.width/2)/distance;
+      const y=(event.clientY-bounds.top-bounds.height/2)/distance;
+      const length=Math.hypot(x,y);
+      const magnitude=THREE.MathUtils.clamp((length-.12)/.88,0,1);
+      const factor=magnitude/(length || 1);
+      joystick.style.setProperty('--stick-x',`${x*factor*distance}px`);
+      joystick.style.setProperty('--stick-y',`${y*factor*distance}px`);
+      setStick(magnitude ? [x*factor,-y*factor] : undefined);
+    };
+    joystick.addEventListener('pointerdown',(event)=>{
+      if (event.button!==0 || joystickPointer!==undefined || !this.canUseDirectionControls) return;
+      event.preventDefault();
+      joystick.setPointerCapture(event.pointerId);
+      joystickPointer=event.pointerId;
+      steer(event);
+    });
+    joystick.addEventListener('pointermove',steer);
+    for (const name of ['pointerup','pointercancel','lostpointercapture'] as const) {
+      joystick.addEventListener(name,(event)=>{ if (joystickPointer===event.pointerId) this.resetJoystick(); });
+    }
+    joystick.addEventListener('contextmenu',(event)=>event.preventDefault());
     const bindControl = (button: HTMLButtonElement, direction: Direction|'rise'|'descend') => {
       const move = (source: number,down: boolean) => {
         if (down && !this.canUseDirectionControls) return;
@@ -814,7 +860,9 @@ export class CampusMap {
     };
     document.querySelectorAll<HTMLButtonElement>('[data-walk]').forEach((button)=>bindControl(button,button.dataset.walk as Direction));
     document.querySelectorAll<HTMLButtonElement>('[data-flight]').forEach((button)=>bindControl(button,button.dataset.flight as 'rise'|'descend'));
-    window.addEventListener('blur',()=>{ this.walker.release(); this.drone?.release(); });
+    const releaseInput=()=>{ this.resetJoystick(); this.walker.release(); this.drone?.release(); };
+    window.addEventListener('blur',releaseInput);
+    document.addEventListener('visibilitychange',()=>{ if (document.hidden) releaseInput(); });
     this.canvas.addEventListener('contextmenu', (event) => event.preventDefault());
     this.canvas.addEventListener('wheel', (event) => {
       event.preventDefault();
@@ -841,7 +889,7 @@ export class CampusMap {
         if (this.mode==='default') this.pan(dx/2,dy/2);
       } else if (dragged || Math.abs(dx) + Math.abs(dy) > 2) {
         dragged = true;
-        if (this.mode!=='default' || (event.buttons & 2) || event.shiftKey) {
+        if (this.mode!=='default' || event.pointerType==='touch' || (event.buttons & 2) || event.shiftKey) {
           this.rotate(dx * 0.011);
           this.tilt(-dy * 0.008);
         } else this.pan(dx, dy);

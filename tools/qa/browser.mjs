@@ -688,8 +688,15 @@ try {
   await canvas.focus();
   await desktop.keyboard.press('f');
   const flightCourse=desktop.getByRole('dialog',{name:'环校园飞行赛'});
+  const challengeChoice=flightCourse.getByRole('radio',{name:/环校园/});
+  const easyChoice=flightCourse.getByRole('radio',{name:/双湖巡游/});
+  assert.equal(await challengeChoice.isChecked(),true);
+  await easyChoice.check();
+  assert.equal(await flightCourse.locator('#flight-course-stops li').count(),9);
+  await challengeChoice.check();
+  assert.equal(await flightCourse.locator('#flight-course-stops li').count(),34);
   await flightCourse.getByRole('button',{name:'开始比赛'}).click();
-  await desktop.getByText('1 / 32 · 南门内轴线',{exact:true}).waitFor();
+  await desktop.getByText('1 / 34 · 南门内轴线',{exact:true}).waitFor();
   const countdown=desktop.locator('#flight-countdown');
   await countdown.waitFor();
   await desktop.keyboard.press('Space');
@@ -719,7 +726,9 @@ try {
   });
   await portable.goto(offline);
   await portable.locator('#loading').waitFor({ state: 'hidden' });
-  await portable.locator('#walk-controls').waitFor();
+  await portable.locator('#touch-joystick').waitFor();
+  assert.equal(await portable.locator('#walk-controls').isVisible(),false);
+  assert.equal(await portable.locator('#campus-map-open').evaluate(button=>getComputedStyle(button).userSelect),'none');
   assert.match(await portable.title(), /像素崴砖/);
   const summer = portable.locator('#season-summer');
   const winter = portable.locator('#season-winter');

@@ -6,7 +6,8 @@ import type {BuildingEntrance} from '../../../packages/contracts/entrances';
 import {travelTargets} from '../../../packages/contracts/navigation';
 import { CampusMap, type FlightEvent } from './map';
 import { campusPlan, drawFlightRoute, makeMinimap } from './minimap';
-import { campusFlightRoute, flightCourseVersion, type FlightResult } from './drone-course';
+import { flightRoutes } from './drone-course';
+import { flightCourses, flightRankingLimit, type FlightCourseId, type FlightDifficulty, type FlightScore, type FlightRanking } from '../../../packages/contracts/flight';
 import { drawIndoorCourts } from './sports';
 import type { LocalReview } from './review';
 import type { ContributionPanel } from './contribute';
@@ -58,15 +59,14 @@ let travelAdmin: TravelAdmin | undefined;
 let sceneReview: SceneReviewPanel | undefined;
 let model: CampusScene;
 let minimap: ReturnType<typeof makeMinimap> | undefined;
-const flightRoutePoints=campusFlightRoute.map(({point})=>point);
-const flightRankingKey=`sdwh.flight-ranking.${flightCourseVersion}`;
+const flightCourseChoice=element<HTMLFieldSetElement>('flight-course-choice');
+const easyCourse=flightCourseChoice.querySelector<HTMLInputElement>('input[value="easy"]')!;
+if (matchMedia('(pointer: coarse)').matches) easyCourse.checked=true;
+const selectedDifficulty=():FlightDifficulty=>easyCourse.checked ? 'easy' : 'challenge';
 let flightPilot='访客';
-let flightScores:(FlightResult & {pilot:string})[]=[];
-if (!__CAMPUS_BETA__) try {
-  const saved:unknown=JSON.parse(localStorage.getItem(flightRankingKey) ?? '[]');
-  if (Array.isArray(saved)) flightScores=saved.filter((score)=>
-    typeof score?.pilot==='string' && Number.isFinite(score.seconds) && score.seconds>0 && Number.isFinite(score.speed) && score.speed>0).slice(0,10);
-} catch { /* Rankings remain available in this session. */ }
+const localFlightScores=new Map<FlightCourseId,FlightScore[]>();
+let sharedFlightRanking=false;
+let flightResultSequence=0;
 let overviewPlaces: (Building|Landmark)[] = [];
 let travelConfig: TravelConfig;
 let travelPoints = new Map<string, TravelPoint>();
@@ -555,7 +555,7 @@ function demolishedSitesVisible() {
 function drawLabels() {
   if (!view) return;
   compass.style.transform = `rotate(${-view.angle}rad)`;
-  minimap?.(view.position,view.dronePoint,flightRoutePoints,view.course.active ? view.course.index : undefined);
+  minimap?.(view.position,view.dronePoint,view.course.route.points,view.course.active ? view.course.index : undefined);
   review?.drawMarkers();
   const sitting = element<HTMLButtonElement>('sit-action');
   sitting.textContent = view.seated ? '起身' : '坐下';
@@ -579,6 +579,7 @@ function drawLabels() {
   trail.setAttribute('aria-pressed',String(view.droneTrail));
   element('flight-controls').hidden=!flying || !view.canUseDirectionControls;
   element('walk-controls').hidden=!view.canUseDirectionControls;
+  element('touch-joystick').hidden=!view.canUseDirectionControls;
   if (flying) {
     const altitude=String(Math.round(view.droneAltitude ?? 0))+' 米';
     if (element('flight-altitude').textContent!==altitude) element('flight-altitude').textContent=altitude;
@@ -589,7 +590,7 @@ function drawLabels() {
   element('flight-help').hidden=!flying;
   element('camera-photo-help').hidden=!view.photographing || flying;
   element('touch-movement-help').hidden=view.photographing && !flying;
-  const touchHelp=flying ? '方向按钮飞行 · 上升／下降调高度 · 拖动转向' : '方向按钮移动 · 双击方向按钮跑步 · 拖动镜头';
+  const touchHelp=flying ? '摇杆飞行 · 上升／下降调高度 · 拖动镜头' : '摇杆移动 · 推到底跑步 · 拖动镜头';
   if (element('touch-movement-help').textContent!==touchHelp) element('touch-movement-help').textContent=touchHelp;
   const canInteract=entranceInteractionReady();
   const talk=canInteract && view.nearFlightHost;
@@ -659,31 +660,52 @@ function drawFlightCourse(map: CampusMap) {
   const height=gate.position.y-map.droneHeight;
   const angle=map.angle-Math.atan2(-x,north);
   arrow.style.transform=`rotate(${angle}rad)`;
-  const title=`${course.index+1} / ${campusFlightRoute.length} · ${gate.name}`;
+  const title=`${course.index+1} / ${course.route.gates.length} · ${gate.name}`;
   const text=countdown ? '准备起飞' : `${Math.round(Math.hypot(x,north))} 米 · ${Math.abs(height)<1 ? '高度已对齐' : `${height>0 ? '上升' : '下降'} ${Math.round(Math.abs(height))} 米`} · ${course.seconds.toFixed(1)} 秒`;
   if (target.textContent!==title) target.textContent=title;
   if (metrics.textContent!==text) metrics.textContent=text;
 }
 
-function openFlightCourse() {
-  const dialog=element<HTMLDialogElement>('flight-course-dialog');
+function drawFlightPlan() {
+  const {gates,points}=flightRoutes[selectedDifficulty()];
   const canvas=element<HTMLCanvasElement>('flight-course-plan');
   const context=canvas.getContext('2d')!;
-  const plan=campusPlan(model,canvas.width,canvas.height,36,flightRoutePoints);
+  const plan=campusPlan(model,canvas.width,canvas.height,36,points);
   context.drawImage(plan.background,0,0);
-  drawFlightRoute(context,plan.at,flightRoutePoints);
-  element('flight-course-stops').replaceChildren(...campusFlightRoute.map((gate)=>{
+  drawFlightRoute(context,plan.at,points);
+  element('flight-course-stops').replaceChildren(...gates.map((gate)=>{
     const stop=document.createElement('li');
     const altitude='height' in gate ? gate.height-groundHeight(model.terrain,...gate.point) : gate.altitude;
     stop.textContent=`${gate.name} · 离地约 ${Math.round(altitude)} 米`;
     return stop;
   }));
+}
+
+function openFlightCourse() {
+  const dialog=element<HTMLDialogElement>('flight-course-dialog');
+  drawFlightPlan();
   dialog.returnValue='';
   dialog.showModal();
   return true;
 }
 
+function recordLocalFlight(course:FlightCourseId, record:FlightScore):FlightRanking {
+  const key=`sdwh.flight-ranking.${course}`;
+  let scores=localFlightScores.get(course) ?? [];
+  if (!localFlightScores.has(course)) try {
+    const saved:unknown=JSON.parse(localStorage.getItem(key) ?? '[]');
+    if (Array.isArray(saved)) scores=saved.filter((score)=>
+      typeof score?.pilot==='string' && Number.isFinite(score.seconds) && score.seconds>0 && Number.isFinite(score.speed) && score.speed>0);
+  } catch { /* Rankings remain available in this session. */ }
+  scores=[...scores,record].sort((a,b)=>a.seconds-b.seconds).slice(0,flightRankingLimit);
+  localFlightScores.set(course,scores);
+  try { localStorage.setItem(key,JSON.stringify(scores)); } catch { /* Session records still work. */ }
+  const index=scores.indexOf(record);
+  return {scores,place:index < 0 ? null : index+1};
+}
+
 function showFlightEvent(event:FlightEvent) {
+  const sequence=++flightResultSequence;
   const dialog=element<HTMLDialogElement>('flight-result-dialog');
   const title=element('flight-result-title'), details=element('flight-result-details');
   const ranking=element<HTMLTableElement>('flight-ranking');
@@ -696,18 +718,35 @@ function showFlightEvent(event:FlightEvent) {
     title.textContent='你炸机了！';
     details.textContent=`无人机${event.crash==='water' ? '落入水中' : '撞上了建筑'}，已经收回。${event.racing ? '本场比赛失败。' : ''}`;
   } else {
-    const {result}=event;
+    const {result,course}=event;
     title.textContent='飞行完成';
-    const record={...result,pilot:flightPilot};
-    const sorted=[...flightScores,record].sort((a,b)=>a.seconds-b.seconds);
-    const place=sorted.indexOf(record)+1;
-    flightScores=sorted.slice(0,10);
-    if (!__CAMPUS_BETA__) try { localStorage.setItem(flightRankingKey,JSON.stringify(flightScores)); } catch { /* Session records still work. */ }
-    details.textContent=`总用时 ${time(result.seconds)} · 平均速度 ${speed(result.speed)}${place>10 ? ' · 本次未进入前十' : ''}`;
-    for (const [index,entry] of flightScores.entries()) {
-      const row=rows.insertRow();
-      row.toggleAttribute('data-current',entry===record);
-      for (const value of [String(index+1),entry.pilot,time(entry.seconds),speed(entry.speed)]) row.insertCell().textContent=value;
+    const courseName=Object.values(flightCourses).find(entry=>entry.id===course)?.name;
+    ranking.caption!.textContent=`${courseName} ${sharedFlightRanking ? '校园排行榜' : '本机排行榜'}`;
+    const summary=`总用时 ${time(result.seconds)} · 平均速度 ${speed(result.speed)}`;
+    const drawRanking=({scores,place}:FlightRanking)=>{
+      ranking.hidden=false;
+      details.textContent=summary+(place===null ? ' · 本次未进入前十' : '');
+      for (const [index,entry] of scores.entries()) {
+        const row=rows.insertRow();
+        row.toggleAttribute('data-current',place===index+1);
+        for (const value of [String(index+1),entry.pilot,time(entry.seconds),speed(entry.speed)]) row.insertCell().textContent=value;
+      }
+    };
+    if (sharedFlightRanking) {
+      ranking.hidden=true;
+      details.textContent=summary+' · 正在提交成绩…';
+      void fetch('/api/flight/score',{
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({course,...result}),
+      }).then(async response=>{
+        if (!response.ok) throw new Error((await response.json()).error ?? '保存失败');
+        const data:FlightRanking=await response.json();
+        if (sequence===flightResultSequence && dialog.open) drawRanking(data);
+      }).catch(error=>{
+        if (sequence===flightResultSequence && dialog.open) details.textContent=summary+` · 成绩未保存（${error.message}）`;
+      });
+    } else {
+      drawRanking(recordLocalFlight(course,{...result,pilot:flightPilot}));
     }
   }
   dialog.showModal();
@@ -845,7 +884,6 @@ function fallback(scene: CampusScene) {
 async function start() {
   if (__CAMPUS_BETA__) {
     renderLinkedText('beta-notice',betaNotice);
-    element('flight-ranking').querySelector('caption')!.textContent='本页临时排行榜';
     element<HTMLDialogElement>('beta-dialog').showModal();
   }
   const params = new URLSearchParams(location.search);
@@ -862,6 +900,7 @@ async function start() {
     model = data.scene;
     if (!preview) published = { version: data.version, revision: data.revision };
   } else model = await loadScene();
+  sharedFlightRanking=!!published;
   if (model.schema !== 1 || !model.buildings.length || !model.terrain.heights.length) {
     throw new Error('需要可用的校园场景版本');
   }
@@ -1079,8 +1118,9 @@ element('drone-trail').addEventListener('click',()=>{
   host.querySelector('canvas')?.focus({preventScroll:true});
 });
 const courseDialog=element<HTMLDialogElement>('flight-course-dialog');
+flightCourseChoice.addEventListener('change',drawFlightPlan);
 courseDialog.addEventListener('close',()=>{
-  if (courseDialog.returnValue==='start') view?.startFlightCourse();
+  if (courseDialog.returnValue==='start') view?.startFlightCourse(selectedDifficulty());
   host.querySelector('canvas')?.focus({preventScroll:true});
 });
 element('flight-course-exit').addEventListener('click',()=>{

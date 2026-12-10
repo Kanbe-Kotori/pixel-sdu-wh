@@ -11,6 +11,20 @@ CREATE TABLE IF NOT EXISTS users (
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS password_digest text;
 
+CREATE TABLE IF NOT EXISTS campus_flight_rankings (
+    course text PRIMARY KEY
+);
+
+CREATE TABLE IF NOT EXISTS campus_flight_scores (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    course text NOT NULL REFERENCES campus_flight_rankings(course),
+    user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+    seconds double precision NOT NULL,
+    speed double precision NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS campus_flight_scores_rank ON campus_flight_scores (course,seconds,id);
+
 CREATE TABLE IF NOT EXISTS campus_friends (
     first_id uuid NOT NULL REFERENCES users(id),
     second_id uuid NOT NULL REFERENCES users(id),

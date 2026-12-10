@@ -233,6 +233,9 @@
           <button type="button" data-walk="down" aria-label="向后">↓</button>
           <button type="button" data-walk="right" aria-label="向右">→</button>
         </div>
+        <div id="touch-joystick" class="touch-joystick" role="group" aria-label="移动摇杆" hidden>
+          <span aria-hidden="true"></span>
+        </div>
         <div id="flight-controls" class="flight-controls" aria-label="无人机高度控制" hidden>
           <output id="flight-altitude" aria-label="无人机离地高度"></output>
           <button type="button" data-flight="rise">上升</button>
@@ -297,10 +300,24 @@
     <dialog id="flight-course-dialog" class="contribution-dialog flight-course-dialog" aria-labelledby="flight-course-title">
       <h2 id="flight-course-title">环校园飞行赛</h2>
       <p>我是低空科学与工程学院的飞行领航员。学校正在举办无人机飞行大赛，你也来挑战一圈吧！</p>
-      <p>倒计时结束后起飞。依次穿过金色检查环，蓝色是接下来三道。注意知行会堂南匝道、闻天楼东南门和学1、学2楼间的窄段。</p>
+      <fieldset id="flight-course-choice" class="flight-course-picker">
+        <legend>选择赛道</legend>
+        <label>
+          <input type="radio" name="flight-course" value="easy" aria-describedby="flight-easy-summary">
+          <strong>简易 · 双湖巡游</strong>
+          <small id="flight-easy-summary">9 道宽检查环，自动升空，低速平飞。适合手机。</small>
+        </label>
+        <label>
+          <input type="radio" name="flight-course" value="challenge" aria-describedby="flight-challenge-summary" checked>
+          <strong>挑战 · 环校园</strong>
+          <small id="flight-challenge-summary">34 道检查环，穿拱廊、过门洞，还有急升和俯冲。</small>
+        </label>
+      </fieldset>
+      <p>倒计时结束后出发。依次穿过金色检查环，蓝色是接下来三道。</p>
       <canvas id="flight-course-plan" width="560" height="290" role="img" aria-label="按顺序标出各检查环的航线图"></canvas>
       <details><summary>查看沿途检查环</summary><ol id="flight-course-stops"></ol></details>
-      <p><kbd>WASD</kbd> 飞行 · <kbd>Space</kbd> 上升 · <kbd>Shift</kbd> 下降 · 拖动转向</p>
+      <p class="desktop-help"><kbd>WASD</kbd> 飞行 · <kbd>Space</kbd> 上升 · <kbd>Shift</kbd> 下降 · 拖动转向</p>
+      <p class="touch-help">摇杆飞行 · 上升／下降调高度 · 拖动转向</p>
       <form method="dialog">
         <button value="start" id="flight-course-start">开始比赛</button>
         <button value="cancel" autofocus>先逛逛</button>
@@ -355,7 +372,7 @@
         <span class="desktop-help" id="first-person-help" hidden><kbd>WASD</kbd> 移动 · 拖动环视 · 双击同一移动键或按住 <kbd>Shift</kbd> 跑步 · <kbd>F</kbd> 地点交互</span>
         <span id="camera-photo-help" hidden>拍照模式 · 拖动、缩放或切换视角构图</span>
         <span class="desktop-help" id="flight-help" hidden><kbd>WASD</kbd> 飞行 · <kbd>Space</kbd> 上升 · <kbd>Shift</kbd> 下降 · 拖动转向 · <kbd>Esc</kbd> 返回角色视角</span>
-        <span class="touch-help" id="touch-movement-help">方向按钮移动 · 双击方向按钮跑步 · 拖动镜头</span>
+        <span class="touch-help" id="touch-movement-help">摇杆移动 · 推到底跑步 · 拖动镜头</span>
         <button type="button" id="campus-map-open" aria-haspopup="dialog"><kbd>M</kbd> 大地图</button>
         <span class="desktop-help" id="ground-camera-help">左键拖动镜头 · 右键拖动旋转与俯仰 · 滚轮缩放</span>
       </div>

@@ -22,11 +22,11 @@ export function directionFor(key: string) {
   return directions[key.length===1 ? key.toLowerCase() : key];
 }
 
-export function movementVector(input: Iterable<Direction>, angle: number) {
+export function movementVector(input: Iterable<Direction>, angle: number, stick?: Point) {
   const pressed = new Set(input);
-  const right = Number(pressed.has('right'))-Number(pressed.has('left'));
-  const forward = Number(pressed.has('up'))-Number(pressed.has('down'));
-  const length = Math.hypot(right,forward) || 1;
+  const right = stick?.[0] ?? (Number(pressed.has('right'))-Number(pressed.has('left')));
+  const forward = stick?.[1] ?? (Number(pressed.has('up'))-Number(pressed.has('down')));
+  const length = Math.max(1,Math.hypot(right,forward));
   return [(right*Math.cos(angle)-forward*Math.sin(angle))/length,
     (right*Math.sin(angle)+forward*Math.cos(angle))/length] as Point;
 }

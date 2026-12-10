@@ -18,10 +18,12 @@ export class DroneFlight {
   private readonly candidate=new THREE.Vector3();
   private trailSize=0;
   private readonly input = new Map<string|number,FlightInput>();
+  private stick?: Point;
   private readonly ground: (point:Point)=>number;
   private frame = 0;
   private time = 0;
   private rotorAngle = 0;
+  private speedScale = 1;
   private airborne = false;
 
   constructor(private readonly scene: CampusScene, private readonly collisions:ReturnType<typeof createFlightCollision>,
@@ -44,12 +46,13 @@ export class DroneFlight {
   get point(): Point { return [this.position.x,-this.position.z]; }
   get altitude() { return this.position.y-groundHeight(this.scene.terrain,...this.point); }
 
-  launch(point: Point) {
+  launch(point: Point, {altitude=12,speedScale=1} = {}) {
     this.release();
+    this.speedScale=speedScale;
     const floor=this.ground(point);
     const launch=new THREE.Vector3(point[0],floor+1.6,-point[1]);
     this.position.copy(launch);
-    for (let rise=2;rise<=12;rise++) {
+    for (let rise=2;rise<=altitude;rise++) {
       this.candidate.set(launch.x,floor+rise,launch.z);
       if (this.collisions.buildingHit(this.position,this.candidate)) break;
       this.position.copy(this.candidate);
@@ -107,7 +110,9 @@ export class DroneFlight {
     this.clearTrail();
   }
 
-  release() { this.input.clear(); }
+  release() { this.input.clear(); this.stick=undefined; }
+
+  setStick(stick?: Point) { this.stick=stick; }
 
   handleKey(key: string, down: boolean) {
     const direction = key===' ' ? 'rise' : key==='Shift' ? 'descend' : directionFor(key);
@@ -131,14 +136,15 @@ export class DroneFlight {
   private advance(input: Iterable<FlightInput>, elapsed: number) {
     const pressed=new Set(input);
     const rise=Number(pressed.delete('rise'))-Number(pressed.delete('descend'));
-    const [x,y]=movementVector(pressed as Set<Direction>,this.yaw());
+    const [x,y]=movementVector(pressed as Set<Direction>,this.yaw(),this.stick);
     if (!x && !y && !rise) return;
+    const flightTime=elapsed*this.speedScale;
     const [west,south,east,north]=this.scene.terrain.bounds;
-    const next: Point=[THREE.MathUtils.clamp(this.position.x+x*32*elapsed,west,east),
-      THREE.MathUtils.clamp(-this.position.z+y*32*elapsed,south,north)];
+    const next: Point=[THREE.MathUtils.clamp(this.position.x+x*32*flightTime,west,east),
+      THREE.MathUtils.clamp(-this.position.z+y*32*flightTime,south,north)];
     const ground=this.ground(next);
     const floor=this.collisions.waterHeight(next)===undefined ? ground+.65 : -Infinity;
-    const height=THREE.MathUtils.clamp(this.position.y+rise*22*elapsed,floor,ground+175);
+    const height=THREE.MathUtils.clamp(this.position.y+rise*22*flightTime,floor,ground+175);
     this.candidate.set(next[0],height,-next[1]);
     const crash=this.collisions.hit(this.position,this.candidate);
     if (crash) {

@@ -72,7 +72,7 @@ npm.cmd run export:offline
 npm.cmd run export:beta
 ```
 
-内测版开放注册、登录、多人同屏和校园公频。账号和聊天仅存于服务进程内存。进站公告可以在 `local/beta-notice.txt` 编辑，改完重新导出。[CloudBase 云托管部署步骤](help/部署.md#在-cloudbase-部署删档内测版)
+内测版开放注册、登录、多人同屏、校园公频和无人机飞行赛。账号、聊天和飞行排行保存在本次部署的本地数据库中。更新部署或重建实例时可能清档。进站公告可以在 `local/beta-notice.txt` 编辑，改完重新导出。[CloudBase 云托管部署步骤](help/部署.md#在-cloudbase-部署删档内测版)
 
 ### 打包给服务器部署
 

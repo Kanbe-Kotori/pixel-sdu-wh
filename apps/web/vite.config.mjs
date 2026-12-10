@@ -10,7 +10,13 @@ const aboutModuleId = '\0virtual:campus-about';
 const aboutFile = fileURLToPath(new URL('../../local/about.txt',import.meta.url));
 const noticeModuleId = '\0virtual:campus-beta-notice';
 const noticeFile = fileURLToPath(new URL('../../local/beta-notice.txt',import.meta.url));
-const defaultNotice = '当前为早期删档内测版。账号和聊天消息仅在本次服务运行期间存于内存，服务重启后会全部清空。\n\n反馈功能暂未开放。请点击右上角「关于」加入 QQ 群反馈，或在 GitHub 提交 PR。';
+const defaultNotice = [
+  '手机端现在用左下角摇杆移动，步行时推到底可以跑步。飞无人机时，摇杆控制水平飞行，右侧按钮调高度。拖动画面可以转动镜头。',
+  '无人机飞行赛现有两条赛道，各自计榜。新增的「简易 · 双湖巡游」有 9 道宽检查环，可以自动升空并低速平飞。「挑战 · 环校园」有 34 道检查环，途中要穿过拱廊和门洞。',
+  '从左侧导览传送到「南校门」，走近飞行领航员，点击对话提示或按 F。选择赛道，等倒计时结束后出发。',
+  '账号、聊天和飞行成绩保存在本次部署的本地数据库里，下次版本更新时会清空。',
+  '像素崴砖目前处于早期删档内测，校园建模和玩法仍在完善。网页投稿暂未开放，欢迎通过右上角「关于」加入 QQ 群交流，或在 GitHub 提交 PR。',
+].join('\n\n');
 
 function campusScene(offline, scene, beta) {
   return {

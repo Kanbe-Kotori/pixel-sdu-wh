@@ -15,6 +15,11 @@
 [hidden] { display: none !important; }
 body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 button, input { font: inherit; }
+button, [role="button"], summary {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
 button { cursor: pointer; }
 button:disabled { opacity: .52; cursor: default; }
 :focus-visible { outline: 3px solid #a25832; outline-offset: 3px; }
@@ -298,6 +303,15 @@ kbd { flex: none; padding: 1px 5px; border: 1px solid #d5d9c9; border-radius: 4p
 .about-dialog h2 { margin-top: 0; font-size: 18px; }
 .flight-course-dialog { width:min(600px,calc(100vw - 22px)); max-height:85dvh; }
 .flight-course-dialog h2 { margin:0; font-size:18px; }
+.flight-course-picker { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0; padding:0; border:0; min-width:0; }
+.flight-course-picker legend { margin-bottom:5px; padding:0; font-weight:650; }
+.flight-course-picker label {
+  display:grid; grid-template-columns:auto 1fr; align-content:start; align-items:center; gap:4px 6px;
+  padding:8px; background:#fffdf6; border:1px solid #b2c0ac; border-radius:6px; cursor:pointer; user-select:none;
+}
+.flight-course-picker label:has(:checked) { border-color:#2b5746; background:#e0eadc; }
+.flight-course-picker input[type="radio"] { width:16px; height:16px; padding:0; margin:0; accent-color:#2b5746; }
+.flight-course-picker small { grid-column:2; color:#40564a; line-height:1.35; }
 .flight-course-dialog canvas { display:block; width:100%; height:auto; border:1px solid #c2ceb7; border-radius:4px; }
 .flight-course-dialog form { display:flex; justify-content:flex-end; }
 #flight-course-start { background:#2b5746; color:#fffaf1; }
@@ -478,7 +492,32 @@ kbd { flex: none; padding: 1px 5px; border: 1px solid #d5d9c9; border-radius: 4p
 .walk-controls button:nth-child(2) { grid-area: 2 / 1; }
 .walk-controls button:nth-child(3) { grid-area: 2 / 2; }
 .walk-controls button:nth-child(4) { grid-area: 2 / 3; }
+.touch-joystick {
+  display: none;
+  position: absolute; bottom: 32px; left: 15px;
+  width: 100px; height: 100px; border-radius: 50%; box-sizing: border-box;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  background: #243b3190; border: 2px solid #f3f2e2ab;
+  box-shadow: inset 0 0 0 11px #20362b36, 0 2px 7px #23322947;
+}
+.touch-joystick span {
+  position: absolute; top: calc(50% - 17px); left: calc(50% - 17px);
+  width: 34px; height: 34px; border-radius: 50%;
+  background: #f8f5eddb; box-shadow: 0 1px 6px #1a302876;
+  pointer-events: none;
+  transform: translate(var(--stick-x,0px),var(--stick-y,0px));
+}
 .map-key #walk-toggle[aria-pressed=true] { background: #dce7d7; }
+
+@media (pointer: coarse), (max-width: 700px) {
+  .walk-controls { display: none; }
+  .touch-joystick { display: block; }
+  .flight-controls { bottom: 37px; flex-wrap: wrap; justify-content: flex-end; max-width: 107px; }
+  .flight-controls output { flex-basis: 100%; }
+  .flight-controls button { min-width: 48px; min-height: 40px; }
+  .desktop-help { display: none; }
+  .touch-help { display: inline; }
+}
 
 @media (max-width: 700px) {
   .masthead { min-height: 55px; padding: 0 8px; }
@@ -510,8 +549,7 @@ kbd { flex: none; padding: 1px 5px; border: 1px solid #d5d9c9; border-radius: 4p
   .desktop-help { display: none; }
   .touch-help { display: inline; }
   .operation-bar { flex-wrap: wrap; gap: 1px; padding: 3px 8px; }
-  .walk-controls { right: 9px; bottom: 32px; grid-template: repeat(2, 30px) / repeat(3, 30px); }
-  .flight-controls { right: 9px; bottom: 98px; }
+  .flight-controls { right: 9px; }
   .flight-course-hud { top:49px; left:8px; transform:none; max-width:calc(100% - 145px); }
   .drone-actions .camera-button { padding-inline:3px; }
   .social { max-width: 92%; }

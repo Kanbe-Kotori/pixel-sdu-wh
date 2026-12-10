@@ -10,6 +10,7 @@ export class CampusWalker {
   private readonly rig = new TravelAvatar();
   readonly avatar = this.rig.group;
   private readonly activeInputs = new Map<string | number, Direction>();
+  private stick?: Point;
   private readonly lastTap = new Map<Direction,number>();
   private sprintInput?: string | number;
   private shift = false;
@@ -72,7 +73,9 @@ export class CampusWalker {
 
   get mode() { return this.travel; }
 
-  private get running() { return this.travel==='walk' && (this.shift || this.sprintInput!==undefined); }
+  private get running() {
+    return this.travel==='walk' && (this.shift || this.sprintInput!==undefined || !!this.stick && Math.hypot(...this.stick)>.9);
+  }
 
   get motion(): Motion {
     const now = performance.now();
@@ -133,6 +136,7 @@ export class CampusWalker {
 
   release() {
     this.activeInputs.clear();
+    this.stick=undefined;
     this.lastTap.clear();
     this.sprintInput=undefined;
     this.shift=false;
@@ -154,6 +158,20 @@ export class CampusWalker {
     this.waveUntil=0;
     this.activeInputs.set(key, direction);
     this.advance(this.activeInputs.values(),.025);
+    this.queueMovement();
+  }
+
+  setStick(stick?: Point) {
+    if (!this.active) return;
+    if (stick && this.sitting) this.sit(false);
+    this.stick=stick;
+    if (stick) {
+      this.waveUntil=0;
+      this.queueMovement();
+    }
+  }
+
+  private queueMovement() {
     if (!this.frame) {
       this.previousTime = performance.now();
       this.frame = requestAnimationFrame(this.tick);
@@ -164,14 +182,14 @@ export class CampusWalker {
 
   private tick = (now: number) => {
     this.frame = 0;
-    if (!this.active || !this.activeInputs.size) return;
+    if (!this.active || (!this.activeInputs.size && !this.stick)) return;
     this.advance(this.activeInputs.values(), Math.min(0.06, (now - this.previousTime) / 1000));
     this.previousTime = now;
     this.frame = requestAnimationFrame(this.tick);
   };
 
   private advance(input: Iterable<Direction>, elapsed: number) {
-    const [dx,dy] = movementVector(input,this.angle());
+    const [dx,dy] = movementVector(input,this.angle(),this.stick);
     if (!dx && !dy) return;
     if (this.sitting) this.sit(false);
     const stride = (this.running ? this.runSpeed : travelModes[this.travel].speed)*elapsed;

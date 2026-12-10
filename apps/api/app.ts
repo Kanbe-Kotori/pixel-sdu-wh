@@ -12,6 +12,7 @@ import { registerBuildingChecks } from './building-checks.ts';
 import { registerPeople } from './people.ts';
 import { registerPresence } from './presence.ts';
 import { registerCommunity } from './community.ts';
+import { registerFlightRankings } from './flight.ts';
 
 export function createApp(db: CampusDatabase, options: AuthOptions & {
   origin: string;
@@ -39,6 +40,7 @@ export function createApp(db: CampusDatabase, options: AuthOptions & {
   });
   app.get('/api/health', async () => ({ ok: true }));
   const requireUser = registerAuth(app,db,options);
+  registerFlightRankings(app,db,requireUser);
   const readBuildingChecks = options.beta ? undefined : registerBuildingChecks(app,options.buildingChecksFile,requireUser);
   const imageryRoot = options.beta ? undefined : options.localImageryRoot;
   if (imageryRoot) {

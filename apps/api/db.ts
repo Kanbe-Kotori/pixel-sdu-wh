@@ -17,9 +17,9 @@ export async function initialize(db: CampusDatabase) {
   });
 }
 
-export async function memoryDatabase(): Promise<CampusDatabase> {
+export async function pgliteDatabase(directory?: string): Promise<CampusDatabase> {
   const {PGlite} = await import('@electric-sql/pglite');
-  const engine = new PGlite();
+  const engine = new PGlite(directory);
   const db: CampusDatabase = {
     query: (sql, values) => engine.query(sql,values),
     transaction: (run) => engine.transaction(run),

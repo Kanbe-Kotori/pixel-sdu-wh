@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { groundHeight, type CampusScene, type Point } from '../../../packages/contracts/scene';
+import { flightCourses, type FlightDifficulty, type FlightResult } from '../../../packages/contracts/flight';
 
 type FlightGate = {name:string; point:Point; radius:number} & ({altitude:number} | {height:number});
-export const flightCourseVersion='campus-ridge-v3';
 
 // Altitude is above terrain. The low passage uses model elevations so that
 // its checks stay between the ramp and the beams at the currently mapped grade.
-export const campusFlightRoute: FlightGate[] = [
+const challengeRoute: FlightGate[] = [
   {name:'南门内轴线', point:[201,-617], altitude:21, radius:12},
   {name:'低飞文心湖东湖', point:[263,-611], altitude:8, radius:8},
   {name:'知行会堂南侧匝道入口', point:[318,-585.1], height:7, radius:4.6},
@@ -21,7 +21,9 @@ export const campusFlightRoute: FlightGate[] = [
   {name:'孔子像前低飞', point:[371.5,-35], altitude:5.6, radius:3.7},
   {name:'文学楼南侧拉升', point:[371.5,-35], height:51, radius:7},
   {name:'文学楼顶', point:[370,14], height:52, radius:9},
-  {name:'网络楼顶', point:[252,16], height:68, radius:10},
+  {name:'网络楼屋顶进近', point:[255,20.7], height:50, radius:5},
+  {name:'穿过网络楼屋顶拱廊', point:[229.67,20.7], height:49.8, radius:1},
+  {name:'网络楼西侧出拱', point:[215,20.7], height:49.8, radius:4},
   {name:'下冲田径场跑道', point:[36,85], altitude:11, radius:7},
   {name:'东天文台', point:[12,415], height:120, radius:13},
   {name:'西天文台', point:[-187,476], height:120, radius:13},
@@ -41,7 +43,26 @@ export const campusFlightRoute: FlightGate[] = [
   {name:'南门终点', point:[203,-636], altitude:18, radius:12},
 ];
 
-export interface FlightResult { seconds:number; speed:number }
+const easyRoute: FlightGate[] = [
+  {name:'南门起航', point:[202,-615], height:48, radius:16},
+  {name:'文心湖东湖', point:[267,-619], height:48, radius:17},
+  {name:'知行会堂上空', point:[318,-565], height:48, radius:17},
+  {name:'学思楼附近', point:[300,-450], height:48, radius:17},
+  {name:'校园中轴', point:[195,-341], height:48, radius:17},
+  {name:'西运动场', point:[91,-388], height:48, radius:17},
+  {name:'湖西林道', point:[88,-512], height:48, radius:17},
+  {name:'文心湖西湖', point:[123,-591], height:48, radius:17},
+  {name:'南门终点', point:[201,-640], height:48, radius:17},
+];
+
+export const flightRoutes: Record<FlightDifficulty,{
+  gates: FlightGate[];
+  points: Point[];
+  launch?: {altitude:number; speedScale:number};
+}> = {
+  challenge:{gates:challengeRoute,points:challengeRoute.map(gate=>gate.point)},
+  easy:{gates:easyRoute,points:easyRoute.map(gate=>gate.point),launch:{altitude:45,speedScale:.68}},
+};
 
 export function flightHostPoint(scene: CampusScene): Point | undefined {
   const gate=scene.landmarks?.find(({id})=>id==='campus-gate')?.point;
@@ -56,7 +77,8 @@ function intersectsCheckpoint(from: THREE.Vector3, to: THREE.Vector3, center: TH
 }
 
 export class FlightCourse {
-  private readonly checkpoints: (FlightGate & { position: THREE.Vector3 })[];
+  private difficulty:FlightDifficulty='challenge';
+  private checkpoints: (FlightGate & { position: THREE.Vector3 })[]=[];
   private readonly ringGroup=new THREE.Group();
   private readonly rings: THREE.Mesh[];
   private readonly previous=new THREE.Vector3();
@@ -66,9 +88,7 @@ export class FlightCourse {
   private routeLength=0;
   active=false;
 
-  constructor(scene: CampusScene) {
-    this.checkpoints=campusFlightRoute.map(gate=>({...gate,position:new THREE.Vector3(
-      gate.point[0],'height' in gate ? gate.height : groundHeight(scene.terrain,...gate.point)+gate.altitude,-gate.point[1])}));
+  constructor(private readonly scene: CampusScene) {
     const shape=new THREE.TorusGeometry(1,.033,6,40);
     this.rings=Array.from({length:4},(_,i)=>new THREE.Mesh(shape,new THREE.MeshBasicMaterial({
       color:i===0 ? 0xffc04e : 0x6aceff, transparent:true, opacity:i===0 ? .95 : .67-i*.09, depthWrite:false,
@@ -79,12 +99,17 @@ export class FlightCourse {
   }
 
   get marker() { return this.ringGroup; }
+  get id() { return flightCourses[this.difficulty].id; }
+  get route() { return flightRoutes[this.difficulty]; }
   get next() { return this.active ? this.checkpoints[this.leg] : undefined; }
   get index() { return this.leg; }
   get seconds() { return Math.max(0,(performance.now()-this.startedAt)/1000); }
   get countdown() { return this.active ? Math.max(0,Math.ceil((this.startedAt-performance.now())/1000)) : 0; }
 
-  start(position: THREE.Vector3) {
+  start(position: THREE.Vector3, difficulty: FlightDifficulty) {
+    this.difficulty=difficulty;
+    this.checkpoints=this.route.gates.map(gate=>({...gate,position:new THREE.Vector3(
+      gate.point[0],'height' in gate ? gate.height : groundHeight(this.scene.terrain,...gate.point)+gate.altitude,-gate.point[1])}));
     let previous=position;
     this.routeLength=0;
     for (const gate of this.checkpoints) {
