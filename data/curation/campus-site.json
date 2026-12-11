@@ -4,12 +4,14 @@
   ],
   "pathCuts": [
     {"points":[[81.9,-617],[83.4,-608],[83.4,-596],[81.6,-588]],"height":2.14,"clearance":3.6,"blend":3},
-    {"points":[[-164.4,-323.9],[-164.4,-309.2]],"height":7.16,"clearance":4,"blend":6},
+    {"points":[[-163.46,-320.25],[-165.01,-305.63]],"height":7.16,"clearance":4,"blend":6},
     {"points":[[147.4,-200.6],[157.7,-199.6],[170.4,-197.55],[182.5,-196.2],[193.65,-195.7],[205,-196.15],[217,-197.45],[229,-199.05],[238,-201]],"height":8.16,"clearance":4,"blend":6},
     {"points":[[-149.2,280.91],[-74.2,280.91]],"height":43.45,"clearance":5.2,"blend":4},
     {"points":[[-149.2,239.6],[-149.2,269.34],[-103,269.34]],"height":39.95,"clearance":3.8,"blend":3}
   ],
   "courtyardGrades": [
+    {"plan":[375,-622.8,98,28,11.7],"height":1.2,"blend":11},
+    {"plan":[468,-614,126,46,11],"height":2.17,"slope":0.017,"blend":13},
     {"plan":[-21,-91,20,27,0],"height":13.8,"blend":12},
     {"plan":[354,-533.6,60,11,0],"height":2.2,"blend":6},
     {"plan":[190.6,-24,37,24,0],"height":15.36,"blend":12},
@@ -33,7 +35,7 @@
     {"id":"gym-forecourt","height":25.75,"outline":[[-137,64.6],[-118.5,64.6],[-118.5,60.35],[-73.5,60.35],[-73.5,45],[-66.2,45],[-66.2,153],[-73,153],[-73,79],[-137,79]],"color":"#bdb6a8","paving":"stone"},
     {"id":"dorm-bridge-mid-landing","height":16.92,"slab":0.36,"outline":[[-89.8,-186.05],[-86.8,-186.05],[-86.8,-183.25],[-89.8,-183.25]],"color":"#aaa9a0"},
     {"id":"dorm-bridge-east-landing","height":21.33,"slab":0.47,"outline":[[-75.2,-186.05],[-71.8,-186.05],[-71.8,-182.25],[-75.2,-182.25]],"color":"#aaa9a0"},
-    {"id":"taiyuan-east-landing","height":12.77,"outline":[[-182.4,-325.1],[-176,-325.75],[-175.8,-307.8],[-180.5,-307.2]],"color":"#ada79b","paving":"stone"},
+    {"id":"taiyuan-east-landing","height":12.77,"outline":[[-180.77,-323.74],[-174.58,-323.08],[-176.47,-305.18],[-182.67,-305.84]],"color":"#ada79b","paving":"stone"},
     {"id":"east-lake-south-walk","height":2.19,"overWater":true,"outline":[[272,-661.2],[283,-661.55],[295,-658.85],[303.2,-655],[310.7,-647.5],[314.5,-636.8],[315.4,-626.2],[312,-614.2],[307.15,-606],[303.65,-599.8],[300.05,-591.4],[300.95,-585.59],[297.55,-585.59],[297,-591.9],[300.5,-601.2],[304.3,-607.3],[309,-615.65],[311.9,-626.8],[311.8,-635.9],[308.65,-646.8],[302,-653.7],[294.1,-657],[282.75,-659.9],[272,-659.9]],"color":"#87815f","paving":"turf"},
     {"id":"west-lake-boardwalk","height":3.43,"overWater":true,"outline":[[82.04,-604],[84.6,-604],[86.63,-601.05],[86.72,-597.15],[84.6,-594.2],[82.04,-594.2]],"color":"#86794d","paving":"timber","slab":0.21},
     {"id":"expert-apartment-porch","height":9.62,"outline":[[-18.35,-587.25],[-16.1,-585.62],[-12.4,-584.82],[-8.54,-585.69],[-6.8,-587.05],[-7.41,-590.13],[-18.68,-592.15]],"color":"#b1a99d","paving":"stone"},
@@ -64,7 +66,9 @@
     {"id":"wentian-south-porch","height":39.49,"outline":[[-102.4,238.30],[-85.1,238.30],[-85.1,242.65],[-102.4,242.65]],"color":"#b0a89b"},
     {"id":"wentian-lower-court","height":40.38,"paving":"stone","outline":[[-149.2,239.6],[-103.96,239.6],[-103.96,244.75],[-84.16,244.75],[-84.16,262.89],[-102.94,262.89],[-102.94,269.34],[-149.2,269.34]],"color":"#b6ac9e"},
     {"id":"wentian-upper-court","height":43.94,"paving":"stone","outline":[[-149.18,269.35],[-112.9,269.35],[-112.9,271.1],[-103.35,271.1],[-103.35,270.18],[-102.92,270.18],[-102.92,271.06],[-85.05,271.06],[-85.05,270.18],[-84.15,270.18],[-84.15,268.8],[-74.2,268.8],[-74.2,273.575],[-84.15,273.575],[-84.15,279.925],[-74.2,279.925],[-74.2,280.91],[-149.18,280.91]],"color":"#b5ad9d"},
-    {"id":"wentian-east-gallery","height":43.95,"slab":0.52,"paving":"stone","outline":[[-102.92,262.9],[-85.05,262.9],[-85.05,271.06],[-102.92,271.06]],"color":"#92594d"}
+    {"id":"wentian-east-gallery","height":43.95,"slab":0.52,"paving":"stone","outline":[[-102.92,262.9],[-85.05,262.9],[-85.05,271.06],[-102.92,271.06]],"color":"#92594d"},
+    {"id":"literature-entry","height":21.56,"outline":[[362.2,0.85],[378.8,0.85],[378.8,1.76],[362.2,1.76]],"color":"#aaa69a","paving":"stone"},
+    {"id":"east-channel-footbridge","height":3.13,"slab":0.29,"overWater":true,"outline":[[525.89,-428.38],[536.51,-425.14],[535.41,-421.54],[524.79,-424.78]],"color":"#b4ada2"}
   ],
   "stairs": [
     {"terrace":"electronics-south-landing","lower":[136.05,2.55],"upper":[136.05,7.35],"width":14.8,"bottom":16.65,"steps":7,"tint":"#a38e7d"},
@@ -85,13 +89,13 @@
     {"terrace":"gym-forecourt","lower":[-147.8,72.1],"upper":[-136.99,72.1],"width":13.65,"bottom":24.9,"steps":8,"tint":"#a8a7a0","stoneSides":true},
     {"terrace":"dorm-bridge-mid-landing","lower":[-100.8,-184.65],"upper":[-89.79,-184.65],"width":2.76,"bottom":13.84,"steps":18,"tint":"#a5a49b","handrail":true,"open":true},
     {"terrace":"dorm-bridge-east-landing","lower":[-86.81,-184.65],"upper":[-75.19,-184.65],"width":2.76,"bottom":16.92,"steps":23,"tint":"#a5a49b","handrail":true,"open":true},
-    {"terrace":"taiyuan-east-landing","lower":[-164.55,-316.55],"upper":[-175.91,-316.55],"width":14.7,"bottom":8.15,"steps":25,"tint":"#a49b89","handrail":true},
+    {"terrace":"taiyuan-east-landing","lower":[-164.24,-312.94],"upper":[-175.52,-314.13],"width":14.7,"bottom":8.15,"steps":25,"tint":"#a49b89","handrail":true},
     {"terrace":"gym-forecourt","lower":[-60.3,85.2],"upper":[-66.2,85.2],"width":6,"bottom":22.85,"steps":15},
-    {"terrace":"gym-forecourt","lower":[-60.3,55],"upper":[-66.2,55],"width":15.1,"bottom":22.85,"steps":5,"seating":"#be594e"},
-    {"terrace":"gym-forecourt","lower":[-60.3,72],"upper":[-66.2,72],"width":15.1,"bottom":22.85,"steps":5,"seating":"#bb524b"},
-    {"terrace":"gym-forecourt","lower":[-60.3,104],"upper":[-66.2,104],"width":15.1,"bottom":22.85,"steps":5,"seating":"#d4a649"},
-    {"terrace":"gym-forecourt","lower":[-60.3,123],"upper":[-66.2,123],"width":15.1,"bottom":22.85,"steps":5,"seating":"#bf554a"},
-    {"terrace":"gym-forecourt","lower":[-60.3,145],"upper":[-66.2,145],"width":15.1,"bottom":22.85,"steps":5,"seating":"#b75048"},
+    {"terrace":"gym-forecourt","lower":[-60.3,55],"upper":[-66.2,55],"width":15.1,"bottom":22.85,"steps":5,"seating":"#d39536"},
+    {"terrace":"gym-forecourt","lower":[-60.3,72],"upper":[-66.2,72],"width":15.1,"bottom":22.85,"steps":5,"seating":"#d99c3b"},
+    {"terrace":"gym-forecourt","lower":[-60.3,104],"upper":[-66.2,104],"width":15.1,"bottom":22.85,"steps":5,"seating":"#b8564e"},
+    {"terrace":"gym-forecourt","lower":[-60.3,123],"upper":[-66.2,123],"width":15.1,"bottom":22.85,"steps":5,"seating":"#d5a23f"},
+    {"terrace":"gym-forecourt","lower":[-60.3,145],"upper":[-66.2,145],"width":15.1,"bottom":22.85,"steps":5,"seating":"#557ba0"},
     {"terrace":"zhixing-hall-landing","lower":[329,-570.25],"upper":[344,-570.25],"width":8.3,"bottom":3.16,"steps":17,"tint":"#bc9f8b"},
     {"terrace":"zhixing-hall-landing","lower":[329,-559],"upper":[344,-559],"width":10.8,"bottom":3.16,"steps":17,"tint":"#bc9f8b"},
     {"terrace":"zhixing-hall-landing","lower":[329,-547.75],"upper":[344,-547.75],"width":8.3,"bottom":3.16,"steps":17,"tint":"#bc9f8b"},
@@ -101,7 +105,8 @@
     {"terrace":"xuesi-court-landing","lower":[312.89,-345.12],"upper":[316.46,-345.12],"width":2.8,"bottom":7.62,"steps":12,"tint":"#b8b3a4","handrail":true,"open":true},
     {"terrace":"wentian-lower-court","lower":[-93.78,242.64],"upper":[-93.78,244.77],"width":16.1,"bottom":39.49,"steps":5,"tint":"#bbaf9f"},
     {"terrace":"wentian-upper-court","lower":[-108.15,263.49],"upper":[-108.15,271.12],"width":9.55,"bottom":40.38,"steps":20,"tint":"#aca294"},
-    {"terrace":"wentian-east-gallery","lower":[-87.36,248.2],"upper":[-87.36,262.91],"width":4.35,"bottom":40.38,"steps":21,"tint":"#a79f91","handrail":true,"open":true}
+    {"terrace":"wentian-east-gallery","lower":[-87.36,248.2],"upper":[-87.36,262.91],"width":4.35,"bottom":40.38,"steps":21,"tint":"#a79f91","handrail":true,"open":true},
+    {"terrace":"literature-entry","lower":[370.5,-1.75],"upper":[370.5,0.85],"width":16.6,"bottom":20.43,"steps":7,"tint":"#a19b90"}
   ],
   "ramps": [
     {"from":[324,-585.22],"to":[368,-585.78],"width":3.55,"startHeight":3.16,"endHeight":2.43}
@@ -171,6 +176,15 @@
     {"points":[[307.8,-346.41],[307.8,-343.34],[312.8,-343.34]],"floor":7.62},
     {"points":[[-149.04,269.43],[-113.54,269.43]],"floor":43.94,"timber":"#745844"},
     {"points":[[-102.76,263.05],[-90.25,263.05]],"floor":43.95,"timber":"#745844"},
-    {"points":[[-102.76,263.05],[-102.76,270.8]],"floor":43.95,"timber":"#745844"}
-  ]
+    {"points":[[-102.76,263.05],[-102.76,270.8]],"floor":43.95,"timber":"#745844"},
+    {"points":[[525.93,-428.32],[536.44,-425.1]],"floor":3.13,
+      "pickets":"#81554a"},
+    {"points":[[524.86,-424.82],[535.37,-421.6]],"floor":3.13,
+      "pickets":"#81554a"},
+    {"points":[[398.4,-383.55],[396.55,-346.86],[395.35,-288.1],[466.45,-287.1],[466.81,-306.8]],"floor":2.91,"courtScreen":true},
+    {"points":[[466.87,-310.3],[467.55,-345.86],[396.55,-346.86]],"floor":2.91,"courtScreen":true},
+    {"points":[[468.1,-382.6],[467.88,-370.15]],"floor":2.91,"courtScreen":true},
+    {"points":[[467.82,-366.5],[467.55,-345.86]],"floor":2.91,"courtScreen":true}
+  ],
+  "channels":[{"id":"osm:way/116521898","depth":0.82,"banks":[[[508.55,-453.67],[507.05,-447.13]],[[527.52,-449.33],[522.1,-443.69]],[[533.89,-425.83],[527.41,-424.09]],[[544.13,-387.32],[537.67,-385.58]],[[552.03,-358.53],[545.57,-356.77]],[[565.4,-309.58],[558.98,-307.68]],[[577.28,-272.33],[571.18,-269.39]],[[582.44,-264.61],[576.86,-260.89]]],"pipedSections":[1,2]}]
 }

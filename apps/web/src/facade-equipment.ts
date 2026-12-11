@@ -5,7 +5,8 @@ import {MeshBuilder, closeTo, color, vertex} from './mesh';
 type Equipment = NonNullable<BuildingVolume['equipment']>[number];
 
 export function drawFacadeEquipment(mesh:MeshBuilder, a:Point, b:Point, base:number, top:number,
-  volume:BuildingVolume, spec:Equipment, openings:{left:number; right:number; low:number; high:number}[]) {
+  volume:BuildingVolume, spec:Equipment, openings:{left:number; right:number; low:number; high:number}[],
+  floorAt:(p:Point)=>number) {
   const length=closeTo(a,b), dx=(b[0]-a[0])/length, dy=(b[1]-a[1])/length;
   const at=(u:number,z:number,out:number) => vertex([a[0]+u*dx+dy*out,a[1]+u*dy-dx*out],z);
   const metal=color(0x999d96), shade=color(0x6d7877), shell=color(0xd1d0c4), fan=color(0x626d70);
@@ -40,7 +41,8 @@ export function drawFacadeEquipment(mesh:MeshBuilder, a:Point, b:Point, base:num
         }
       }
       const u=length*position;
-      if (crossesDoor(u,lo,hi)) continue;
+      const point:Point=[a[0]+u*dx+dy*.52,a[1]+u*dy-dx*.52];
+      if (crossesDoor(u,lo,hi) || lo-.09<floorAt(point)+.24) continue;
       box(u-.51,u+.51,lo-.09,lo,.02,.52,shade);
       box(u-.43,u+.43,lo,hi,.1,.48,shell);
       for(const z of spec.twin ? [lo+.35,hi-.35] : [lo+.34]) {

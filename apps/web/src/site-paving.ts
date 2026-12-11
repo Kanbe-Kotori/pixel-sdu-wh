@@ -4,9 +4,16 @@ import {MeshBuilder,interpolate,triangulate} from './mesh';
 import {groundPainter,stroke} from './ground-painter';
 import type {Color} from 'three';
 
-function bounds(points:Point[]) {
+export function bounds(points:Point[]) {
   const xs=points.map(p=>p[0]), ys=points.map(p=>p[1]);
   return {west:Math.min(...xs),east:Math.max(...xs),south:Math.min(...ys),north:Math.max(...ys)};
+}
+
+export function channelMasks(scene: CampusScene) {
+  return scene.land.filter(land=>land.channelDepth).flatMap(land=>land.polygons.map(([ring])=>{
+    const points=ring.slice(0,-1);
+    return {points,box:bounds(points)};
+  }));
 }
 
 function masksFor(scene:CampusScene) {
@@ -25,12 +32,26 @@ function masksFor(scene:CampusScene) {
   return masks.map(points=>{
     const area=points.reduce((sum,[x,y],i)=>{const [u,v]=points[(i+1)%points.length];return sum+x*v-y*u;},0);
     return {points:area<0 ? points.reverse() : points,box:bounds(points)};
-  });
+  }).concat(channelMasks(scene));
 }
 
 // The subject and cutter are convex. Retire the exterior piece at each edge,
 // carrying only the piece still inside that half-plane to the next edge.
-function outside(subject:Point[],cutter:Point[]):Point[][] {
+export function outside(subject:Point[],cutter:Point[]):Point[][] {
+  // At a shared road seam a clipped polygon can have three or more collinear
+  // vertices. Its top is invisible, but extruding its edges would leave a kerb
+  // standing in the middle of the asphalt.
+  const hasArea=(points:Point[])=>{
+    if (points.length<3) return false;
+    const [x,y]=points[0];
+    let twiceArea=0;
+    for (let i=2;i<points.length;i++) {
+      const a=points[i-1],b=points[i];
+      twiceArea+=(a[0]-x)*(b[1]-y)-(a[1]-y)*(b[0]-x);
+    }
+    return Math.abs(twiceArea)>1e-7;
+  };
+  if (!hasArea(subject)) return [];
   let inside=subject;
   const result:Point[][]=[];
   for (let i=0;i<cutter.length;i++) {
@@ -47,8 +68,8 @@ function outside(subject:Point[],cutter:Point[]):Point[][] {
       (current<0 ? excluded : next).push(q);
       p=q; previous=current;
     }
-    if (next.length<3) return [subject];
-    if (excluded.length>=3) result.push(excluded);
+    if (!hasArea(next)) return [subject];
+    if (hasArea(excluded)) result.push(excluded);
     inside=next;
   }
   return result;

@@ -64,6 +64,9 @@ export interface Land {
   id: string;
   kind: 'water' | 'green' | 'pitch' | 'wood' | 'coast' | 'sand';
   polygons: Polygon[];
+  // Channel quads run up the right bank and return along the left bank.
+  channelDepth?: number;
+  pipedSections?: number[];
 }
 
 export interface Terrace {
@@ -112,9 +115,9 @@ export interface SiteWalkway {
 }
 
 export interface StreetDetails {
-  roads: Record<string, {width: number; sidewalk: number; centerLine?: boolean; edgeLines?: boolean; fourLanes?: boolean}>;
+  roads: Record<string, {width: number; sidewalk: number; centerLine?: boolean; edgeLines?: boolean; fourLanes?: boolean; bluePavers?: boolean}>;
   coveredRoads: string[];
-  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting' | 'ornamental-grass' | 'mulch' | 'dormant' | 'clinker' | 'blue-rubber' | 'red-rubber' | 'gravel' | 'concrete' | 'white-pavers' | 'blue-pavers' | 'grass-pavers'; rise: number; hedgeHeight?: number; walkable?: boolean}[];
+  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting' | 'ornamental-grass' | 'mulch' | 'dormant' | 'clinker' | 'blue-rubber' | 'red-rubber' | 'gravel' | 'concrete' | 'white-pavers' | 'blue-pavers' | 'grass-pavers' | 'granite'; rise: number; hedgeHeight?: number; walkable?: boolean}[];
   curbs: {points: Point[]; width: number; height: number; base: number; masonry?: boolean; taper?: number}[];
   crossings: {from: Point; to: Point; width: number; rise?: number}[];
   diamondLines: {from: Point; to: Point; size: number; rise: number}[];
@@ -152,7 +155,7 @@ export interface CampusScene {
     stairs: SiteStairs[];
     ramps?: SiteRamp[];
     walkways?: SiteWalkway[];
-    railings?: {points: Point[]; floor?: number; endFloor?: number; floors?: number[]; courtScreen?: boolean; timber?:string}[];
+    railings?: {points: Point[]; floor?: number; endFloor?: number; floors?: number[]; courtScreen?: boolean; timber?:string; pickets?:string}[];
     stonePaths?: {points: Point[]; spacing: number; width: number; shape?: 'round' | 'paired' | 'paired-round'}[];
     waterPlants?: {lakeId: string; center: Point; size: Point}[];
     treeRows: {points: Point[]; spacing: number; type: 'deciduous' | 'conifer' | 'hedge' | 'street-tree' | 'pine' | 'pollard' | 'topiary' | 'winter-tree'; pit?: boolean | 'grate'; size?: number}[];

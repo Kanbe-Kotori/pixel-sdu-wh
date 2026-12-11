@@ -109,12 +109,15 @@ function facadePlan(volume:BuildingVolume,a:Point,b:Point,height:number) {
     bands = [{from:0,to:1,bottom:margin,top:1-margin,bays,gap:.24}];
   } else {
     const windows = facade==='windows';
+    const ribbon = facade==='ribbon';
     const margin = windows ? 0 : .025;
     bands = [{
       from:margin,to:1-margin,bottom:(facade==='glass' ? .1 : .28)/floors,
-      top:.92/floors,rows:floors,step:1/floors,bays,gap:windows ? .38 : undefined,
+      top:.92/floors,rows:floors,step:1/floors,
+      bays:ribbon ? Math.max(2,Math.round(length/(spacing*.72))) : bays,
+      gap:windows ? .38 : undefined,
     }];
-    if (windows && height/floors>2) sill=.045;
+    if ((windows || ribbon) && height/floors>2) sill=.065;
   }
   return {edge:[a,b],recess:depth,sill,bands} satisfies FacadeOverride;
 }
@@ -122,7 +125,8 @@ function facadePlan(volume:BuildingVolume,a:Point,b:Point,height:number) {
 function recessedFacade(
   mesh:MeshBuilder, a:Point, b:Point, walls:WallRect, base:number,
   ground:(point:Point)=>number, spec:FacadeOverride,
-  wall:Color, glass:Color, light:number, portals:WallRect[], finFloors:number,
+  wall:Color, glass:Color, light:number, portals:WallRect[], finFloors:number, ribbon:boolean,
+  exteriorFloor?:(point:Point)=>number,
 ) {
   const length = closeTo(a,b);
   const height = walls.high - base;
@@ -152,6 +156,13 @@ function recessedFacade(
       low:base+band.bottom*height, high:base+band.top*height,
       tint, panes, arch:band.arch, depth:band.recess ?? spec.recess!,
     }));
+  }).filter(opening=>{
+    if (exteriorFloor) {
+      const samples=[opening.left,(opening.left+opening.right)/2,opening.right];
+      const grade=Math.max(...samples.map(t=>exteriorFloor(interpolate(a,b,t))));
+      opening.low=Math.max(opening.low,grade+.78);
+    }
+    return opening.high-opening.low>.42;
   });
   const solidBands = [{left:0,right:1,tint:wall}];
   if (spec.panel) {
@@ -173,33 +184,46 @@ function recessedFacade(
   }
   const jamb = wall.clone().multiplyScalar(.83);
   const soffit = wall.clone().multiplyScalar(.70);
-  const mullion = glass.clone().multiplyScalar(.69);
+  if (spec.openEaves) {
+    const {depth,bays}=spec.openEaves;
+    const beam=(l:number,r:number,back:number,front:number)=>{
+      const top=walls.high, low=top-.32;
+      mesh.quad(at(l,top,back),at(r,top,back),at(r,top,front),at(l,top,front),wall);
+      mesh.quad(at(l,low,back),at(r,low,back),at(r,low,front),at(l,low,front),soffit);
+      for (const d of [back,front]) mesh.quad(at(l,low,d),at(r,low,d),at(r,top,d),at(l,top,d),jamb);
+      for (const u of [l,r]) mesh.quad(at(u,low,back),at(u,low,front),at(u,top,front),at(u,top,back),jamb);
+    };
+    beam(0,1,depth-.34,depth);
+    for(let i=0;i<=bays;i++) beam(Math.max(0,(i-.065)/bays),Math.min(1,(i+.065)/bays),0,depth-.34);
+  }
+  const mullion = finFloors ? glass.clone().multiplyScalar(.69) : wall.clone().lerp(glass,.53).multiplyScalar(.89);
   const sillTint = wall.clone().multiplyScalar(1.05);
   for (const [index,opening] of openings.entries()) {
     const {depth}=opening;
+    // The arch springs from the full opening. A door cut divides the glass
+    // below it without changing the span or turning the transom rectangular.
+    if (opening.arch) {
+      const {left,right,low,high}=opening;
+      const rise=Math.min((right-left)*length*.5,(high-low)*.48);
+      const archPoint=(i:number)=>{
+        const angle=Math.PI*i/12;
+        return [left+(right-left)*(1-Math.cos(angle))*.5,high-rise+Math.sin(angle)*rise];
+      };
+      for (let i=0;i<12;i++) {
+        const [x,y]=archPoint(i),[u,v]=archPoint(i+1);
+        mesh.quad(at(x,y),at(u,v),at(u,high),at(x,high),wall);
+        mesh.quad(at(x,y),at(u,v),at(u,v,-depth),at(x,y,-depth),soffit);
+      }
+    }
     const blocked = portals.concat(openings.slice(index+1)).filter(other =>
       other.left<opening.right && other.right>opening.left && other.low<opening.high && other.high>opening.low);
     for (const window of subtractOpenings(opening,blocked)) {
       const {left,right,low,high} = window;
       const faceL = at(left,low), faceR = at(right,low);
       const backL = at(left,low,-depth), backR = at(right,low,-depth);
-      const archRise = opening.arch && left===opening.left && right===opening.right && high===opening.high
-        ? Math.min((right-left)*length*.48,(high-low)*.43) : 0;
-      const spring = high-archRise;
-      if (left===opening.left) mesh.quad(faceL,backL,at(left,spring,-depth),at(left,spring),jamb);
-      if (right===opening.right) mesh.quad(backR,faceR,at(right,spring),at(right,spring,-depth),jamb);
-      if (archRise) {
-        const archPoint = (i:number) => {
-          const angle = Math.PI*i/8;
-          return [left+(right-left)*(1-Math.cos(angle))*.5,spring+Math.sin(angle)*archRise];
-        };
-        for (let step=0;step<8;step++) {
-          const [x,y] = archPoint(step), [u,v] = archPoint(step+1);
-          mesh.quad(at(x,y),at(u,v),at(u,high),at(x,high),wall);
-          mesh.quad(at(x,y),at(u,v),at(u,v,-depth),at(x,y,-depth),soffit);
-          mesh.triangle(at((left+right)*.5,spring,-depth),at(x,y,-depth),at(u,v,-depth),opening.tint);
-        }
-      } else if (high===opening.high) {
+      if (left===opening.left) mesh.quad(faceL,backL,at(left,high,-depth),at(left,high),jamb);
+      if (right===opening.right) mesh.quad(backR,faceR,at(right,high),at(right,high,-depth),jamb);
+      if (!opening.arch && high===opening.high) {
         mesh.quad(at(left,high),at(right,high),at(right,high,-depth),at(left,high,-depth),soffit);
       }
       const sill = spec.sill ?? 0;
@@ -207,16 +231,25 @@ function recessedFacade(
         mesh.quad(at(left,low,sill),at(right,low,sill),backR,backL,sillTint);
         if (sill) mesh.quad(at(left,low-.06,sill),at(right,low-.06,sill),at(right,low,sill),at(left,low,sill),jamb);
       }
-      quad({...window,high:spring},opening.tint,-depth);
+      // Reflected skylight is brighter above the sill. Reuse the two existing
+      // glass triangles, leaving masonry a single flat colour.
+      const sky=opening.tint.clone().lerp(color(0x9bb4bd),.18);
+      const lower=opening.tint.clone().multiplyScalar(.84);
+      const upperR=at(right,high,-depth),upperL=at(left,high,-depth);
+      mesh.triangle(backL,backR,upperR,lower,lower,sky);
+      mesh.triangle(backL,upperR,upperL,lower,sky,sky);
       for (let floor=1;floor<finFloors;floor++) {
         const level = base+height*floor/finFloors;
-        if (level>low && level+.18<spring) quad({left,right,low:level,high:level+.18},mullion,-depth+.013);
+        if (level>low && level+.18<high) quad({left,right,low:level,high:level+.18},mullion,-depth+.013);
       }
-      const halfTrim = .026/length;
       for (let pane=1;pane<opening.panes;pane++) {
         const mid = opening.left+(opening.right-opening.left)*pane/opening.panes;
+        // Continuous strip windows share a single recess and sill per storey.
+        // A wider jamb separates bays without cutting up the flat spandrels.
+        const bayPost=ribbon && pane%2===0;
+        const halfTrim=(bayPost ? .21 : .045)/length;
         if (mid-halfTrim > left && mid+halfTrim < right) {
-          quad({left:mid-halfTrim,right:mid+halfTrim,low,high:spring},mullion,-depth+.015);
+          quad({left:mid-halfTrim,right:mid+halfTrim,low,high},bayPost ? jamb : mullion,-depth+.015);
         }
       }
     }
@@ -515,7 +548,9 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, terrain:
           const equipment=ring===shell ? volume.equipment?.find(spec=>spec.edge===i-1) : undefined;
           if (detail?.recess && !equipment?.fireEscape) {
             recessedFacade(mesh,a,b,bounds,base,ground,detail,tint,glass.clone().multiplyScalar(light),light,cuts,
-              volume.facade==='fins' && !facadeOverride(volume,a,b) ? volume.floors ?? 0 : 0);
+              volume.facade==='fins' && !facadeOverride(volume,a,b) ? volume.floors ?? 0 : 0,
+              volume.facade==='ribbon' && !facadeOverride(volume,a,b),
+              volume.facade==='windows' && !facadeOverride(volume,a,b) ? p=>groundHeight(terrain,...p)+.97 : undefined);
           } else {
             if (cuts.length) {
               const face = (t: number,y: number) => {
@@ -528,7 +563,7 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, terrain:
             } else mesh.quad(vertex(a,ground(a)),vertex(b,ground(b)),vertex(b,top),vertex(a,top),tint);
             if (volume.stonePanels && !equipment?.fireEscape) stoneJoints(mesh,a,b,base,top,tint,cuts);
           }
-          if (equipment) drawFacadeEquipment(mesh,a,b,base,top,volume,equipment,cuts);
+          if (equipment) drawFacadeEquipment(mesh,a,b,base,top,volume,equipment,cuts,p=>groundHeight(terrain,...p)+.97);
         }
       }
       if (volume.eaves) {
@@ -635,6 +670,19 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
       block(mid+.26*w,mid+.42*w,h*.49,h*.64,-d-.035,-d,color(0x485653));
       block(mid-.37*w,mid+.19*w,h*.07,h*.16,-d-.035,-d,color(0x53615f));
     }
+    return;
+  }
+  if (prop.kind === 'stair-shelter') {
+    const steel=color(0x454e4d), concrete=color(0xbcb6a2), vent=color(0x777f79);
+    for (let i=0;i<3;i++) {
+      block(-.36*w,w,0,.16*(i+1),-d+i*.29,-d+(i+1)*.29,concrete);
+    }
+    block(-.36*w,w,0,.48,-d+.87,d,concrete);
+    block(-w,-.36*w,0,h*.68,-d+.64,d,concrete);
+    for (let i=0;i<7;i++) block(-.93*w,-.43*w,h*(.23+i*.053),h*(.26+i*.053),-d+.61,-d+.64,vent);
+    for (const u of [-.34*w,.94*w]) for (const v of [-d+.88,d-.12])
+      block(u-.055,u+.055,.48,h,v-.055,v+.055,steel);
+    block(-.42*w,w,h-.14,h,-d+.63,d,steel);
     return;
   }
   if (prop.kind === 'cycle-charge-shelter' || prop.kind === 'loading-canopy') {
@@ -752,6 +800,17 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
         h*.42,h*.75,-d*.82,-d*.74,color(offset===0 ? 0xb5695a : 0xe2d6ba));
     }
     block(-w-.08,w+.08,h*.94,h,-d,d,frame);
+    return;
+  }
+  if (prop.kind === 'lantern-post') {
+    const iron=color(0x454b48);
+    block(-w*.65,w*.65,0,.13,-d*.65,d*.65,iron);
+    block(-w*.36,w*.36,.13,h-.64,-d*.36,d*.36,iron);
+    block(-w,w,h-.64,h-.54,-d,d,iron);
+    block(-w*.76,w*.76,h-.54,h-.11,-d*.76,d*.76,color(0xd3d6c4));
+    for(const u of [-.9,.9]) for(const v of [-.9,.9])
+      block(w*(u-.09),w*(u+.09),h-.55,h-.10,d*(v-.09),d*(v+.09),iron);
+    block(-w,w,h-.11,h,-d,d,iron);
     return;
   }
   if (prop.kind === 'streetlight' || prop.kind === 'plaza-light') {
@@ -924,14 +983,14 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
   }
   if (prop.kind === 'figure' || prop.kind === 'seated-figure') {
     const seated = prop.kind === 'seated-figure';
-    const plinth = h*(seated ? .34 : .26);
+    const plinth = prop.plinthHeight ?? h*(seated ? .34 : .26);
     block(-w,w,0,plinth,-d,d,color(0x4c504d));
     block(-w*.91,w*.91,plinth,plinth+.055,-d*.91,d*.91,color(0x666863));
     const unit=(h-plinth)/(seated ? 2.12 : 2.56);
     avatarParts.forEach(({size:[a,b,c],center:[x,y,z]},i) => {
-      const sittingY=[1.45,1.97,.86,.32,.32];
-      const height=seated?sittingY[i]:y;
-      const horizontal=seated&&i>=3;
+      const leg=i===3 || i===4;
+      const height=seated && !leg ? y-(i<2 ? .45 : .20) : y;
+      const horizontal=seated && leg;
       const shift=horizontal?-.22:z;
       const base=plinth+(height-(horizontal?c:b)/2)*unit;
       const front=(shift-(horizontal?b:c)/2)*unit;

@@ -170,10 +170,8 @@ export function drawSportsGrounds(mesh: MeshBuilder, scene: CampusScene) {
     const project = toCampus(ground);
     const ring = track || ground.shape === 'oval' ? oval(w,h) : rectangle(-w/2,-h/2,w/2,h/2);
     paint(ring.slice(0,-1).map(project),raise,ground.kind === 'tennis' ? tint.clone().multiplyScalar(1.17) : tint);
-    if (track) {
-      const inner = trackEdge+trackLanes*laneWidth+.18;
-      paint(oval(w-2*inner,h-2*inner).slice(0,-1).map(project),raise+.009,color(0x748b58));
-    }
+    // The football rectangle supplies the grass. Both D-shaped ends inside
+    // the running lanes are surfaced in red rubber.
     if (ground.kind === 'football' || ground.kind === 'practice') {
       const lighter = tint.clone().multiplyScalar(1.13);
       for (let i=1;i<10;i+=2) {

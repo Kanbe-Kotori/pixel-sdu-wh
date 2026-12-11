@@ -639,7 +639,8 @@ try {
   await northDoor.getByRole('button',{name:'结束地点交互',exact:true}).click();
   await northDetails.getByRole('button',{name:'查看知行楼',exact:true}).click();
   await northDetails.getByRole('button',{name:'知行南楼',exact:true}).click();
-  assert.equal(await northDetails.locator('.building-entrances button').count(),2);
+  assert.equal(await northDetails.locator('.building-entrances button').count(),3);
+  await northDetails.getByRole('button',{name:'查看知行南楼南门',exact:true}).waitFor();
   await desktop.locator('#guide-tab').click();
   await desktop.locator('#search').fill('文心湖');
   await desktop.locator('#place-results').getByText('文心湖（西）',{exact:true}).waitFor();
@@ -810,10 +811,26 @@ try {
       'Teaching street entrance landing meets its door threshold');
   }
   assert.ok(!walk([184.64,-11.29]),'The front arcade pier blocks walking through it');
-  for (const point of [[487,-115],[487.5,-166],[488,-226]]) {
-    const road = scene.streets.surfaces.filter(s=>insideRing(point,s.outline)).sort((a,b)=>b.rise-a.rise)[0];
-    assert.equal(road?.material,'asphalt','Science building east carriageway uses campus asphalt');
+  const eastAvenue=scene.roads.find(road=>road.id==='east-sports-avenue');
+  const profile=scene.streets.roads[eastAvenue.id];
+  assert.equal(eastAvenue.kind,'service');
+  assert.equal(profile.width,10.3);
+  assert.ok(profile.bluePavers && !scene.streets.coveredRoads.includes(eastAvenue.id));
+  for (const [x,y] of [[487,-115],[487.5,-166],[488,-226],[488,-300],[489.5,-418]]) {
+    const i=eastAvenue.points.findIndex((p,j)=>j>0 && eastAvenue.points[j-1][1]<=y && y<=p[1]);
+    assert.ok(i>0,'One asphalt road runs past the laboratory and the playing fields');
+    const [a,b]=eastAvenue.points.slice(i-1,i+1);
+    const center=a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1]);
+    assert.ok(Math.abs(center-x)<1);
+    for (const offset of [-4,0,4]) assert.ok(!scene.streets.surfaces.some(s=>
+      insideRing([center+offset,y],s.outline) && s.rise>=.93),'Surface overlays must leave both lanes clear');
   }
+  const dormWalk=scene.roads.find(road=>road.id==='osm:way/658166222');
+  assert.ok(scene.streets.coveredRoads.includes(dormWalk.id));
+  assert.equal(scene.groundDetails.filter(d=>d.kind==='three-color-walk' &&
+    JSON.stringify(d.points)===JSON.stringify(dormWalk.points)).length,1);
+  assert.ok(canMoveBetween([-116.9,-447.9],[-117.3,-442],'walk',0,walk,walkElevation));
+  assert.ok(!walk([-121,-445.02]),'The dorm porch is open between its solid piers');
   assert.ok(canMoveBetween([393.76,-191.72],[436,-191.72],'walk',0,walk,walkElevation),
     'The west colonnade opens into the paved laboratory courtyard');
   for (let y=-210;y<=-177;y+=.5) {
@@ -840,6 +857,13 @@ try {
   assert.ok(canMoveBetween([-97,274.4],[-66.2,274.4],'walk',0,walk,walkElevation),'Upper court connects through the colonnade to Haiyang Road');
   const hallForecourt = [[309,-577],[320,-559],[327,-548]].map(walkElevation);
   assert.ok(Math.max(...hallForecourt) - Math.min(...hallForecourt) < .06, 'Zhixing west forecourt is level');
+  const southFrontage=[.10,.30,.50,.70,.90,.95].map(t=>walkElevation([329.09+88.67*t,-626.57+18.35*t]));
+  assert.ok(Math.max(...southFrontage)-Math.min(...southFrontage)<.18,
+    'The southern plaza meets the ground-floor window bays along the length of the hall');
+  for (let x=405;x<515;x+=5) {
+    const apronHeight=e=>walkElevation([e,-635+(e-405)*.19]);
+    assert.ok(Math.abs(apronHeight(x+5)-apronHeight(x))<.2,'The plaza continues gently towards the towers');
+  }
   const eastShore = [[306.1,-606],[302.35,-600],[298.7,-592],[299.25,-585.65]];
   const deckFromSteps = [298.68,-580.39], eastLakeDeck = [292.3,-559.35];
   const shoreRoute = [...eastShore,deckFromSteps,[295.5,-570],eastLakeDeck,[301,-559.35],[314,-559.35]];
@@ -1053,7 +1077,8 @@ try {
   assert.ok(lakeGalleryDoor && Math.abs(walkElevation(lakeGalleryDoor.approach)-lakeGalleryDoor.base)<.25,'Lake gallery entry meets its landing');
   const expected = {
     'b-w228341736':['main','northwest'],
-    'b-w228341941':['main','north-back','north-east','south-west','south-north','auditorium'],
+    'b-w228341941':['main','north-back','north-east','south-west','south-north','south-front','auditorium'],
+    'b-w286743112':['main','court'],
     'b-w970258574':['main','north','west'],
     'b-w970258575':['main','north'],
     'b-w970258576':['main'],

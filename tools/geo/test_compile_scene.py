@@ -1,4 +1,5 @@
 import json
+import math
 from pathlib import Path
 import subprocess
 import sys
@@ -156,6 +157,21 @@ class RebuildTest(unittest.TestCase):
             stands = [stairs for stairs in site["stairs"] if "seating" in stairs]
             self.assertEqual(len(stands), 5)
             self.assertTrue(all(stand["top"] == platform["height"] for stand in stands))
+            track = next(ground["plan"] for ground in courts if ground["kind"] == "track")
+            cx, cy, width, _, bearing = track
+            angle = math.radians(bearing)
+            for stand in stands:
+                # Both ends of the front row must clear the track's west straight.
+                x, y = stand["lower"]
+                for end in (y - stand["width"] / 2, y + stand["width"] / 2):
+                    across = (x - cx) * math.cos(angle) + (end - cy) * math.sin(angle)
+                    self.assertLess(across, -width / 2 - 1)
+            entry = next(t for t in site["terraces"] if t["id"] == "literature-entry")
+            a, b = entry["outline"][:2]
+            threshold = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+            stair = next(s for s in site["stairs"] if math.dist(s["upper"], threshold) < 0.01)
+            self.assertEqual(stair["steps"], 7)
+            self.assertEqual(stair["top"], entry["height"])
             self.assertGreater(platform["height"], max(turf) + 3)
             west_access = next(stairs for stairs in site["stairs"] if stairs["top"] == platform["height"] and stairs["lower"][0] < -130)
             self.assertLess(west_access["lower"][0], west_access["upper"][0])
@@ -186,8 +202,24 @@ class RebuildTest(unittest.TestCase):
             self.assertTrue(streets["roads"][avenue["id"]]["fourLanes"])
             outside = next(road for road in scene["roads"] if road["id"] == "osm:way/528931777")
             self.assertEqual(avenue["points"][0], outside["points"][0])
-            self.assertEqual(sum(rail.get("courtScreen", False) and rail["points"][0][0] > 390
-                                 for rail in site["railings"]), 2)
+            screens = [rail["points"] for rail in site["railings"]
+                       if rail.get("courtScreen") and rail["points"][0][0] > 390]
+            # The two shared fences divide all three playing surfaces.
+            for northing in (-383, -346):
+                self.assertEqual(sum(abs((a[1] + b[1]) / 2 - northing) < 1 and abs(a[0] - b[0]) > 68
+                                     for points in screens for a, b in zip(points, points[1:])), 1)
+            bridge = next(t for t in site["terraces"] if t["id"] == "east-channel-footbridge")
+            channel = next(land for land in scene["land"] if land.get("channelDepth"))
+            mid = [sum(p[i] for p in bridge["outline"]) / 4 for i in (0, 1)]
+            self.assertTrue(bridge["overWater"] and bridge["slab"] > 0)
+            self.assertTrue(any(contains(mid, polygon[0]) for polygon in channel["polygons"]))
+            compound = by_source["osm:way/288426855"]
+            self.assertTrue(any(contains([583, -318.2], p[0]) for p in compound["polygons"]))
+            self.assertFalse(any(contains([583, -337], p[0]) for p in compound["polygons"]))
+            self.assertTrue(any(f["kind"] == "figure" and math.dist(f["at"], [451, -546]) < 2
+                                for f in scene["fixtures"]))
+            self.assertFalse(any(f["kind"] == "granite" and math.dist(f["at"], [343.32, -546.5]) < 1
+                                 for f in scene["fixtures"]))
             self.assertTrue(any(rail.get("courtScreen") and rail["points"][0][0] < -180
                                 for rail in site["railings"]))
             waterfront = next(terrace for terrace in site["terraces"] if terrace.get("overWater"))

@@ -7,17 +7,26 @@ export type TreeForm = NonNullable<CampusScene['site']>['treeRows'][number]['typ
 // One model per silhouette, shared by every instance. Units are crown radii.
 export function treeGeometry(form: TreeForm, winter = false) {
   const parts: THREE.BufferGeometry[] = [];
-  function add(shape: THREE.BufferGeometry, tint: number) {
+  function add(shape: THREE.BufferGeometry, tint: number, leaves=false) {
     const geometry = shape.index ? shape.toNonIndexed() : shape;
     const count = geometry.getAttribute('position').count;
     const rgb = new THREE.Color(tint);
     const colors = new Float32Array(3 * count);
-    for (let i = 0; i < count; i++) rgb.toArray(colors, 3 * i);
+    if (leaves) {
+      geometry.computeBoundingBox();
+      const {min,max}=geometry.boundingBox!, pos=geometry.getAttribute('position');
+      const shade=new THREE.Color();
+      for (let i=0;i<count;i+=3) {
+        const level=((pos.getY(i)+pos.getY(i+1)+pos.getY(i+2))/3-min.y)/(max.y-min.y);
+        shade.copy(rgb).multiplyScalar(level>.66 ? 1.23 : level<.36 ? .72 : .98);
+        for (let j=i;j<i+3;j++) shade.toArray(colors,3*j);
+      }
+    } else for (let i=0;i<count;i++) rgb.toArray(colors,3*i);
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     parts.push(geometry);
   }
   function crown(x: number, y: number, z: number, width: number, height: number, depth: number, tint: number) {
-    add(new THREE.IcosahedronGeometry(1).rotateY(x * 1.8 + .32).scale(width, height, depth).translate(x, y, z), tint);
+    add(new THREE.IcosahedronGeometry(1).rotateY(x * 1.8 + .32).scale(width, height, depth).translate(x, y, z), tint,true);
   }
   function stem(a: number[], b: number[], bottom: number, top: number, tint: number) {
     const start = new THREE.Vector3(...a), end = new THREE.Vector3(...b);

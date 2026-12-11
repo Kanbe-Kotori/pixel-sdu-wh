@@ -24,6 +24,7 @@ export interface FacadeOverride {
   bands: FacadeBand[];
   recess?: number;
   sill?: number;
+  openEaves?: {depth:number; bays:number};
   panel?: {from:number; to:number; tint:string};
 }
 
@@ -69,10 +70,10 @@ export interface BuildingModel {
 export interface CampusFixture {
   kind: 'granite' | 'motto' | 'hang' | 'map-board' | 'display' | 'bust' | 'tablet' | 'quotation'
     | 'glass-kiosk' | 'utility-room' | 'figure' | 'seated-figure' | 'loop' | 'road-sign' | 'bleachers'
-    | 'plaza-star' | 'plaza-compass' | 'flagpole' | 'streetlight' | 'plaza-light' | 'bench' | 'pergola'
+    | 'plaza-star' | 'plaza-compass' | 'flagpole' | 'streetlight' | 'plaza-light' | 'lantern-post' | 'bench' | 'pergola'
     | 'pavilion' | 'parcel-lockers' | 'gate-pier' | 'stone-bollard' | 'garden-lamp' | 'notice-case' | 'stone-seat'
     | 'fitness-bars' | 'parallel-bars' | 'sorting-bins' | 'stone-book' | 'stone-disc' | 'pierced-stone' | 'silver-bud' | 'silver-ribbon'
-    | 'vending-pair' | 'cycle-rails' | 'cycle-charge-shelter' | 'loading-canopy' | 'lifebuoy' | 'vine-arch' | 'inspection-cover';
+    | 'vending-pair' | 'cycle-rails' | 'cycle-charge-shelter' | 'loading-canopy' | 'stair-shelter' | 'lifebuoy' | 'vine-arch' | 'inspection-cover';
   at: Point;
   width: number;
   depth: number;
@@ -81,18 +82,20 @@ export interface CampusFixture {
   tint?: string;
   landmarkId?: string;
   rise?: number;
+  plinthHeight?: number;
   lanterns?: boolean;
   floodlights?: boolean;
   inscription?: string;
 }
 
 export type CampusGroundDetail =
-  | {kind:'paired-slabs' | 'flagstones' | 'brick-inlay' | 'courtyard-tiles' | 'three-color-walk' | 'keep-clear'; points:Point[]; width:number; rise:number}
+  | {kind:'paired-slabs' | 'flagstones' | 'courtyard-tiles' | 'three-color-walk' | 'keep-clear'; points:Point[]; width:number; rise:number}
+  | {kind:'brick-inlay'; points:Point[]; width:number; rise:number; panelSpacing?:number}
   | {kind:'drain'; points:Point[]; width:number; rise:number; floor?:number}
   | {kind:'utility-cover'; points:Point[]; width:number; rise:number; floor?:number}
   | {kind:'path' | 'steps' | 'plaza'; points:Point[]; width:number}
   | {kind:'garden-path'; points:Point[]; width:number; rise:number; tint?:string}
-  | {kind:'parking'; points:Point[]; width:number; tint?:string; rise?:number; floor?:number; parallel?:boolean}
+  | {kind:'parking'; points:Point[]; width:number; tint?:string; rise?:number; floor?:number; parallel?:boolean; unmarkedCycles?:boolean}
   | {kind:'paving'; points:Point[]; tint:string; rise?:number; hedgeHeight?:number};
 
 export interface CampusSign {

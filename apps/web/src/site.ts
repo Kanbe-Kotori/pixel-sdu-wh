@@ -155,9 +155,9 @@ export function createSiteMesh(scene: CampusScene, seasonal: ((winter: boolean) 
   const iron = color(0x4d5551), wire = color(0x626965), cap = color(0x6e4e3b);
   const fenceIron = color(0x314844), fenceStone = color(0xd4c9ac);
   const rails = [...(scene.site?.railings ?? []).map(rail => ({...rail,perimeter:false})),
-    ...perimeterFenceSegments(scene).map(points => ({points,perimeter:true, floor:undefined, floors:undefined, endFloor:undefined, courtScreen:undefined, timber:undefined}))];
-  for (const {points,floor,floors,endFloor,courtScreen,timber,perimeter} of rails) {
-    const wood = timber ? new Color(timber) : undefined;
+    ...perimeterFenceSegments(scene).map(points => ({points,perimeter:true, floor:undefined, floors:undefined, endFloor:undefined, courtScreen:undefined, timber:undefined,pickets:undefined}))];
+  for (const {points,floor,floors,endFloor,courtScreen,timber,pickets,perimeter} of rails) {
+    const slatColor = timber || pickets ? new Color(timber ?? pickets) : undefined;
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1], b = points[i];
       const length = Math.hypot(b[0] - a[0],b[1] - a[1]);
@@ -178,8 +178,8 @@ export function createSiteMesh(scene: CampusScene, seasonal: ((winter: boolean) 
           mesh.quad(vertex(p,low+rise-thickness),vertex(q,high+rise-thickness),vertex(q,high+rise),vertex(p,low+rise),tint);
           mesh.quad(vertex(s,low+rise-thickness),vertex(r,high+rise-thickness),vertex(r,high+rise),vertex(s,low+rise),tint);
         }
-        rail(height+.045,perimeter ? .16 : wood ? .15 : courtScreen ? .07 : .095,.065,
-          perimeter ? fenceIron : wood ?? (courtScreen ? iron : cap));
+        rail(height+.045,perimeter ? .16 : timber ? .15 : courtScreen ? .07 : .095,.065,
+          perimeter ? fenceIron : slatColor ?? (courtScreen ? iron : cap));
         if (perimeter) {
           rail(.31,.29,.31,fenceStone);
           rail(.56,.09,.055,fenceIron);
@@ -190,13 +190,14 @@ export function createSiteMesh(scene: CampusScene, seasonal: ((winter: boolean) 
             const grade = low+(high-low)*t;
             mesh.quad(vertex(a,grade+.29),vertex(b,grade+.29),vertex(b,grade+height),vertex(a,grade+height),fenceIron);
           }
-        } else if (wood) {
-          rail(.19,.09,.09,wood);
+        } else if (slatColor) {
+          rail(.19,pickets ? .045 : .09,pickets ? .04 : .09,slatColor);
+          const halfSlat=pickets ? .009 : .033;
           for (let k=0;k<8;k++) {
             const t=(k+.5)/8, [x,y]=interpolate(start,end,t), z=low+(high-low)*t;
-            const slat=stroke([x-(end[0]-start[0])*.033,y-(end[1]-start[1])*.033],
-              [x+(end[0]-start[0])*.033,y+(end[1]-start[1])*.033],.065);
-            beam(slat,z+.18,z+height,wood);
+            const slat=stroke([x-(end[0]-start[0])*halfSlat,y-(end[1]-start[1])*halfSlat],
+              [x+(end[0]-start[0])*halfSlat,y+(end[1]-start[1])*halfSlat],pickets ? .032 : .065);
+            beam(slat,z+.18,z+height,slatColor);
           }
         } else {
           for (let k=1;k<=wires;k++) rail(height*k/(wires+1),courtScreen ? .012 : .022,.016,wire);
@@ -213,7 +214,7 @@ export function createSiteMesh(scene: CampusScene, seasonal: ((winter: boolean) 
         const post = ([x,y]: Point, z: number) => {
           const half = perimeter ? .115 : .05;
           beam([[x-half,y-half],[x+half,y-half],[x+half,y+half],[x-half,y+half]],
-            z,z+height+(perimeter ? .14 : 0),perimeter ? fenceStone : wood ?? iron);
+            z,z+height+(perimeter ? .14 : 0),perimeter ? fenceStone : slatColor ?? iron);
         };
         if (i===1 && j===0) post(start,low);
         post(end,high);

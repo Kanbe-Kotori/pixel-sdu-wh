@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 
 from geometry import area_and_center, contains, local_projection, oriented_ring, osm_coordinates, osm_polygons
-from terrain import clean_terrain, cut_terrain, grade_avenue, grade_sports_terrain, sample_height, subdivide_terrain
+from terrain import clean_terrain, cut_terrain, distance_to_segments, grade_avenue, grade_sports_terrain, sample_height, subdivide_terrain
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
@@ -303,7 +303,9 @@ def apply_sports_grounds(scene, curation):
     by_id = {item["id"]: item for item in scene["landmarks"]}
     for key, text in curation["landmarkDescriptions"].items():
         by_id[key]["description"] = text
+    replaced = set(curation["replacedLandIds"])
     scene["sportSurfaceLandIds"] = curation["replacedLandIds"]
+    scene["land"] = [feature for feature in scene["land"] if feature["id"] not in replaced]
     scene["sportsGrounds"] = []
     building_ids = {item["id"] for item in scene["buildings"]}
     for entry in curation["grounds"]:
@@ -321,6 +323,21 @@ def apply_sports_grounds(scene, curation):
 
 
 def apply_campus_site(scene, curation):
+    for channel in curation.get("channels", []):
+        banks = channel["banks"]
+        if len(banks) < 2 or channel["depth"] <= 0:
+            raise ValueError(f"Invalid channel: {channel['id']}")
+        polygons = []
+        for (right, left), (next_right, next_left) in zip(banks, banks[1:]):
+            ring = [right, next_right, next_left, left, right]
+            corners = ring[:-1]
+            turns = [((b[0]-a[0])*(c[1]-b[1]) - (b[1]-a[1])*(c[0]-b[0]))
+                     for a, b, c in zip(corners, corners[1:]+corners[:1], corners[2:]+corners[:2])]
+            if min(turns) <= 0 or area_and_center(ring)[0] < .1:
+                raise ValueError(f"Reversed or collapsed channel section: {channel['id']}")
+            polygons.append([ring])
+        scene["land"].append({"kind": "water", "id": channel["id"], "polygons": polygons,
+                              "channelDepth": channel["depth"], "pipedSections": channel.get("pipedSections", [])})
     scene["terrain"] = grade_sports_terrain(scene["terrain"], curation.get("courtyardGrades", ()))
     for path in curation.get("pathCuts", ()):
         scene["terrain"] = cut_terrain(scene["terrain"], path["points"], path["height"],
@@ -452,8 +469,15 @@ def apply_south_gate(scene, source):
     approach, gate, *outside = road['points']
     road['points'] = [gate, *outside]
     connector = next(road for road in scene['roads'] if road['id'] == source['connector'])
-    scene['roads'].append({**road, 'id': 'south-gate-avenue', 'points': [gate, approach, connector['points'][0]]})
-    scene['streets']['roads']['south-gate-avenue'] = source['roadProfile']
+    throat = source['gatePassage']
+    scene['roads'].extend([
+        {**road, 'id': 'south-gate-avenue', 'points': [gate, throat['end']]},
+        {**road, 'id': 'south-lake-avenue', 'points': [throat['end'], approach, connector['points'][0]]},
+    ])
+    scene['streets']['roads']['south-gate-avenue'] = {
+        **source['roadProfile'], 'width': throat['width'], 'sidewalk': throat['sidewalk'],
+    }
+    scene['streets']['roads']['south-lake-avenue'] = source['roadProfile']
     scene['streets']['coveredRoads'].append(connector['id'])
     scene['streets']['surfaces'].extend(source['surfaces'])
     scene['streets']['crossings'].extend(source['crossings'])
@@ -530,15 +554,42 @@ def main():
         return [int(value) if value == int(value) else value for value in values]
 
     for building in scene["buildings"]:
+        for volume in building.get("model", {}).get("volumes", []):
+            # An omitted volume outline inherits the complete building polygon,
+            # including the same vertex order for its facade and equipment edges.
+            if "ring" in volume and not volume.get("walkableTop") and building["polygons"] == [[volume["ring"]]]:
+                del volume["ring"]
         if building["campus"] or "model" in building:
             continue
         grid = 1 if hypot(*building["center"]) > 1000 else 2
         polygons = [[[background_point(point, grid) for point in ring] for ring in polygon] for polygon in building["polygons"]]
         if all(len({tuple(point) for point in ring[:-1]}) == len(ring) - 1 for polygon in polygons for ring in polygon):
             building.update(polygons=polygons, center=background_point(building["center"], grid))
+    # Keep campus streets and gate approaches at survey precision. Background
+    # roads use a finer grid than the surrounding buildings at both distances.
+    boundary = scene["boundary"]
+    edges = list(zip(boundary, boundary[1:] + boundary[:1]))
+    road_nodes = {tuple(point) for road in scene["roads"] for point in road["points"]}
+    reduced = {point: tuple(background_point(point, 2 if hypot(*point) > 1000 else 4))
+               if not contains(point, boundary) and distance_to_segments(point, edges) > 12 else point
+               for point in road_nodes}
+    counts = Counter(reduced.values())
+    for road in scene["roads"]:
+        road["points"] = [list(reduced[tuple(p)]) if counts[reduced[tuple(p)]] == 1 else p for p in road["points"]]
     # Keep campus draw/pick order stable. Nearby background footprints share
     # coordinate prefixes when serialized together for the first map download.
     scene["buildings"].sort(key=lambda b: (0, 0) if b["campus"] else (1, b["center"][0]))
+    # Group the geometry, rendering attributes and source identifiers in the
+    # background records so the repeated fields compress together.
+    background_fields = ("polygons", "center", "base", "area", "height", "campus",
+                         "levels", "landmark", "heightSource", "name", "sourceId", "id")
+    scene["buildings"] = [b if b["campus"] else {**{k: b[k] for k in background_fields if k in b}, **b}
+                          for b in scene["buildings"]]
+    # Tree rows come from several surveys. Emit their common attributes in
+    # the same order and retain any survey-specific fields.
+    tree_fields = ("type", "size", "spacing", "points")
+    scene["site"]["treeRows"] = [{**{k: row[k] for k in tree_fields if k in row}, **row}
+                                for row in scene["site"]["treeRows"]]
     report["roads"] = len(scene["roads"])
     report["buildings"] = len(scene["buildings"])
     report["inCampus"] = sum(item["campus"] for item in scene["buildings"])

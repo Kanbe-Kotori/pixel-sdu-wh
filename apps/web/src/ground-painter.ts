@@ -1,6 +1,6 @@
 import type {Color} from 'three';
 import type {Point, Terrain} from '../../../packages/contracts/scene';
-import {MeshBuilder, interpolate, vertex} from './mesh';
+import {MeshBuilder, closeTo, interpolate, vertex} from './mesh';
 
 function clipToTriangle(points: Point[], triangle: Point[]) {
   for (let i=0;i<3 && points.length;i++) {
@@ -53,4 +53,19 @@ export function stroke(a: Point,b: Point,width: number): Point[] {
   if (!length) return [];
   const u=(b[1]-a[1])*width/(2*length), v=(a[0]-b[0])*width/(2*length);
   return [[a[0]+u,a[1]+v],[b[0]+u,b[1]+v],[b[0]-u,b[1]-v],[a[0]-u,a[1]-v]];
+}
+
+export function pathJoins(points:Point[]):Point[] {
+  const normals=points.slice(1).map((p,i):Point=>{
+    const prev=points[i],length=closeTo(prev,p)||1;
+    return [(prev[1]-p[1])/length,(p[0]-prev[0])/length];
+  });
+  const closed = points.length>3 && closeTo(points[0],points[points.length-1])<.01;
+  return points.map((_,i):Point=>{
+    const l=normals[closed && i===0 ? normals.length-1 : Math.max(0,i-1)];
+    const r=normals[closed && i===normals.length ? 0 : Math.min(i,normals.length-1)];
+    if (!l || !r) return [0,0];
+    const scale=Math.max(.5,1+l[0]*r[0]+l[1]*r[1]);
+    return [(l[0]+r[0])/scale,(l[1]+r[1])/scale];
+  });
 }

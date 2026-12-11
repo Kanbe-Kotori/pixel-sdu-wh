@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import {siteGroundPainter} from './site-paving';
+import {pedestrianPaint,roadsideIntervals} from './road-layout';
+import {asphaltAprons} from './apron-layout';
 import {groundHeight, type CampusScene, type Point, type StreetDetails} from '../../../packages/contracts/scene';
 import {groundPainter, stroke} from './ground-painter';
 import {closeTo, color, interpolate, MeshBuilder, triangulate, vertex} from './mesh';
@@ -16,6 +18,7 @@ const finishes: Record<Material, {tones: string[]; seam: string; cell: number; p
   'grass-pavers': {tones:['#969779','#858b65','#969069','#8b855e'],seam:'#a9a491',cell:8,period:1.85},
   stone: {tones: ['#bdb8ad','#b0aca3','#b8b5ab','#b3afa6'], seam: '#9e9a90', cell: 16, period: 2.9},
   concrete: {tones:['#aba599','#a9a396','#ada79b','#aaa49a'],seam:'#969084',cell:32,period:10},
+  granite: {tones:['#a29e94','#a5a197','#a39f96','#9f9b92'],seam:'#939087',cell:16,period:3},
   'white-pavers': {tones:['#ccc5b3','#c3bdad','#d0c9b8','#c8c1af'],seam:'#77776c',cell:8,period:1.36},
   'blue-pavers': {tones:['#749cac','#81a7b6','#85aab7','#688f9f'],seam:'#647f85',cell:8,period:1.36},
   mosaic: {tones: ['#bdbaa9','#b5ae9c','#b8b7ae','#637e89'], seam: '#8f8c7e', cell: 8, period: 2.1},
@@ -161,48 +164,38 @@ export function createStreetDetails(scene: CampusScene, seasonal: ((winter: bool
   const planterTops = new MeshBuilder();
   const masonryFaces = new MeshBuilder();
   const mesh = new MeshBuilder();
-  function pave(outline: Point[], material: Material, rise: number, clippedHedge = false) {
+  function pave(outline: Point[], material: Material, rise: number, clippedHedge = false, pieces?:Point[][]) {
     let mesh = clippedHedge ? hedgeTops : meshes.get(material);
     if (!mesh) {
       mesh = new MeshBuilder();
       meshes.set(material,mesh);
     }
-    const paint = clippedHedge ? groundPainter(mesh,scene.terrain) : siteGroundPainter(mesh,scene);
-    for (const face of triangulate([[...outline,outline[0]]])) paint([...face],rise,color(0xffffff));
+    const floor = clippedHedge ? groundPainter(mesh,scene.terrain) : siteGroundPainter(mesh,scene);
+    const paint = material==='asphalt' ? floor : pedestrianPaint(scene,floor);
+    for (const face of pieces ?? triangulate([[...outline,outline[0]]])) paint([...face],rise,color(0xffffff));
   }
-  for (const {outline,material,rise,hedgeHeight = 0} of data.surfaces) {
-    pave(outline,material,rise+hedgeHeight,hedgeHeight > 0);
+  const aprons=asphaltAprons(scene);
+  for (const surface of data.surfaces) {
+    const {outline,material,rise,hedgeHeight=0}=surface;
+    pave(outline,material,rise+hedgeHeight,hedgeHeight > 0,aprons.get(surface));
     if (!hedgeHeight) continue;
     for (const [i,a] of outline.entries()) {
       const b = outline[(i+1)%outline.length];
       const length = closeTo(a,b);
-      const segments = Math.ceil(length/3);
       const tint = color(0x4b6140).multiplyScalar(1+.13*(b[1]-a[1])/(length||1));
-      for (let j=0;j<segments;j++) {
-        const from = interpolate(a,b,j/segments), to = interpolate(a,b,(j+1)/segments);
-        const low = groundHeight(scene.terrain,...from)+rise-.07, high = groundHeight(scene.terrain,...to)+rise-.07;
-        mesh.quad(vertex(from,low),vertex(to,high),
-          vertex(to,high+hedgeHeight+.07),vertex(from,low+hedgeHeight+.07),tint);
-      }
-    }
-  }
-  for (const road of scene.roads) {
-    const profile = data.roads[road.id];
-    if (!profile?.fourLanes) continue;
-    for (let i = 1; i < road.points.length; i++) {
-      const a = road.points[i - 1], b = road.points[i];
-      const length = closeTo(a,b);
-      if (length < .02) continue;
-      pave(stroke(a,b,profile.width),'asphalt',.955);
-      const shoulder = (profile.width + profile.sidewalk) * .5 / length;
-      const dx = (b[1] - a[1]) * shoulder, dy = (a[0] - b[0]) * shoulder;
-      for (const side of [-1,1]) {
-        pave(stroke([a[0] + dx * side,a[1] + dy * side],[b[0] + dx * side,b[1] + dy * side],profile.sidewalk),'stone',1.105);
+      for (const [lo,hi] of roadsideIntervals(scene,a,b)) {
+        const segments=Math.ceil(length*(hi-lo)/3);
+        for (let j=0;j<segments;j++) {
+          const from=interpolate(a,b,lo+(hi-lo)*j/segments),to=interpolate(a,b,lo+(hi-lo)*(j+1)/segments);
+          const low = groundHeight(scene.terrain,...from)+rise-.07, high = groundHeight(scene.terrain,...to)+rise-.07;
+          mesh.quad(vertex(from,low),vertex(to,high),
+            vertex(to,high+hedgeHeight+.07),vertex(from,low+hedgeHeight+.07),tint);
+        }
       }
     }
   }
   for (const [kind,mesh] of meshes) {
-    group.add(texturedPaving(mesh,kind,seasonal));
+    if (mesh.count) group.add(texturedPaving(mesh,kind,seasonal));
   }
   if (hedgeTops.count) group.add(texturedPaving(hedgeTops,'planting'));
   const paint = groundPainter(mesh,scene.terrain);
@@ -213,12 +206,16 @@ export function createStreetDetails(scene: CampusScene, seasonal: ((winter: bool
     const heightAt = (distance: number) => height*Math.min(1,Math.min(distance,length-distance)/(taper ?? 1));
     for (let i = 1; i < points.length; i++) {
       const a=points[i-1], b=points[i];
-      if (!masonry) {
-        addCurb(mesh,scene,a,b,width,base,taper?[heightAt(distances[i-1]),heightAt(distances[i])]:height);
-        continue;
+      for (const [lo,hi] of roadsideIntervals(scene,a,b,(width+(masonry ? .13 : 0))/2)) {
+        const from=interpolate(a,b,lo),to=interpolate(a,b,hi);
+        if (masonry) {
+          addCurb(mesh,scene,from,to,width,base,height-.12,'#a19b83',masonryFaces);
+          addCurb(mesh,scene,from,to,width+.13,base+height-.12,.12,'#b2aa95');
+        } else {
+          const h=(t:number)=>heightAt(distances[i-1]+t*closeTo(a,b));
+          addCurb(mesh,scene,from,to,width,base,taper?[h(lo),h(hi)]:height);
+        }
       }
-      addCurb(mesh,scene,a,b,width,base,height-.12,'#a19b83',masonryFaces);
-      addCurb(mesh,scene,a,b,width+.13,base+height-.12,.12,'#b2aa95');
     }
   }
   if (masonryFaces.count) group.add(texturedPaving(masonryFaces,'masonry'));

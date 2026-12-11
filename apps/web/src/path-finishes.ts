@@ -2,9 +2,9 @@ import {Color} from 'three';
 import type {CampusGroundDetail} from '../../../packages/contracts/architecture';
 import type {Point,Terrain} from '../../../packages/contracts/scene';
 import {MeshBuilder, closeTo, color, interpolate, vertex} from './mesh';
-import {groundPainter,stroke} from './ground-painter';
+import {groundPainter,pathJoins,stroke} from './ground-painter';
 
-export function drawPathFinish(mesh:MeshBuilder,terrain:Terrain,detail:CampusGroundDetail) {
+export function drawPathFinish(mesh:MeshBuilder,terrain:Terrain,detail:CampusGroundDetail,pedestrian:ReturnType<typeof groundPainter>) {
   const {kind,points}=detail;
   if (kind==='utility-cover') {
     const paint=groundPainter(mesh,terrain);
@@ -23,25 +23,15 @@ export function drawPathFinish(mesh:MeshBuilder,terrain:Terrain,detail:CampusGro
     return true;
   }
   if (kind!=='paired-slabs' && kind!=='flagstones' && kind!=='garden-path' && kind!=='brick-inlay' && kind!=='courtyard-tiles' && kind!=='three-color-walk' && kind!=='drain' && kind!=='keep-clear') return false;
-  const paint=groundPainter(mesh,terrain), {rise,width}=detail;
+  const paint=kind==='drain' || kind==='keep-clear' ? groundPainter(mesh,terrain) : pedestrian;
+  const {rise,width}=detail;
   const floor=kind==='drain' ? detail.floor : undefined;
   const red=color(0x975d51), cream=color(0xd2c7a6), yellow=color(0xcfab54);
   const stones=[0xada999,0xbcb8a6,0x9eaaa2,0xa5a59c,0xb2aa98].map(color);
   const pathTint = kind==='garden-path' && detail.tint ? new Color(detail.tint) : color(0xc4baa1);
   const pathRim = pathTint.clone().multiplyScalar(.74);
   // Adjacent sections share the same cross-section at a bend, including each colored strip.
-  const normals=points.slice(1).map((p,i):Point=>{
-    const prev=points[i],length=closeTo(prev,p)||1;
-    return [(prev[1]-p[1])/length,(p[0]-prev[0])/length];
-  });
-  const closed = points.length>3 && closeTo(points[0],points[points.length-1])<.01;
-  const joins=points.map((_,i):Point=>{
-    const l=normals[closed && i===0 ? normals.length-1 : Math.max(0,i-1)];
-    const r=normals[closed && i===normals.length ? 0 : Math.min(i,normals.length-1)];
-    if (!l || !r) return [0,0];
-    const scale=Math.max(.5,1+l[0]*r[0]+l[1]*r[1]);
-    return [(l[0]+r[0])/scale,(l[1]+r[1])/scale];
-  });
+  const joins=pathJoins(points);
   let stone=0;
   for (let i=1;i<points.length;i++) {
     const a=points[i-1],b=points[i],len=closeTo(a,b);
@@ -73,9 +63,13 @@ export function drawPathFinish(mesh:MeshBuilder,terrain:Terrain,detail:CampusGro
       const line=(u:number,v:number,U:number,V:number) => paint(stroke(at(u,v),at(U,V),.14),rise,yellow);
       for(const v of [-half,half]) line(0,v,len,v);
       for(const u of [0,len]) line(u,-half,u,half);
-      for(let u=-width+1.5;u<len;u+=2.0) {
-        const l=Math.max(0,u),r=Math.min(len,u+width);
-        if(r>l) line(l,-half+l-u,r,-half+r-u);
+      const pitch=width*1.4;
+      for(let u=-pitch;u<len;u+=pitch) {
+        const l=Math.max(0,u),r=Math.min(len,u+pitch);
+        if(r<=l) continue;
+        const v=-half+(l-u)*width/pitch,V=-half+(r-u)*width/pitch;
+        line(l,v,r,V);
+        line(l,-v,r,-V);
       }
     } else if(kind==='drain') {
       patch(0,len,-half,half,rise,color(0x797c72));
@@ -88,11 +82,16 @@ export function drawPathFinish(mesh:MeshBuilder,terrain:Terrain,detail:CampusGro
       }
     } else if(kind==='brick-inlay') {
       patch(0,len,-half,half,rise,red);
-      const count=Math.max(1,Math.round(len/3.4));
+      const count=Math.max(1,Math.round(len/(detail.panelSpacing ?? 3.4)));
       for(let j=0;j<count;j++) {
-        const start=(j+.09)*len/count,end=(j+.90)*len/count;
-        for(const v of [-half*.78,half*.67]) patch(start,end,v,v+.14,rise+.013,cream);
-        patch(start,start+.16,-half*.78,half*.67,rise+.013,cream);
+        const start=(j+.09)*len/count,end=(j+(detail.panelSpacing ? .66 : .90))*len/count;
+        const low=-half*.78, high=half*.74;
+        for(const v of [low,high-.14]) patch(start,end,v,v+.14,rise+.013,cream);
+        patch(start,start+.16,low+.14,high-.14,rise+.013,cream);
+        if (detail.panelSpacing) {
+          patch(end-.16,end,low+.14,high-.14,rise+.013,cream);
+          if (j%5===4) patch((j+.85)*len/count,(j+.97)*len/count,-half,half,rise+.013,cream);
+        }
       }
     } else if(kind==='paired-slabs') {
       patch(0,len,-half,half,rise,color(0x8b795f));

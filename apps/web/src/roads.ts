@@ -1,0 +1,80 @@
+import {Group, type Color} from 'three';
+import {groundHeight, type CampusScene, type Point} from '../../../packages/contracts/scene';
+import {MeshBuilder,closeTo,color,interpolate,vertex} from './mesh';
+import {bounds,outside,siteGroundPainter} from './site-paving';
+import {sectionsOf,type Section} from './road-layout';
+import {texturedPaving} from './street-details';
+import {asphaltAprons} from './apron-layout';
+
+export function createRoads(scene:CampusScene,seasonal:((winter:boolean)=>void)[],skip?:string) {
+  const mesh=new MeshBuilder(), tiles=new MeshBuilder(), pavers=new MeshBuilder();
+  const paint=siteGroundPainter(mesh,scene), tile=siteGroundPainter(tiles,scene), pave=siteGroundPainter(pavers,scene);
+  const asphalt=color(0x515957), path=color(0xc9b99e), curb=color(0xbcb8ac);
+  const white=color(0xe4dfce), yellow=color(0xc6a357), neutral=color(0xffffff);
+  const sections=sectionsOf(scene).filter(section=>section.road!==skip);
+  const aprons=[...asphaltAprons(scene)].filter(([surface])=>surface.rise>=1.025)
+    .flatMap(([{rise},parts])=>parts.map(points=>({points,rise,box:bounds(points)})));
+  for (const s of sections) {
+    const {width,sidewalk,profile,band,length}=s, half=width/2;
+    const nearby=sections.filter(o=>!(o.road===s.road && Math.abs(o.index-s.index)<=1) &&
+      o.box.west<s.box.east && s.box.west<o.box.east && o.box.south<s.box.north && s.box.south<o.box.north);
+    const higher=(o:Section)=>o.width>width || (o.width===width && (o.order<s.order || (o.order===s.order && o.index<s.index)));
+    // Asphalt owns the junction. For footpaths, end the surface at the outer walk.
+    // For driveways, cut the raised walk only to the far edge of the intersecting asphalt.
+    const roadCuts=nearby.filter(higher).map(o=>width<4 && o.width>=4 ? o.outline : o.roadbed);
+    const walkCuts=nearby.filter(o=>width<4 || o.width>=4).map(o=>higher(o) ? o.outline : o.roadbed);
+    const markingCuts=nearby.filter(o=>o.width>=4).map(o=>o.roadbed);
+    const level=profile?.fourLanes ? 1.105 : 1.025;
+    for (const apron of aprons) {
+      if (apron.box.west>=s.box.east || apron.box.east<=s.box.west ||
+          apron.box.south>=s.box.north || apron.box.north<=s.box.south) continue;
+      roadCuts.push(apron.points);
+      if (apron.rise>=level) walkCuts.push(apron.points);
+    }
+    function pieces(poly:Point[],cuts:Point[][]) {
+      let parts=[poly];
+      for (const cutter of cuts) parts=parts.flatMap(part=>outside(part,cutter));
+      return parts;
+    }
+    for (const poly of pieces(s.roadbed,roadCuts)) paint(poly,.93,width<4 ? path : asphalt);
+    for (const sign of [-1,1]) {
+      const lo=sign*half, hi=sign*(half+sidewalk);
+      for (const poly of pieces(band(Math.max(lo,hi),Math.min(lo,hi)),walkCuts)) {
+        if (profile?.bluePavers) pave(poly,level,neutral);
+        else if (profile?.fourLanes) tile(poly,level,neutral);
+        else paint(poly,level,curb);
+        // Close exposed curb faces along the actual cut, including a junction mouth.
+        for (const [i,a] of poly.entries()) {
+          const b=poly[(i+1)%poly.length], n=Math.ceil(closeTo(a,b)/4);
+          for (let j=0;j<n;j++) {
+            const p=interpolate(a,b,j/n),q=interpolate(a,b,(j+1)/n);
+            const h=groundHeight(scene.terrain,...p), k=groundHeight(scene.terrain,...q);
+            mesh.quad(vertex(p,h+.88),vertex(q,k+.88),vertex(q,k+level),vertex(p,h+level),curb);
+          }
+        }
+      }
+      if (profile?.bluePavers) for (const inset of [.25,sidewalk-.27]) {
+        const mid=sign*(half+inset);
+        for (const poly of pieces(band(mid+.14,mid-.14),walkCuts)) paint(poly,level+.009,color(0x7995a7));
+      }
+    }
+    function stripe(offset:number,w:number,tint:Color,start=0,end=1) {
+      for (const poly of pieces(band(offset+w/2,offset-w/2,start,end),markingCuts)) paint(poly,.957,tint);
+    }
+    if (profile?.centerLine) stripe(0,.14,yellow);
+    for (const side of [-1,1]) {
+      if (profile?.edgeLines || profile?.fourLanes) stripe(side*(half-.4),.13,white);
+      if (profile?.fourLanes) {
+        stripe(side*.19,.15,yellow);
+        for (let x=2;x<length-1;x+=8.4) stripe(side*width/4,.14,white,x/length,Math.min(1,(x+3.15)/length));
+      }
+    }
+    if (!profile && width>=10) for (let x=3;x<length-2;x+=9)
+      stripe(0,.21,white,x/length,Math.min(1,(x+2.3)/length));
+  }
+  const group=new Group();
+  group.add(mesh.chunked());
+  if (tiles.count) group.add(texturedPaving(tiles,'stone',seasonal));
+  if (pavers.count) group.add(texturedPaving(pavers,'white-pavers',seasonal));
+  return group;
+}

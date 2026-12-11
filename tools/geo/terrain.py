@@ -68,7 +68,7 @@ def subdivide_terrain(terrain):
 
 
 def grade_sports_terrain(terrain, grades, *, cut_only=False):
-    """Level each playing surface locally and blend into the surrounding DEM."""
+    """Grade each footprint to a plane and blend its edges into the surrounding DEM."""
     columns, rows = terrain["size"]
     west, south, east, north = terrain["bounds"]
     dx, dy = (east - west) / (columns - 1), (north - south) / (rows - 1)
@@ -85,14 +85,15 @@ def grade_sports_terrain(terrain, grades, *, cut_only=False):
             for col in range(max(0, int((x - reach - west) / dx)),
                              min(columns, int((x + reach - west) / dx) + 1)):
                 u = west + col * dx - x
-                along, across = abs(u * c + v * s), abs(v * c - u * s)
-                distance = hypot(max(0, along - width / 2), max(0, across - length / 2))
+                along, across = u * c + v * s, abs(v * c - u * s)
+                distance = hypot(max(0, abs(along) - width / 2), max(0, across - length / 2))
                 weight = max(0, 1 - distance / transition)
                 if weight:
                     index = row * columns + col
                     weight = weight * weight * (3 - 2 * weight)
-                    if not cut_only or heights[index] > target:
-                        heights[index] = round(heights[index] * (1 - weight) + target * weight, 2)
+                    plane = target + grade.get("slope", 0) * along
+                    if not cut_only or heights[index] > plane:
+                        heights[index] = round(heights[index] * (1 - weight) + plane * weight, 2)
     return {**terrain, "heights": heights}
 
 

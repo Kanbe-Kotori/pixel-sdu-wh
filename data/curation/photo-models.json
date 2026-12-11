@@ -38,21 +38,28 @@
       "volumes": [
         {"top":0.6,"ring":[[559.91,-358.8],[561.25,-366.52],[606.89,-358.66],[605.55,-350.94]],"wall":"#9c6656"},
         {"top":6.6,"ring":[[559.91,-358.8],[561.25,-366.52],[606.89,-358.66],[605.55,-350.94]],"bottom":0.6,"facades":[{"edge":[[559.91,-358.8],[561.25,-366.52]],"bands":[{"from":0.14,"to":0.85,"bottom":0.12,"top":0.39,"bays":2,"gap":0.34,"rows":2,"step":0.47}],"recess":0.12,"sill":0.075},{"edge":[[559.91,-358.8],[605.55,-350.94]],"bands":[{"from":0.06,"to":0.95,"bottom":0.12,"top":0.39,"bays":8,"gap":0.34,"rows":2,"step":0.47}],"recess":0.12,"sill":0.075},{"edge":[[561.25,-366.52],[606.89,-358.66]],"bands":[{"from":0.06,"to":0.95,"bottom":0.12,"top":0.39,"bays":8,"gap":0.34,"rows":2,"step":0.47}],"recess":0.12,"sill":0.075}]},
-        {"top":7,"ring":[[559.91,-358.8],[561.25,-366.52],[606.89,-358.66],[605.55,-350.94]],"wall":"#a57765","bottom":6.6,"eaves":0.22}
+        {"top":7,"ring":[[559.91,-358.8],[561.25,-366.52],[606.89,-358.66],[605.55,-350.94]],"wall":"#a57765","bottom":6.6,"eaves":0.22},
+        {"top":3.68,"ring":[[571.95,-323.8],[598.15,-319.62],[596.98,-313.05],[571.2,-317.4]],"wall":"#ded9c9","roof":"#aa675b","facade":"windows","floors":1,"spacing":3.65,"roofRise":0.78,"eaves":0.24}
       ]
     },
     "b-w288427196": {
       "wall": "#d5d1c2", "roof": "#9c7767", "glass": "#536069",
       "review": "照片267至268。按实际归属保留院内附楼。单层檐口为近照估计。",
       "volumes": [
-        {"top":3.7,"ring":[[570.13,-326.07],[562.0,-352.79],[569.54,-355.06],[577.67,-328.35]],"eaves":0.24}
+        {"top":3.7,"ring":[[570.13,-326.07],[562.0,-352.79],[569.54,-355.06],[577.67,-328.35]],"eaves":0.24,
+          "facades":[{"edge":[[569.54,-355.06],[577.67,-328.35]],"recess":0.12,"bands":[{"from":0.1,"to":0.89,"bottom":0.28,"top":0.74,"bays":5,"gap":0.48},
+                {"from":0.393,"to":0.438,"bottom":0,"top":0.68,"tint":"#737a75"},
+                {"from":0.709,"to":0.754,"bottom":0,"top":0.68,"tint":"#737a75"}]}]}
       ]
     },
     "b-w288427296": {
       "wall": "#d5d1c2", "roof": "#9c7767", "glass": "#536069",
       "review": "照片267至268。按实际归属保留院内附楼。单层檐口为近照估计。",
       "volumes": [
-        {"top":3.8,"ring":[[593.47,-322.49],[598.58,-348.28],[604.84,-347.05],[599.73,-321.27]],"eaves":0.24}
+        {"top":3.8,"ring":[[593.47,-322.49],[598.58,-348.28],[604.84,-347.05],[599.73,-321.27]],"eaves":0.24,
+          "facades":[{"edge":[[593.47,-322.49],[598.58,-348.28]],"recess":0.12,"bands":[{"from":0.1,"to":0.89,"bottom":0.28,"top":0.74,"bays":5,"gap":0.48},
+                {"from":0.393,"to":0.438,"bottom":0,"top":0.68,"tint":"#737a75"},
+                {"from":0.709,"to":0.754,"bottom":0,"top":0.68,"tint":"#737a75"}]}]}
       ]
     },
     "b-w286742102": {
@@ -104,12 +111,11 @@
         {"top":1.1,"ring":[[-234.719,-388],[-236.18,-374.96],[-196.28,-370.53],[-194.38,-387.49],[-164.51,-384.17],[-166.42,-367.03],[-187.4,-369.36],[-188.68,-357.96],[-196.96,-358.88],[-197.66,-352.51],[-247.76,-358.06],[-244.411,-388]],"wall":"#a96358"},
         {"top":1.1,"ring":[[-228.211,-444.1],[-230.66,-422.24],[-190.36,-417.77],[-192.31,-400.37],[-232.83,-404.87],[-234.036,-394.1],[-243.729,-394.1],[-240.46,-423.33],[-238.133,-444.1]],"wall":"#a96358"},
         {"top":1.1,"ring":[[-186.08,-494.47],[-241.01,-500.56],[-244.41,-470.24],[-185.92,-463.75],[-187.308,-451.35],[-237.321,-451.35],[-237.31,-451.45],[-246.4,-452.46],[-254.97,-453.41],[-247.45,-520.59],[-180.81,-513.2],[-181.7,-505.25],[-173.0,-504.28],[-174.21,-493.4],[-153.3,-491.09],[-155.28,-473.41],[-188.03,-477.03]],"wall":"#a96358"},
-        {"bottom":1.1,"top":6.75,"ring":[[-234.719,-388],[-236.18,-374.96],[-196.28,-370.53],[-194.38,-387.49],[-164.51,-384.17],[-166.42,-367.03],[-187.4,-369.36],[-188.68,-357.96],[-196.96,-358.88],[-197.66,-352.51],[-247.76,-358.06],[-244.411,-388]],"facade":"windows","floors":2,"spacing":3.6},
+        {"bottom":1.1,"top":6.75,"ring":[[-234.719,-388],[-236.18,-374.96],[-196.28,-370.53],[-194.38,-387.49],[-164.51,-384.17],[-166.42,-367.03],[-187.4,-369.36],[-188.68,-357.96],[-196.96,-358.88],[-197.66,-352.51],[-247.76,-358.06],[-244.411,-388]],"facade":"windows","floors":2,"spacing":3.6,"facades":[{"edge":[[-164.51,-384.17],[-166.42,-367.03]],"recess":0.18,"sill":0.075,"panel":{"from":0.65,"to":1,"tint":"#8a4850"},"bands":[{"to":0.65,"bottom":0.645,"top":0.91,"bays":3,"gap":0.14,"subdivisions":3,"from":0.025},{"from":0.025,"to":0.65,"bottom":0,"top":0.355,"bays":2,"gap":0.035,"subdivisions":5},{"from":0.025,"to":0.32,"bottom":0.355,"top":0.47,"flush":true,"tint":"#984d52"},{"from":0.32,"to":0.65,"bottom":0.355,"top":0.47,"flush":true,"tint":"#416783"},{"from":0.65,"to":1,"tint":"#aa7775","bottom":0.4925,"top":0.5,"flush":true,"rows":2,"step":0.5}]},{"edge":[[-166.42,-367.03],[-187.4,-369.36]],"recess":0.18,"sill":0.075,"panel":{"from":0,"to":0.19,"tint":"#8a4850"},"bands":[{"to":0.963,"bottom":0.145,"top":0.41,"bays":4,"gap":0.14,"rows":2,"step":0.5,"subdivisions":3,"from":0.19},{"from":0,"to":0.19,"tint":"#aa7775","bottom":0.4925,"top":0.5,"flush":true,"rows":2,"step":0.5}]}]},
         {"bottom":1.1,"top":6.75,"ring":[[-228.211,-444.1],[-230.66,-422.24],[-190.36,-417.77],[-192.31,-400.37],[-232.83,-404.87],[-234.036,-394.1],[-243.729,-394.1],[-240.46,-423.33],[-238.133,-444.1]],"facade":"windows","floors":2,"spacing":3.6},
         {"bottom":1.1,"top":6.75,"ring":[[-186.08,-494.47],[-241.01,-500.56],[-244.41,-470.24],[-185.92,-463.75],[-187.308,-451.35],[-237.321,-451.35],[-237.31,-451.45],[-246.4,-452.46],[-254.97,-453.41],[-247.45,-520.59],[-180.81,-513.2],[-181.7,-505.25],[-173.0,-504.28],[-174.21,-493.4],[-153.3,-491.09],[-155.28,-473.41],[-188.03,-477.03]],"facade":"windows","floors":2,"spacing":3.6},
-        {"bottom":6.75,"top":19.1,"soffit":"#d0c7b5","facade":"ribbon","floors":4,"spacing":3.42,"equipment":[{"edge":2,"bays":7,"pipes":1},{"edge":4,"bays":6,"pipes":1},{"edge":7,"bays":3},{"edge":24,"bays":9,"pipes":2}]},
+        {"bottom":6.75,"top":19.1,"soffit":"#d0c7b5","facade":"ribbon","floors":4,"spacing":3.42,"equipment":[{"edge":2,"bays":7,"pipes":1},{"edge":4,"bays":6,"pipes":1},{"edge":7,"bays":3},{"edge":24,"bays":9,"pipes":2}],"facades":[{"edge":[[-164.51,-384.17],[-166.42,-367.03]],"recess":0.18,"sill":0.075,"panel":{"from":0.65,"to":1,"tint":"#8a4850"},"bands":[{"to":0.65,"bottom":0.0725,"top":0.205,"bays":3,"gap":0.14,"rows":4,"step":0.25,"subdivisions":3,"from":0.025},{"from":0.65,"to":1,"tint":"#aa7775","bottom":0.24625,"top":0.25,"flush":true,"rows":4,"step":0.25}]},{"edge":[[-166.42,-367.03],[-187.4,-369.36]],"recess":0.18,"sill":0.075,"panel":{"from":0,"to":0.19,"tint":"#8a4850"},"bands":[{"to":0.963,"bottom":0.0725,"top":0.205,"bays":4,"gap":0.14,"rows":4,"step":0.25,"subdivisions":3,"from":0.19},{"from":0,"to":0.19,"tint":"#aa7775","bottom":0.24625,"top":0.25,"flush":true,"rows":4,"step":0.25}]}]},
         {"bottom":19.1,"top":19.43,"eaves":0.22,"wall":"#aa6260"},
-        {"bottom":3.5,"top":19.36,"box":[-166.95,-378.1,2.4,15.4,-6],"wall":"#943f4a"},
         {"top":6.75,"box":[-243,-393.8,0.5,0.49],"wall":"#a97266","blocksPassage":true},
         {"top":6.75,"box":[-238.4,-393.8,0.5,0.49],"wall":"#a97266","blocksPassage":true},
         {"top":6.75,"box":[-243.8,-388.25,0.5,0.49],"wall":"#a97266","blocksPassage":true},
@@ -167,9 +173,18 @@
       "volumes": [{"top":1.4,"wall":"#a86256"},{"bottom":1.4,"top":18.7,"facade":"ribbon","floors":5,"spacing":3.5},{"bottom":18.7,"top":19.1,"eaves":0.2}]
     },
     "b-w286743112": {
-      "wall": "#dad4bf", "roof": "#a66961", "glass": "#526771",
-      "review": "照片206、207、212可辨浅色端墙和沿路宿舍窗带。西翼内院入口待核对。",
-      "volumes": [{"top":1.6,"wall":"#b96a5f"},{"bottom":1.6,"top":19.45,"facade":"ribbon","floors":6,"spacing":3.28},{"bottom":19.45,"top":20,"eaves":0.26}]
+      "wall":"#ded4bd",
+      "roof":"#a66961",
+      "glass":"#70828a",
+      "review":"照片212与沿路实景可见彩色步道旁的底层柱廊、浅色端墙和多格宿舍窗。两处门洞的轴线和尺度按院落估位。",
+      "passages":[[[-121.92,-441.9],[-121.4,-446.1],[-112.7,-445.6],[-113.17,-441]]],
+      "volumes":[
+        {"top":3.82,"ring":[[-125.46,-410.12],[-121.92,-441.9],[-113.17,-441.0],[-114.65,-428.44],[-71.05,-423.61],[-69.17,-440.44],[-58.21,-439.22],[-62.21,-403.51],[-100.79,-407.4],[-125.46,-410.12]],"facade":"windows","floors":1,"spacing":3.75,"wall":"#d8c9ae"},
+        {"box":[-121.0,-445.02,0.56,0.6,6],"top":3.82,"wall":"#d9ceb5","blocksPassage":true},
+        {"box":[-113.45,-444.19,0.56,0.6,6],"top":3.82,"wall":"#d9ceb5","blocksPassage":true},
+        {"bottom":3.82,"top":19.65,"facade":"ribbon","floors":5,"spacing":3.9,"facades":[{"edge":[[-121.49,-445.77],[-112.75,-445.28]],"bands":[{"from":0.25,"to":0.6,"bottom":0.06,"top":0.15,"bays":1,"gap":0,"rows":5,"step":0.193,"subdivisions":2}],"recess":0.23,"sill":0.095},{"edge":[[-69.17,-440.44],[-58.21,-439.22]],"bands":[{"from":0.25,"to":0.6,"bottom":0.06,"top":0.15,"bays":1,"gap":0,"rows":5,"step":0.193,"subdivisions":2}],"recess":0.23,"sill":0.095},{"edge":[[-114.65,-428.44],[-71.05,-423.61]],"bands":[{"from":0.045,"to":0.41,"bottom":0.048,"top":0.151,"bays":4,"gap":0.16,"rows":5,"step":0.193,"subdivisions":3},{"from":0.47,"to":0.94,"bottom":0.048,"top":0.151,"bays":6,"gap":0.16,"rows":5,"step":0.193,"subdivisions":3}],"recess":0.23,"sill":0.095,"panel":{"from":0.418,"to":0.456,"tint":"#b77e74"}}],"equipment":[{"edge":3,"bays":8},{"edge":4,"bays":4}]},
+        {"bottom":19.65,"top":20,"wall":"#b57d70","roof":"#a96c62","eaves":0.23}
+      ]
     },
     "b-w286742827": {
       "wall": "#d1c3a1", "roof": "#a29880", "glass": "#56626b",
@@ -339,12 +354,12 @@
       "review": "南面中段的高拱、凸出的门斗和两翼横窗按近景描绘；楼体标高与后部屋顶待实测。",
       "volumes": [
         {"top": 18.95, "ring": [[329.6, 23.19], [329.66, 4.71], [411.38, 4.99], [411.31, 23.47]], "facade": "windows", "floors": 5, "spacing": 4.25, "wall": "#d6d4c3", "facades": [
-          {"edge":[[329.66,4.71],[411.38,4.99]],"bands":[{"from":0.029,"to":0.434,"bottom":0.103,"top":0.174,"bays":7,"gap":0.41,"rows":6,"step":0.161},{"from":0.574,"to":0.974,"bottom":0.103,"top":0.174,"bays":7,"gap":0.41,"rows":6,"step":0.161}]}
+          {"edge":[[329.66,4.71],[411.38,4.99]],"bands":[{"from":0.029,"to":0.434,"bottom":0.302,"top":0.404,"bays":7,"gap":0.41,"rows":4,"step":0.174},{"from":0.574,"to":0.974,"bottom":0.302,"top":0.404,"bays":7,"gap":0.41,"rows":4,"step":0.174}]}
         ]},
         {"top": 19.38, "ring": [[329.6, 23.19], [329.66, 4.71], [411.38, 4.99], [411.31, 23.47]], "bottom": 18.95, "eaves": 0.81, "wall": "#d2cbb5"},
-        {"top": 19.98, "box": [370.5, 10.4, 17.4, 13.8], "bottom": 7.0, "facade": "windows", "floors": 4, "spacing": 3.9, "wall": "#c2a587"},
+        {"top":19.98,"box":[370.5,10.4,17.4,13.8],"bottom":7.0,"facade":"windows","floors":3,"spacing":3.9,"wall":"#c2a587","facades":[{"edge":[[361.8,3.5],[379.2,3.5]],"recess":0.25,"bands":[{"from":0.2,"to":0.8,"bottom":0.14,"top":0.31,"bays":3,"gap":0.13,"rows":3,"step":0.292}]}]},
         {"top": 7.9, "ring": [[361.9, 1.75], [379.1, 1.75], [379.1, 8.1], [361.9, 8.1]], "wall": "#c4ae96", "facades": [
-          {"edge": [[361.9, 1.75], [379.1, 1.75]], "bands": [{"from": 0.12, "to": 0.88, "bottom": 0.02, "top": 0.96, "tint": "#64727a", "arch": true}]}
+          {"edge":[[361.9,1.75],[379.1,1.75]],"bands":[{"from":0.12,"to":0.88,"bottom":0.02,"top":0.96,"tint":"#64727a","arch":true,"subdivisions":5}],"recess":0.72}
         ]}
       ]
     },
@@ -664,8 +679,11 @@
           {"edge":[[266.56,-310.86],[261.2,-312.15]],"bands":[{"from":0.025,"to":0.975,"bottom":0.048,"top":0.183,"bays":3,"gap":0.16},{"from":0.025,"to":0.975,"bottom":0.226,"top":0.327,"bays":3,"gap":0.16},{"from":0.025,"to":0.975,"bottom":0.39,"top":0.482,"bays":3,"gap":0.16,"rows":2,"step":0.158},{"from":0.025,"to":0.975,"bottom":0.704,"top":0.7959999999999999,"bays":3,"gap":0.16},{"from":0.025,"to":0.975,"bottom":0.861,"top":0.943,"bays":3,"gap":0.16}]},
           {"edge":[[261.2,-312.15],[256.2,-315.2]],"bands":[{"from":0.025,"to":0.975,"bottom":0.048,"top":0.183,"bays":3,"gap":0.16},{"from":0.025,"to":0.975,"bottom":0.226,"top":0.327,"bays":3,"gap":0.16},{"from":0.025,"to":0.975,"bottom":0.39,"top":0.482,"bays":3,"gap":0.16,"rows":2,"step":0.158},{"from":0.025,"to":0.975,"bottom":0.704,"top":0.7959999999999999,"bays":3,"gap":0.16},{"from":0.025,"to":0.975,"bottom":0.861,"top":0.943,"bays":3,"gap":0.16}]},
           {"edge":[[256.2,-315.2],[253.4,-320.8]],"bands":[{"from":0.025,"to":0.975,"bottom":0.048,"top":0.183,"bays":3,"gap":0.16},{"from":0.025,"to":0.975,"bottom":0.226,"top":0.327,"bays":3,"gap":0.16},{"from":0.025,"to":0.975,"bottom":0.39,"top":0.482,"bays":3,"gap":0.16,"rows":2,"step":0.158},{"from":0.025,"to":0.975,"bottom":0.704,"top":0.7959999999999999,"bays":3,"gap":0.16},{"from":0.025,"to":0.975,"bottom":0.861,"top":0.943,"bays":3,"gap":0.16}]},
-          {"edge":[[253.4,-320.8],[252.75,-327]],"bands":[{"from":0.025,"to":0.975,"bottom":0.048,"top":0.183,"bays":3,"gap":0.16},{"from":0.025,"to":0.975,"bottom":0.226,"top":0.327,"bays":3,"gap":0.16},{"from":0.025,"to":0.975,"bottom":0.39,"top":0.482,"bays":3,"gap":0.16,"rows":2,"step":0.158},{"from":0.025,"to":0.975,"bottom":0.704,"top":0.7959999999999999,"bays":3,"gap":0.16},{"from":0.025,"to":0.975,"bottom":0.861,"top":0.943,"bays":3,"gap":0.16}]}
-        ]},
+          {"edge":[[253.4,-320.8],[252.75,-327]],"bands":[{"from":0.025,"to":0.975,"bottom":0.048,"top":0.183,"bays":3,"gap":0.16},{"from":0.025,"to":0.975,"bottom":0.226,"top":0.327,"bays":3,"gap":0.16},{"from":0.025,"to":0.975,"bottom":0.39,"top":0.482,"bays":3,"gap":0.16,"rows":2,"step":0.158},{"from":0.025,"to":0.975,"bottom":0.704,"top":0.7959999999999999,"bays":3,"gap":0.16},{"from":0.025,"to":0.975,"bottom":0.861,"top":0.943,"bays":3,"gap":0.16}]},
+            {"edge":[[276.12,-333],[316.43,-332.81]],"recess":0.21,"sill":0.105,"bands":[{"from":0.024,"to":0.976,"bottom":0.167,"top":0.248,"bays":8,"gap":0.37,"subdivisions":3,"rows":5,"step":0.17}]},
+            {"edge":[[277.22,-376],[276.12,-333]],"recess":0.21,"sill":0.105,"bands":[{"from":0.024,"to":0.976,"bottom":0.167,"top":0.248,"bays":10,"gap":0.37,"subdivisions":3,"rows":5,"step":0.17}]}
+        ],
+          "equipment":[{"edge":9,"bays":3}]},
         {"top": 5.16, "ring": [[253.44, -386], [253.9, -422.08], [257.52, -422.08], [257.95, -425.57], [259.19, -428.83], [261.18, -431.63], [263.77, -433.77], [266.78, -435.12], [270.02, -435.58], [270.02, -437.96], [354.08, -435.84], [354.08, -397.99], [326.44, -399.15], [326.79, -407.12], [278.08, -409.46], [277.48, -386]], "facade": "windows", "floors": 1, "spacing": 4.8, "facades": [
           {"edge": [[270.02, -437.96], [354.08, -435.84]], "bands": [{"from": 0.073, "to": 0.198, "bottom": 0.19, "top": 0.77, "bays": 5}, {"from": 0.239, "to": 0.921, "bottom": 0.22, "top": 0.84, "bays": 8, "gap": 0.31}, {"from": 0.949, "to": 0.984, "bottom": 0.31, "top": 0.73}]},
           {"edge": [[257.52, -422.08], [257.95, -425.57]], "bands": [{"from": 0, "to": 1, "bottom": 0.18, "top": 0.87, "bays": 2}]},
@@ -709,7 +727,7 @@
         {"top": 22.2, "ring": [[328.76, -587.8], [329.09, -625.57], [417.76, -607.22], [414.84, -587.8], [396.98, -587.8], [352.13, -596.91], [351.9, -587.8]], "facade": "windows", "floors": 6, "spacing": 3.6, "eaves": 1.2, "facades": [
           {"edge": [[328.76, -587.8], [329.09, -625.57]], "bands": [{"from": 0.061, "to": 0.695, "bottom": 0.197, "top": 0.286, "bays": 5, "gap": 0.39, "rows": 5, "step": 0.153}, {"from": 0.059, "to": 0.377, "bottom": 0.051, "top": 0.145, "bays": 3, "gap": 0.33}, {"from": 0.589, "to": 0.695, "bottom": 0.051, "top": 0.145, "gap": 0.25}, {"from": 0.772, "to": 0.931, "bottom": 0.175, "top": 0.846, "bays": 3, "tint": "#4d7486"}, {"from": 0.782, "to": 0.948, "bottom": 0.046, "top": 0.139, "bays": 2, "gap": 0.25}]},
           {"edge": [[396.98, -587.8], [414.84, -587.8]], "bands": [{"from": 0.174, "to": 0.899, "bottom": 0.355, "top": 0.439, "bays": 3, "gap": 0.42, "rows": 4, "step": 0.16}, {"from": 0.193, "to": 0.485, "bottom": 0.195, "top": 0.279, "gap": 0.32}, {"from": 0.756, "to": 0.91, "bottom": 0.195, "top": 0.279, "gap": 0.28}, {"from": 0.165, "to": 0.449, "bottom": 0.057, "top": 0.14}, {"from": 0.749, "to": 0.907, "bottom": 0.057, "top": 0.14}]},
-          {"edge": [[329.09, -625.57], [417.76, -607.22]], "bands": [{"from": 0.136, "to": 0.898, "bottom": 0.195, "top": 0.284, "bays": 13, "gap": 0.36, "rows": 5, "step": 0.155}, {"from": 0.045, "to": 0.103, "bottom": 0.166, "top": 0.858, "bays": 3, "tint": "#4d7486"}, {"from": 0.912, "to": 0.964, "bottom": 0.166, "top": 0.858, "bays": 2, "tint": "#4d7486"}, {"from": 0.12, "to": 0.484, "bottom": 0.044, "top": 0.144, "bays": 6, "gap": 0.31}, {"from": 0.573, "to": 0.928, "bottom": 0.044, "top": 0.144, "bays": 6, "gap": 0.31}, {"from": 0.491, "to": 0.567, "bottom": 0.048, "top": 0.144, "bays": 3}], "recess": 0.19, "sill": 0.06}
+          {"edge":[[329.09,-625.57],[417.76,-607.22]],"recess":0.28,"openEaves":{"depth":1.5,"bays":16},"sill":0.13,"bands":[{"from":0.022,"to":0.417,"bottom":0.225,"top":0.313,"bays":8,"gap":0.33,"rows":4,"step":0.156,"subdivisions":2},{"from":0.645,"to":0.975,"bottom":0.225,"top":0.313,"bays":7,"gap":0.32,"rows":4,"step":0.156,"subdivisions":2},{"from":0.43,"to":0.633,"bottom":0.218,"top":0.31,"bays":1,"gap":0,"rows":3,"step":0.156,"subdivisions":11,"recess":0.44,"tint":"#698496"},{"from":0.43,"to":0.633,"bottom":0.693,"top":0.786,"bays":4,"gap":0.3,"subdivisions":2},{"from":0.035,"to":0.965,"bottom":0.864,"top":0.952,"bays":16,"gap":0.38,"subdivisions":2},{"from":0.04,"to":0.42,"bottom":0.055,"top":0.166,"bays":5,"gap":0.22,"subdivisions":3},{"from":0.65,"to":0.967,"bottom":0.055,"top":0.166,"bays":4,"gap":0.22,"subdivisions":3}]}
         ],"stonePanels":true,"equipment":[{"edge":3,"bays":3},{"edge":4,"bays":7},{"edge":5,"bays":2}]},
         {"top": 22.2, "ring": [[327.8, -587.85], [352.35, -587.85], [351, -530.95], [327.8, -530.95]], "bottom": 17.2, "facade": "ribbon", "floors": 1, "spacing": 2.3, "eaves": 2.1, "roof": "#cdcec4"},
         {"top":17.3,"box":[332,-537,3.25,3.5],"wall":"#cbc7b8","blocksPassage":true,"stonePanels":true},
@@ -1043,8 +1061,7 @@
         {"top":4.3,"facade":"glass","floors":1,"spacing":4.1,"wall":"#a59b82"},
         {"bottom":4.3,"top":7.6,"facade":"ribbon","floors":1,"spacing":4.25,"wall":"#d4c7a5"},
         {"bottom":7.6,"top":16.76,"facade":"fins","floors":2,"spacing":3.62},{"bottom":16.76,"top":17.25,"eaves":0.68},
-        {"bottom":3.65,"top":10.7,"box":[-179.7,-315.8,3.9,13,-6],"facade":"slots","floors":2,"spacing":2.7,"wall":"#e0d1a8"},
-        {"bottom":2.75,"top":3.15,"box":[-225.2,-339,12.2,3.7,6],"wall":"#a7a7a0"}
+        {"bottom":3.65,"top":10.7,"box":[-179.92,-314.6,3.9,13,6.041],"facade":"slots","floors":2,"spacing":2.7,"wall":"#e0d1a8"}
       ]
     },
     "b-local-gymnasium": {
@@ -1158,9 +1175,14 @@
     "b-w286742457": [[[-279.6, 130.05], [-278.35, 118.05], [-233.7, 122.57], [-235, 132.6]], [[-233.7, 122.57], [-188, 127.25], [-189.25, 142.25], [-235, 132.6]]],
     "b-w286742986": [[[-298.4, 129.8], [-298.4, 109.5], [-296.8, 105.3], [-293.6, 102.4], [-289.2, 100.9], [-284.6, 101.9], [-281.2, 104.7], [-280.3, 109.6], [-282.2, 132.3]]],
     "b-w970258575": [[[418.34, -583.95], [422.77, -607.89], [460.06, -600.99], [455.75, -577.1]]],
-    "b-w970258576": [[[465.5, -573.38], [473, -607.49], [511.76, -598.97], [504.22, -564.88]]]
+    "b-w970258576": [[[465.5, -573.38], [473, -607.49], [511.76, -598.97], [504.22, -564.88]]],
+    "b-w288426855":[[[559.91,-358.8],[561.25,-366.52],[606.89,-358.66],[605.55,-350.94]],[[571.95,-323.8],[598.15,-319.62],[596.98,-313.05],[571.2,-317.4]]]
   },
   "entrances": {
+    "b-w286743112": [
+      {"id":"main","label":"学23西翼柱廊入口","near":[-117.4,-441.4],"facing":174,"width":3.35,"height":2.82,"recess":0.42,"threshold":1.05,"estimated":true,"portal":{"doorWidth":2.48,"doorHeight":2.47,"leaves":2,"glazed":true}},
+      {"id":"court","label":"学23内院门","near":[-96,-426.4],"facing":174,"width":3.45,"height":2.95,"recess":0.55,"threshold":1.05,"estimated":true,"portal":{"doorWidth":2.52,"doorHeight":2.54,"glazed":true}}
+    ],
     "b-w424023183": [{"id":"west","label":"学9院面入口","near":[-43.8,-291.45],"facing":294,"width":4.5,"height":2.85,"threshold":1.1,"recess":1.12,"canopy":1.12,"portal":{"doorWidth":2.75,"doorHeight":2.37,"leaves":2,"glazed":true},"estimated":true}],
     "b-w286743148": [
       {"id":"east-gallery","label":"临湖美术馆入口","near":[49,-609],"facing":80,"width":3.35,"height":2.3,"floor":7.62,"recess":0.85,"portal":{"doorWidth":2.4,"doorHeight":2.14,"leaves":2,"glazed":true},"estimated":true},
@@ -1174,8 +1196,9 @@
     "b-local-gymnasium": [{"id":"main","label":"体育馆高台入口","near":[-115,79.3],"facing":180,"width":6.5,"height":3.65,"floor":25.75,"recess":1.54,"portal":{"doorWidth":4.72,"doorHeight":2.86,"leaves":4,"glazed":true},"estimated":true}],
     "b-w426074791": [{"id":"north","label":"餐厅北侧入口","near":[-75,-351.8],"facing":0,"width":4.3,"height":2.66,"recess":1.13,"portal":{"doorWidth":3.08,"doorHeight":2.3,"leaves":2,"glazed":true}}],
     "b-w221407446": [
-      {"id":"lower-south","label":"南侧低层入口","near":[-224.5,-336],"facing":180,"width":5.25,"height":3.05,"recess":1.45,"portal":{"doorWidth":3.8,"doorHeight":2.55,"leaves":4,"glazed":true}},
-      {"id":"main-east","label":"东侧台阶入口","near":[-177.8,-315.8],"facing":90,"width":6.2,"height":3.31,"floor":12.77,"recess":1.8,"portal":{"doorWidth":4.96,"doorHeight":2.68,"leaves":4,"glazed":true},"estimated":true}
+      {"id":"lower-south","label":"南侧低层入口","near":[-224.5,-336],"facing":173.96,"width":5.25,"height":3.05,"recess":1.45,"portal":{"doorWidth":3.8,"doorHeight":2.55,"leaves":4,"glazed":true},
+        "canopy":{"depth":2.7,"width":10.5,"bays":4}},
+      {"id":"main-east","label":"东侧台阶入口","near":[-177.97,-314.39],"facing":83.96,"width":6.2,"height":3.31,"floor":12.77,"recess":1.8,"portal":{"doorWidth":4.96,"doorHeight":2.68,"leaves":4,"glazed":true},"estimated":true}
     ],
     "b-w286742659": [{"id":"north","label":"北侧入口","near":[-13.2,-588.1],"facing":350,"width":3.4,"height":2.46,"recess":0.94,"portal":{"doorWidth":2.7,"doorHeight":2.22,"leaves":2,"glazed":true},"estimated":true}],
     "b-w286743056": [{"id":"south","label":"文华苑南侧入口","near":[-375,-574],"facing":174,"width":5.7,"height":2.87,"recess":1.2,"portal":{"doorWidth":4.04,"doorHeight":2.53,"leaves":4,"glazed":true},"estimated":true}],
@@ -1194,7 +1217,7 @@
     ],
     "b-w286742960": [],
     "b-w286742557": [
-      {"id": "main", "near": [370.45, 1.75], "facing": 180, "width": 7.85, "height": 4.34, "threshold": 1.03, "recess": 1.73, "portal": {"doorWidth": 6.0, "doorHeight": 2.81, "leaves": 4, "glazed": true}, "label": "文学楼南侧拱门入口"}
+      {"id":"main","near":[370.45,1.75],"facing":180,"width":7.85,"height":3.62,"threshold":1.03,"recess":1.73,"portal":{"doorWidth":6.0,"doorHeight":2.81,"leaves":4,"glazed":true},"label":"文学楼南侧拱门入口","floor":21.56}
     ],
     "b-w286742156": [],
     "b-w286742527": [
@@ -1238,6 +1261,7 @@
       {"id": "main", "label": "知行北楼北侧入口", "near": [376.4, -491.9], "facing": 0, "width": 8, "height": 4.12, "recess": 2.4, "canopy": 1.55, "landmarkId": "zhixing-north", "portal": {"doorWidth": 5.04, "doorHeight": 2.74, "leaves": 4, "glazed": true}},
       {"id": "north-back", "label": "知行北楼南侧入口", "near": [380.3, -515.3], "facing": 180, "width": 6.25, "height": 3.86, "recess": 1.86, "canopy": 1.17, "landmarkId": "zhixing-north", "portal": {"doorWidth": 4.86, "doorHeight": 2.68, "leaves": 4, "glazed": true}},
       {"id": "north-east", "label": "知行北楼东侧门", "near": [413.15, -502.9], "facing": 90, "width": 2.55, "height": 3.11, "recess": 1.08, "canopy": 0.67, "landmarkId": "zhixing-north", "portal": {"doorWidth": 1.82, "doorHeight": 2.49, "glazed": true}},
+      {"id":"south-front","label":"知行南楼南门","near":[378.8,-615.2],"facing":168,"width":11.1,"height":3.81,"recess":1.02,"canopy":{"width":14.8,"depth":2.55,"bays":7},"landmarkId":"zhixing-south","portal":{"doorWidth":7.65,"doorHeight":2.88,"leaves":6,"glazed":true}},
       {"id": "south-west", "label": "知行南楼西侧入口", "near": [329, -606.2], "facing": 270, "width": 5.5, "height": 3.73, "recess": 2.02, "landmarkId": "zhixing-south", "portal": {"doorWidth": 3.38, "doorHeight": 2.68, "glazed": true}},
       {"id": "south-north", "label": "知行南楼北侧偏东侧门", "near": [408.3, -587.8], "facing": 0, "width": 2.58, "height": 3.05, "recess": 1.1, "landmarkId": "zhixing-south", "portal": {"doorWidth": 1.7, "doorHeight": 2.5, "glazed": true}},
       {"id": "auditorium", "label": "知行会堂正门", "near": [351.1, -559], "facing": 270, "width": 8.2, "height": 3.3, "landmarkId": "zhixing-hall", "threshold": 4.6, "recess": 1.75, "portal": {"doorWidth": 5.9, "doorHeight": 2.75, "leaves": 4, "glazed": true}}
@@ -1275,9 +1299,9 @@
     {"kind":"granite","at":[328.05,-542.28],"width":1.43,"depth":0.87,"height":1.65,"bearing":-90,"rise":0.963,"tint":"#bdb8ad","inscription":"魏桥知行会堂"},
     {"kind":"silver-bud","at":[-170.6,-236],"width":1.86,"depth":1.14,"height":2.11,"bearing":18,"rise":1.03},
     {"kind":"silver-ribbon","at":[-71.5,-288.1],"width":2.35,"depth":1.22,"height":3.25,"bearing":18,"rise":1.06,"tint":"#a48070"},
-    {"kind":"display","at":[-126.2,-333.2],"width":3.15,"depth":0.22,"height":2.35,"bearing":6},
-    {"kind":"display","at":[-129.65,-333.6],"width":3.1,"depth":0.22,"height":2.35,"bearing":6},
-    {"kind":"display","at":[-133.1,-334],"width":3.1,"depth":0.22,"height":2.35,"bearing":6},
+    {"kind":"display","at":[-126.2,-336.13],"width":3.15,"depth":0.22,"height":2.35,"bearing":6},
+    {"kind":"display","at":[-129.65,-336.53],"width":3.1,"depth":0.22,"height":2.35,"bearing":6},
+    {"kind":"display","at":[-133.1,-336.93],"width":3.1,"depth":0.22,"height":2.35,"bearing":6},
     {"kind":"parcel-lockers","at":[-242.7,-527.7],"width":10.9,"depth":0.62,"height":1.89,"bearing":5,"tint":"#56686b"},
     {"kind":"utility-room","at":[-284.7,-550.5],"width":39.4,"depth":13.2,"height":3.26,"bearing":96,"tint":"#c1ba9d"},
     {"kind":"gate-pier","at":[-381.2,-596.3],"width":1.02,"depth":0.94,"height":2.61,"bearing":10,"tint":"#9c8370"},
@@ -1286,7 +1310,6 @@
     {"kind":"road-sign","at":[76,-537.1],"width":1.23,"depth":0.14,"height":1.72,"bearing":79,"tint":"#64774c"},
     {"kind":"pergola","at":[65.7,-537.6],"width":3.24,"depth":5.13,"height":2.5,"bearing":20},
     {"kind":"tablet","at":[219.5,-635.1],"width":1.62,"depth":0.84,"height":1.47,"bearing":88,"tint":"#bb9784"},
-    {"kind":"granite","at":[343.32,-546.5],"width":1.16,"depth":1,"height":2.12,"bearing":90,"tint":"#c7c1b8"},
     {"kind": "plaza-star", "at": [192.7, -137.0], "width": 12.4, "depth": 12.2, "height": 0, "tint": "#9b5756"},
     {"kind": "plaza-compass", "at": [194.4, -214.8], "width": 29.2, "depth": 29.2, "height": 0, "tint": "#956062"},
     {"kind": "flagpole", "at": [193.9, -165.4], "width": 2.65, "depth": 2.16, "height": 10.65, "bearing": -10, "tint": "#a93741"},
@@ -1296,20 +1319,17 @@
     {"kind": "figure", "at": [371.52, -27.08], "width": 2.78, "depth": 2.3, "height": 3.95, "tint": "#c9c1ae", "landmarkId": "confucius-statue"},
     {"kind": "loop", "at": [63.5, -77.4], "width": 2.85, "depth": 1.3, "height": 3.0, "bearing": 17},
     {"kind": "display", "at": [432.3, -266.54], "width": 5.37, "depth": 0.3, "height": 2.67, "bearing": 0},
-    {"kind": "bleachers", "at": [-37, 175.8], "width": 15.5, "depth": 3.5, "height": 1.66, "bearing": 0, "tint": "#a85d4c"},
-    {"kind": "bleachers", "at": [-20, 179.2], "width": 15.5, "depth": 3.5, "height": 1.66, "bearing": 0, "tint": "#b08d4d"},
-    {"kind": "bleachers", "at": [-3, 177.4], "width": 15.5, "depth": 3.5, "height": 1.66, "bearing": 0, "tint": "#577c94"},
     {"kind": "motto", "at": [199.5, -443.2], "width": 13.6, "depth": 0.9, "height": 1.75, "bearing": 0, "tint": "#a39c96", "landmarkId": "motto-stone"},
     {"kind": "hang", "at": [195.8, -301.3], "width": 7.0, "depth": 3.7, "height": 10.9, "bearing": 2, "landmarkId": "hang-sculpture"},
     {"kind": "granite", "at": [214.4, -555.8], "width": 2.8, "depth": 1.5, "height": 1.62, "bearing": -89, "tint": "#c3977e"},
     {"kind": "granite", "at": [183.4, -475.6], "width": 2.15, "depth": 1.35, "height": 1.12, "bearing": -23, "tint": "#ba9d8b"},
-    {"kind": "granite", "at": [183.6, -459.3], "width": 2.4, "depth": 1.48, "height": 1.28, "bearing": -28, "tint": "#b69d8b"},
+    {"kind": "granite", "at": [166.6,-449.5], "width": 2.4, "depth": 1.48, "height": 1.28, "bearing": -28, "tint": "#b69d8b"},
     {"kind": "granite", "at": [232.4, -454.4], "width": 1.2, "depth": 0.9, "height": 2.0, "bearing": -46, "tint": "#b1aaa0"},
     {"kind": "map-board", "at": [217.3, -640.3], "width": 3.45, "depth": 0.34, "height": 2.72, "bearing": -57, "rise": 0.49},
     {"kind": "display", "at": [506, -488.7], "width": 5.8, "depth": 0.42, "height": 4.7, "bearing": 85},
-    {"kind":"stone-disc","at":[497.9,-616.3],"width":1.22,"depth":0.77,"height":1.55,"bearing":166,"tint":"#b5a89b","rise":1.08},
-    {"kind":"stone-book","at":[506.1,-615.7],"width":1.9,"depth":0.8,"height":1.43,"bearing":166,"tint":"#aeaaa0","rise":1.08},
-    {"kind": "bust", "at": [446.2, -548.5], "width": 1.2, "depth": 1.05, "height": 2.55, "bearing": 0, "tint": "#8c867d"},
+    {"kind":"stone-disc","at":[500.55,-623.22],"width":1.22,"depth":0.77,"height":1.55,"bearing":190,"tint":"#b5a89b","rise":1.023},
+    {"kind":"stone-book","at":[509.0,-621.92],"width":1.9,"depth":0.8,"height":1.43,"bearing":190,"tint":"#aeaaa0","rise":1.023},
+    {"kind":"figure","at":[450.65,-545.9],"width":1.32,"depth":1.16,"height":2.32,"bearing":-86,"rise":1.13,"plinthHeight":0.23,"tint":"#504f45"},
     {"kind": "quotation", "at": [-192.7,-113.1], "width": 7.8, "depth": 0.52, "height": 3.05, "bearing": 92},
     {"kind": "glass-kiosk", "at": [-124.4,-66.2], "width": 4.35, "depth": 2.95, "height": 2.92, "bearing": -65, "rise": 0.98},
     {"kind": "utility-room", "at": [-123.2,-61.6], "width": 3.75, "depth": 3.5, "height": 2.8, "bearing": -65, "rise": 0.98},
@@ -1362,7 +1382,8 @@
     {"buildingId":"b-w286742446","at":[-21.54,-345.63],"elevation":4.15,"size":[13.3,1.13],"text":"馨园餐厅","bearing":186.15,"ink":"#964344"},
     {"buildingId":"b-w286743148","at":[53.02,-604.73],"elevation":2.29,"size":[0.45,1.29],"text":"美术馆","vertical":true,"bearing":100,"ink":"#514c45"},
     {"at":[219.05,-635.1],"elevation":0.89,"size":[1.37,0.37],"text":"省级花园式单位","bearing":90,"ink":"#97423b"},
-    {"at":[-178.26,-315.6],"elevation":9.8,"size":[8,1.25],"text":"泰园餐厅","bearing":-90,"ink":"#725849"},
+    {"at":[-177.92,-314.39],"elevation":9.45,"size":[8,1.25],"text":"泰园餐厅","bearing":96.04,"ink":"#725849",
+      "buildingId":"b-w221407446"},
     {"at":[-74.8,-351.22],"elevation":3.98,"size":[7.9,0.75],"text":"荟园餐厅","bearing":0,"ink":"#a64836"},
     {"buildingId":"b-local-southwest-gate","at":[-162.26,-552.29],"elevation":1.24,"size":[5.6,0.87],"text":"山东大学","bearing":-100.4,"ink":"#272825"},
     {"at": [73.14, 159.7], "elevation": 1.19, "size": [1.35, 0.51], "bearing": -90, "text": "有蛇出没 注意安全", "ink": "#faf2e4", "backing": "#a75354"},
@@ -1376,6 +1397,7 @@
     {"at": [213.71, -555.8], "elevation": 0.64, "size": [1.84, 0.34], "bearing": -89, "text": "賢育國為", "ink": "#99302c", "backing": "#cca085"},
     {"at": [232.09, -454.7], "elevation": 0.96, "size": [0.39, 1.08], "bearing": -46, "text": "学思楼", "ink": "#9c342e"},
     {"buildingId":"b-w970258575","at":[420.52,-595.92],"elevation":65.81,"size":[12.28,3.5],"bearing":-79.51,"text":"山东大学","ink":"#8b1820","backing":"#fbfbfb","artwork":"sdu-name"},
-    {"at":[352.86,-559],"elevation":8.97,"buildingId":"b-w228341941","size":[9.6,1.2],"text":"知行会堂","bearing":-90,"ink":"#746a5a"}
+    {"at":[352.86,-559],"elevation":8.97,"buildingId":"b-w228341941","size":[9.6,1.2],"text":"知行会堂","bearing":-90,"ink":"#746a5a"},
+    {"buildingId":"b-w286742094","at":[-166.1,-369.12],"elevation":13.75,"size":[1.32,0.8],"text":"学12","bearing":83.64,"ink":"#dfcda9"}
   ]
 }
