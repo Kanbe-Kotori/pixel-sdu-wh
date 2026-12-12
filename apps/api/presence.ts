@@ -2,7 +2,7 @@ import websocket from '@fastify/websocket';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { WebSocket } from 'ws';
 import { campusEntrances, entrancePosition } from '../../packages/contracts/entrances.ts';
-import { canMoveBetween, createWalkable, createWalkElevation, travelTargets } from '../../packages/contracts/navigation.ts';
+import { moveHeight, createWalkable, createWalkElevation, travelTargets } from '../../packages/contracts/navigation.ts';
 import { travelKey, type Point, type TravelConfig } from '../../packages/contracts/scene.ts';
 import type { PublishedScene } from '../../packages/contracts/publication.ts';
 import type { CampusPeer, Motion, Pose, RoomEvent } from '../../packages/contracts/community.ts';
@@ -228,14 +228,14 @@ export function registerPresence(app: FastifyInstance, db: CampusDatabase, origi
           player.lastCorrection = now;
           send(player,{type:'reposition',motion:player.motion ?? {point:before,yaw:0,pose:'standing'}});
         };
-        if (!navigation.walkable(point)) return correct();
         player.allowance = Math.min(9,player.allowance + (now-player.measuredAt)*(speed+2)/1000);
         player.measuredAt = now;
         const distance = Math.hypot(point[0]-before[0],point[1]-before[1]);
         if (distance > player.allowance) return correct();
-        if (!canMoveBetween(before,point,travel,yaw,navigation.walkable,navigation.elevation)) return correct();
+        const floor=moveHeight(before,point,travel,yaw,navigation.walkable,navigation.elevation,player.motion?.floor);
+        if (floor===undefined) return correct();
         player.allowance -= distance;
-        player.motion = {point,yaw,travel,pose:travel!=='walk' && (input.pose==='sitting' || input.pose==='waving') ? 'standing' : input.pose as Pose};
+        player.motion = {point,yaw,travel,floor,pose:travel!=='walk' && (input.pose==='sitting' || input.pose==='waving') ? 'standing' : input.pose as Pose};
       }
 
       socket.on('message',(data,binary) => {

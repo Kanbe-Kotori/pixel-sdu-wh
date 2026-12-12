@@ -1,6 +1,6 @@
 import {boxRing, modelScale, volumePolygons} from './architecture.ts';
 import { gateForBuilding, groundHeight, insideRing, travelKey, type CampusScene, type Point, type Polygon } from './scene.ts';
-import {createSiteElevation, stairPlan} from './site.ts';
+import {createSiteElevation, shoreRailings, stairPlan, walkwaySections} from './site.ts';
 import {canPlaceVehicle, type TravelMode} from './movement.ts';
 import {perimeterFenceSegments} from './perimeter.ts';
 
@@ -43,31 +43,59 @@ export function createWalkable(scene: CampusScene, vestibules: WalkableVestibule
       return {polygons,passages,supports,water,bounds:[Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)]};
     });
   const perimeter = perimeterFenceSegments(scene);
-  const guards: (readonly [Point,Point])[] = [...perimeter,
-    ...(scene.site?.railings ?? []).flatMap(({points}) => points.slice(1).map((b,i) => [points[i],b] as const))];
+  const guards: (readonly [Point,Point,number?,number?])[] = [...perimeter,
+    ...(scene.site?.railings ?? []).flatMap(({points,floor,floors,endFloor,courtScreen}) =>
+      points.slice(1).map((b,i) => [points[i],b,courtScreen ? undefined : floors?.[i] ?? floor,
+        courtScreen ? undefined : floors?.[i+1] ?? (i===points.length-2 ? endFloor : undefined) ?? floor] as const))];
   for (const curb of scene.streets?.curbs ?? []) {
     if (curb.masonry) guards.push(...curb.points.slice(1).map((p,i) => [curb.points[i],p] as const));
+  }
+  for (const rail of shoreRailings(scene)) rail.points.slice(1).forEach((b,i)=>
+    guards.push([rail.points[i],b,rail.floors[i],rail.floors[i+1]]));
+  for (const path of scene.site?.walkways ?? []) {
+    if (!path.bankRise) continue;
+    walkwaySections(path).forEach(([a,b],i)=>{
+      if (Math.min(path.bankRise![i],path.bankRise![i+1])>.4) guards.push([[a[0],a[1]],[b[0],b[1]]]);
+    });
   }
   for (const stairs of scene.site?.stairs ?? []) {
     if (!stairs.handrail) continue;
     const plan = stairPlan(stairs);
-    for (const side of [-.5,.5]) guards.push([plan.point(0,side),plan.point(1,side)]);
+    for (const side of [-.5,.5]) guards.push([plan.point(0,side),plan.point(1,side),
+      stairs.open ? stairs.bottom : undefined, stairs.open ? stairs.top : undefined]);
   }
   const decks = (scene.site?.terraces ?? []).filter(terrace => terrace.overWater);
-  const plinths = (scene.fixtures ?? []).filter(({kind}) => kind === 'motto' || kind === 'hang' || kind === 'stone-bollard' || kind === 'notice-case')
-    .map(({at,width,depth,bearing}) => boxRing([...at,width * 1.06,depth * 1.06,bearing]));
-  const onGuard = ([x,y]: Point) => guards.some(([[ax,ay],[bx,by]]) => {
+  const plinths = (scene.fixtures ?? []).filter(({kind}) => kind === 'motto' || kind === 'hang' || kind === 'stone-bollard' || kind === 'notice-case' || kind === 'timber-hut' || kind === 'stand-bench')
+    .map(({at,width,depth,bearing,kind}) => {
+      const scale=kind==='timber-hut' ? 1 : 1.06;
+      return boxRing([...at,width*scale,depth*scale,bearing]);
+    });
+  const siteHeight=createSiteElevation(scene);
+  const raisedBeds=(scene.streets?.planters ?? []).filter(bed=>bed.height>.2);
+  const inRaisedBed=([x,y]:Point,feet?:number) => raisedBeds.some(({at,radius,square,base,height}) => {
+    const dx=Math.abs(x-at[0]), dy=Math.abs(y-at[1]);
+    if ((square ? Math.max(dx,dy) : Math.hypot(dx,dy)) > radius+.21) return false;
+    const ground=groundHeight(scene.terrain,x,y);
+    const level=feet ?? siteHeight([x,y]) ?? ground+.96;
+    return level < ground+base+height && level+1.65 > ground+base;
+  });
+  const onGuard = (point: Point, floor?:number) => guards.some(([[ax,ay],[bx,by],bottom,top]) => {
+    const [x,y]=point;
     const dx = bx - ax, dy = by - ay;
     const along = Math.max(0,Math.min(1,((x-ax)*dx + (y-ay)*dy)/(dx*dx + dy*dy || 1)));
-    return Math.hypot(x-ax-dx*along,y-ay-dy*along) < .33;
+    if (Math.hypot(x-ax-dx*along,y-ay-dy*along) >= .33) return false;
+    if (bottom===undefined || top===undefined) return true;
+    const railFoot=bottom+(top-bottom)*along;
+    const feet=floor ?? siteHeight(point) ?? groundHeight(scene.terrain,x,y)+.96;
+    return feet<railFoot+1.2 && feet+1.65>railFoot;
   });
 
   const [west,south,east,north] = scene.terrain.bounds;
   const allowedArea = includeExterior && perimeter.length
     ? ([x,y]:Point) => x>=west && x<=east && y>=south && y<=north
     : (point:Point) => insideRing(point,scene.boundary);
-  return (point: Point) => allowedArea(point) &&
-    !onGuard(point) &&
+  const atHeight = (point: Point, floor?:number) => allowedArea(point) &&
+    !onGuard(point,floor) && !inRaisedBed(point,floor) &&
     !plinths.some((ring) => insideRing(point,ring)) &&
     !vestibules.some(({door})=>insideRing(point,door)) &&
     !barriers.some(({ bounds: [west, south, east, north], polygons, passages, supports, water }) =>
@@ -75,25 +103,35 @@ export function createWalkable(scene: CampusScene, vestibules: WalkableVestibule
       (supports.some(polygon => inside(point,polygon)) ||
        polygons.some((polygon) => inside(point, polygon)) && !passages.some((ring) => insideRing(point,ring))) &&
       !(water && decks.some(({outline}) => insideRing(point,outline))));
+  return Object.assign((point:Point)=>atHeight(point),{atHeight});
 }
 
-export function canMoveBetween(before:Point, after:Point, travel:TravelMode, yaw:number,
-  walkable:(point:Point)=>boolean, elevation:(point:Point)=>number) {
+type WalkElevation = (point:Point, previousHeight?:number)=>number;
+type Walkable = ((point:Point)=>boolean) & {atHeight?:(point:Point,height:number)=>boolean};
+
+export function moveHeight(before:Point, after:Point, travel:TravelMode, yaw:number,
+  walkable:Walkable, elevation:WalkElevation, fromHeight?:number) {
   const dx = after[0]-before[0], dy = after[1]-before[1];
   // Sample at intervals smaller than the collision margin so both clients and
   // the room server reject a move that crosses a fence between two positions.
   const samples = Math.max(1,Math.ceil(Math.hypot(dx,dy)/.35));
-  let previousHeight = elevation(before);
+  const permits=walkable.atHeight ?? walkable;
+  let previousHeight = elevation(before,fromHeight);
   for (let step=1;step<=samples;step++) {
     const t = step/samples;
     const point:Point = [before[0]+dx*t,before[1]+dy*t];
-    if (!walkable(point)) return false;
-    const nextHeight = elevation(point);
+    const nextHeight = elevation(point,previousHeight);
+    if (!permits(point,nextHeight)) return undefined;
     if (Math.abs(nextHeight-previousHeight)>.95 ||
-        (travel!=='walk' && !canPlaceVehicle(travel,point,yaw,walkable,elevation))) return false;
+        (travel!=='walk' && !canPlaceVehicle(travel,point,yaw,p=>permits(p,nextHeight),p=>elevation(p,nextHeight)))) return undefined;
     previousHeight = nextHeight;
   }
-  return true;
+  return previousHeight;
+}
+
+export function canMoveBetween(before:Point, after:Point, travel:TravelMode, yaw:number,
+  walkable:(point:Point)=>boolean, elevation:WalkElevation) {
+  return moveHeight(before,after,travel,yaw,walkable,elevation)!==undefined;
 }
 
 export function createWalkElevation(scene: CampusScene) {
@@ -105,13 +143,19 @@ export function createWalkElevation(scene: CampusScene) {
       .map((volume) => ({
         polygons:Array.isArray(volume.walkableTop) ? [[volume.walkableTop]] : volumePolygons(building,volume),
         height:building.base+volume.top*modelScale(building),
+        deck:volume.elevatedDeck,
       })));
-  return (point: Point) => {
+  return (point: Point, previousHeight?:number) => {
     const path = paths.find(({outline}) => insideRing(point,outline));
     let height = siteHeight(point) ?? groundHeight(scene.terrain,...point) + (path?.rise ?? .96);
+    let deckHeight: number | undefined;
     for (const step of steps) {
-      if (step.height > height && step.polygons.some((polygon) => inside(point,polygon))) height = step.height;
+      if (step.height<=height || !step.polygons.some((polygon) => inside(point,polygon))) continue;
+      if (!step.deck) height=step.height;
+      else if (previousHeight!==undefined && (deckHeight===undefined ||
+          Math.abs(step.height-previousHeight)<Math.abs(deckHeight-previousHeight))) deckHeight=step.height;
     }
+    if (deckHeight!==undefined && previousHeight!==undefined && Math.abs(deckHeight-previousHeight)<Math.abs(height-previousHeight)) return deckHeight;
     return height;
   };
 }

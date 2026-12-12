@@ -1,6 +1,6 @@
 import {Color} from 'three';
 import {groundHeight, insideRing, type CampusScene, type Point, type WalkwayPoint} from '../../../packages/contracts/scene';
-import {createPavedElevation,stairPlan,walkwaySections} from '../../../packages/contracts/site';
+import {createPavedElevation,recessedSections,shoreRailings,stairPlan,walkwaySections} from '../../../packages/contracts/site';
 import {perimeterFenceSegments} from '../../../packages/contracts/perimeter';
 import {color, interpolate, MeshBuilder, triangulate, vertex} from './mesh';
 import {stroke} from './ground-painter';
@@ -68,6 +68,15 @@ export function createSiteMesh(scene: CampusScene, seasonal: ((winter: boolean) 
     const tint=new Color(path.color), edge=tint.clone().multiplyScalar(.75);
     const top=([x,y,z]:WalkwayPoint)=>vertex([x,y],z);
     const bottom=([x,y,z]:WalkwayPoint)=>vertex([x,y],Math.min(z-.03,groundHeight(scene.terrain,x,y)-.04));
+    if (path.bankRise) {
+      for (const [lawn,cap,wall,tread,shore] of recessedSections(path,scene.terrain)) {
+        for (const [surface,face,tone] of [
+          [finishes.turf,lawn,color(0x97ac76)],[mesh,cap,color(0xb6b0a0)],
+          [mesh,wall,color(0x958f80)],[mesh,tread,tint],[mesh,shore,color(0x948b74)],
+        ] as const) surface.quad(top(face[0]),top(face[1]),top(face[2]),top(face[3]),tone);
+      }
+      continue;
+    }
     for (const [a,b,c,d] of walkwaySections(path)) {
       finishes[path.paving].quad(top(a),top(b),top(c),top(d),tint);
       for (const [from,to] of [[a,b],[d,c]]) mesh.quad(bottom(from),bottom(to),top(to),top(from),edge);
@@ -154,9 +163,10 @@ export function createSiteMesh(scene: CampusScene, seasonal: ((winter: boolean) 
   }
   const iron = color(0x4d5551), wire = color(0x626965), cap = color(0x6e4e3b);
   const fenceIron = color(0x314844), fenceStone = color(0xd4c9ac);
-  const rails = [...(scene.site?.railings ?? []).map(rail => ({...rail,perimeter:false})),
-    ...perimeterFenceSegments(scene).map(points => ({points,perimeter:true, floor:undefined, floors:undefined, endFloor:undefined, courtScreen:undefined, timber:undefined,pickets:undefined}))];
-  for (const {points,floor,floors,endFloor,courtScreen,timber,pickets,perimeter} of rails) {
+  const rails = [...(scene.site?.railings ?? []).concat(shoreRailings(scene)).map(rail => ({...rail,perimeter:false})),
+    ...perimeterFenceSegments(scene).map(points => ({points,perimeter:true, floor:undefined, floors:undefined, endFloor:undefined, courtScreen:undefined, timber:undefined,pickets:undefined,capColor:undefined}))];
+  for (const {points,floor,floors,endFloor,courtScreen,timber,pickets,perimeter,capColor} of rails) {
+    const handrailTint=capColor ? new Color(capColor) : undefined;
     const slatColor = timber || pickets ? new Color(timber ?? pickets) : undefined;
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1], b = points[i];
@@ -179,7 +189,7 @@ export function createSiteMesh(scene: CampusScene, seasonal: ((winter: boolean) 
           mesh.quad(vertex(s,low+rise-thickness),vertex(r,high+rise-thickness),vertex(r,high+rise),vertex(s,low+rise),tint);
         }
         rail(height+.045,perimeter ? .16 : timber ? .15 : courtScreen ? .07 : .095,.065,
-          perimeter ? fenceIron : slatColor ?? (courtScreen ? iron : cap));
+          perimeter ? fenceIron : slatColor ?? handrailTint ?? (courtScreen ? iron : cap));
         if (perimeter) {
           rail(.31,.29,.31,fenceStone);
           rail(.56,.09,.055,fenceIron);

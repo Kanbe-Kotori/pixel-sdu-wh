@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
+import { packTerrain, unpackTerrain } from './scene-transfer.mjs';
 import { defineConfig,normalizePath } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
@@ -19,8 +21,10 @@ const defaultNotice = [
 ].join('\n\n');
 
 function campusScene(offline, scene, beta) {
+  let bundled = false;
   return {
     name: 'campus-scene',
+    configResolved(config) { bundled = config.command === 'build'; },
     resolveId(id) {
       if (id === 'virtual:campus-scene') return moduleId;
       if (id === 'virtual:campus-about') return aboutModuleId;
@@ -48,6 +52,15 @@ function campusScene(offline, scene, beta) {
       if (id !== moduleId) return;
       if (offline) return `export default async () => (${await readFile(scene, 'utf8')});`;
       return `export default async () => {
+        ${bundled ? `if (typeof DecompressionStream === 'function') {
+          try {
+            const packed = await fetch(new URL('scene-grid.json.gz', document.baseURI));
+            if (packed.ok && packed.body) {
+              const json = packed.body.pipeThrough(new DecompressionStream('gzip'));
+              return (${unpackTerrain.toString()})(await new Response(json).json());
+            }
+          } catch { /* Older deployments and hosts that decode .gz serve the plain JSON too. */ }
+        }` : ''}
         const response = await fetch(new URL('scene.json', document.baseURI));
         if (!response.ok) throw new Error('场景加载失败 ' + response.status);
         return response.json();
@@ -73,7 +86,12 @@ function campusScene(offline, scene, beta) {
       return [];
     },
     async generateBundle() {
-      if (!offline) this.emitFile({ type: 'asset', fileName: 'scene.json', source: await readFile(scene) });
+      if (offline) return;
+      const source = await readFile(scene);
+      this.emitFile({ type: 'asset', fileName: 'scene.json', source });
+      this.emitFile({ type: 'asset', fileName: 'scene.json.gz', source: gzipSync(source,{level:9}) });
+      const wire = JSON.stringify(packTerrain(JSON.parse(source)));
+      this.emitFile({ type: 'asset', fileName: 'scene-grid.json.gz', source: gzipSync(wire,{level:9}) });
     },
   };
 }

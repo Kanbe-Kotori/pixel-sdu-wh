@@ -29,9 +29,10 @@ export function perimeterFenceSegments(scene: CampusScene): Segment[] {
       nearest = distance;
       center = start + fraction*length;
     }
+    const [back,forward] = Array.isArray(width) ? width : [width/2,width/2];
     for (const offset of [-perimeterLength,0,perimeterLength]) {
-      const left = Math.max(0,center-width/2+offset);
-      const right = Math.min(perimeterLength,center+width/2+offset);
+      const left = Math.max(0,center-back+offset);
+      const right = Math.min(perimeterLength,center+forward+offset);
       if (left < right) openings.push([left,right]);
     }
   }

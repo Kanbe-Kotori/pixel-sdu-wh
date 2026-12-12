@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync } from 'node:zlib';
+import { unpackTerrain } from '../../apps/web/scene-transfer.mjs';
 import { chromium } from 'playwright-core';
 import { build } from 'vite';
 import { PGlite } from '@electric-sql/pglite';
@@ -13,7 +14,7 @@ import { bootstrapAdmin } from '../../apps/api/auth.ts';
 import { initialize } from '../../apps/api/db.ts';
 import { boxRing, modelScale, volumePolygons } from '../../packages/contracts/architecture.ts';
 import { campusEntrances, entrancePosition } from '../../packages/contracts/entrances.ts';
-import { canMoveBetween, createWalkable, createWalkElevation } from '../../packages/contracts/navigation.ts';
+import { canMoveBetween, createWalkable, createWalkElevation, moveHeight } from '../../packages/contracts/navigation.ts';
 import { perimeterFenceSegments } from '../../packages/contracts/perimeter.ts';
 import { insideRing } from '../../packages/contracts/scene.ts';
 
@@ -35,7 +36,7 @@ const mime = new Map([['html', 'text/html'], ['json', 'application/json'],
   ['js', 'text/javascript'], ['css', 'text/css']]);
 const server = createServer(async (request, response) => {
   const name = new URL(request.url, 'http://127.0.0.1').pathname;
-  if (name !== '/' && name !== hostedOfflinePath && name !== '/scene.json' && !/^\/assets\/[\w.-]+\.(js|css)$/.test(name)) {
+    if (name !== '/' && name !== hostedOfflinePath && name !== '/scene.json' && name !== '/scene.json.gz' && name !== '/scene-grid.json.gz' && !/^\/assets\/[\w.-]+\.(js|css)$/.test(name)) {
     response.writeHead(404).end();
     return;
   }
@@ -525,6 +526,9 @@ try {
   await desktop.locator('#loading').waitFor({ state: 'hidden' });
   await desktop.locator('#map-canvas canvas').waitFor();
   const coldStartMs = Date.now() - start;
+  const transfers = await desktop.evaluate(() => performance.getEntriesByType('resource').map(r => new URL(r.name).pathname));
+  assert.ok(transfers.includes('/scene-grid.json.gz') && !transfers.includes('/scene.json'),
+    'The normal web entry point loads the compressed terrain');
   await desktop.locator('#walk-controls').waitFor();
   await desktop.screenshot({ path: join(output, 'walk.png') });
   assert.equal(await desktop.locator('#review-tab').isVisible(), false);
@@ -639,8 +643,8 @@ try {
   await northDoor.getByRole('button',{name:'结束地点交互',exact:true}).click();
   await northDetails.getByRole('button',{name:'查看知行楼',exact:true}).click();
   await northDetails.getByRole('button',{name:'知行南楼',exact:true}).click();
-  assert.equal(await northDetails.locator('.building-entrances button').count(),3);
-  await northDetails.getByRole('button',{name:'查看知行南楼南门',exact:true}).waitFor();
+  assert.equal(await northDetails.locator('.building-entrances button').count(),2);
+  await northDetails.getByRole('button',{name:'查看知行南楼北侧偏东侧门',exact:true}).waitFor();
   await desktop.locator('#guide-tab').click();
   await desktop.locator('#search').fill('文心湖');
   await desktop.locator('#place-results').getByText('文心湖（西）',{exact:true}).waitFor();
@@ -789,10 +793,12 @@ try {
   }
   assert.ok([[244,-381],[260,-381],[279,-381],[259.5,-432.5],[268,-437]].every(walk));
   assert.ok([[495.1,-592],[512,-555],[266,-390],[265,-429],[450,-595]].every((point) => !walk(point)));
-  for (const x of [-98,-90]) {
+  for (const x of [-98,-93.74,-88]) {
     for (let y=219;y<247;y+=0.5) assert.ok(walk([x,y]), '闻天楼南侧架空门廊');
   }
-  assert.ok(!walk([-93.4,230.2]));
+  assert.ok(!walk([-99.6,230.2]) && !walk([-90.95,230.2]),'闻天楼实心门柱位于中间踏步两侧');
+  assert.ok(!walk([-249.8,-207.2]) && !walk([-241.5,-203.8]) && walk([-245.6,-209.3]),
+    '林间两间小屋之间留出步行支路');
   for (const [from,to] of [
     [[-114,-222],[-114,-153]],
     [[-249.9,-391.1],[-228,-391.1]],
@@ -805,6 +811,19 @@ try {
   assert.ok(!walk([-145,-204]) && !walk([-154,-143]) && !walk([144,-97]) && !walk([410,-217]));
   const doors = campusEntrances(scene);
   const walkElevation = createWalkElevation(scene);
+  assert.ok(canMoveBetween([-93.74,218],[-93.74,248],'walk',0,walk,walkElevation),
+    '闻天楼南门廊中线由阶前贯通到内院');
+  // Climb both flights, turn on the landing and return across the deck above the lower flight.
+  const dormBridge=[[-103,-184.65],[-89.5,-184.65],[-86.9,-184.65],[-73.7,-184.65],
+    [-73.7,-182.91],[-90.8,-182.91],[-96.9,-184.98],[-114,-184.96]];
+  let deckFloor=walkElevation(dormBridge[0]);
+  for (let i=1;i<dormBridge.length;i++) {
+    deckFloor=moveHeight(dormBridge[i-1],dormBridge[i],'walk',0,walk,walkElevation,deckFloor);
+    assert.notEqual(deckFloor,undefined);
+  }
+  assert.ok(Math.abs(deckFloor-21.33)<.02);
+  const underBridge=moveHeight([-114,-192],[-114,-184.96],'walk',0,walk,walkElevation);
+  assert.ok(underBridge>13 && deckFloor-underBridge>5);
   for (const id of ['b-w286742039','b-w286742527']) {
     const door = doors.find(e=>e.building.id===id && e.id==='main');
     assert.ok(door && Math.abs(walkElevation(door.approach)-door.base)<.08,
@@ -856,6 +875,18 @@ try {
   assert.ok(!walk([-83.98,275.65]),'Wentian east colonnade has solid piers');
   assert.ok(canMoveBetween([-97,274.4],[-66.2,274.4],'walk',0,walk,walkElevation),'Upper court connects through the colonnade to Haiyang Road');
   const hallForecourt = [[309,-577],[320,-559],[327,-548]].map(walkElevation);
+  const lane = [[420,-612],[420.5,-600],[420,-586],[427,-596],[423,-580]];
+  assert.ok(lane.every(p=>walk(p) && Math.abs(walkElevation(p)-walkElevation(lane[0]))<.02),
+    'Both facades and the gaps beside the planters share one level plaza');
+  const ends = [[417.76,-607.22],[430.77,-606.41]];
+  const beds = scene.streets.planters.filter(({at:[x,y]})=>x>418 && x<431 && y>-608 && y<-605)
+    .sort((a,b)=>a.at[0]-b.at[0]);
+  assert.equal(beds.length,4);
+  for (const [i,bed] of beds.entries()) {
+    const target=ends[0].map((n,axis)=>n+(ends[1][axis]-n)*(i+.5)/4);
+    assert.ok(Math.hypot(bed.at[0]-target[0],bed.at[1]-target[1])<.015 && !walk(bed.at));
+    if (i) assert.ok(walk(bed.at.map((n,j)=>(n+beds[i-1].at[j])/2)));
+  }
   assert.ok(Math.max(...hallForecourt) - Math.min(...hallForecourt) < .06, 'Zhixing west forecourt is level');
   const southFrontage=[.10,.30,.50,.70,.90,.95].map(t=>walkElevation([329.09+88.67*t,-626.57+18.35*t]));
   assert.ok(Math.max(...southFrontage)-Math.min(...southFrontage)<.18,
@@ -895,9 +926,9 @@ try {
     'The square stepping stones stay above the water-side footpath');
   assert.ok(!walk([267.76,-661]),'The new south shore railing blocks entry toward the lake');
   const eastDeck = scene.site.terraces.find(({id}) => id==='zhixing-lake-terrace');
-  const northRail = scene.site.railings.find(({points}) => points[0][0]===232.95);
+  const northRail = scene.site.railings.find(({points}) => points[0][0]===232.97 && points[0][1]===-514.09);
   assert.deepEqual(northRail.points.at(-1),eastDeck.outline[6]);
-  assert.equal(northRail.endFloor,eastDeck.height);
+  assert.equal(northRail.floors.at(-1),eastDeck.height);
   for (let i=1;i<northRail.points.length;i++) {
     const a=northRail.points[i-1], b=northRail.points[i];
     for (let n=1;n<12;n++) {
@@ -905,14 +936,33 @@ try {
         'The north shore railing stays outside the timber deck');
     }
   }
-  const westLakeRoute = [[83.3,-611],[83.32,-606.3],[83.32,-599],[83.32,-591.8]];
+  const shoreMiddle = [86.5,-668.47];
+  const tread = walkElevation(shoreMiddle);
+  for (const x of [85.85,87.15]) {
+    assert.ok(walk([x,shoreMiddle[1]]) && Math.abs(walkElevation([x,shoreMiddle[1]])-tread)<.01,
+      'The stepping stones sit on a level cross-section below the west bank');
+  }
+  assert.ok(walkElevation([85.21,-668.88])>tread+.85 && !walk([85.33,-668.85]),
+    'The retaining wall rises on the land side and blocks walking through its face');
+  assert.ok(!walk([87.67,-668.09]),'The lakeside handrail bounds the opposite side of the tread');
+  assert.ok(walk([425.27,-596.21]) && !walk([430,-596.21]),
+    'The space between the south teaching wing and the tower extends up to the tower west wall');
+  assert.ok(canMoveBetween([423.06,-612.2],[425.27,-596.21],'walk',0,walk,walkElevation),
+    'The paved passage can be reached from its south mouth');
+  const gateExterior = createWalkable(scene,[],true);
+  assert.ok(gateExterior([185.8,-665]) && !gateExterior([190.1,-664.8]) && !gateExterior([218.35,-665.4]),
+    'Pedestrians can pass beside the narrow west column while the column and guard room are solid');
+  const westLakeRoute = [[115.2,-689.73],[113.64,-690.18],[106.75,-690.95],[99.81,-691.73],[96.1,-689.2]];
   for (let i=1;i<westLakeRoute.length;i++) {
     assert.ok(canMoveBetween(westLakeRoute[i-1],westLakeRoute[i],'walk',0,walk,walkElevation),
       'The west lake boardwalk connects both sides of the low shore path');
   }
   assert.ok(walkElevation(westLakeRoute[2]) - walkElevation(westLakeRoute[1]) > .65);
   assert.ok(walkElevation(westLakeRoute[2]) - walkElevation(westLakeRoute[3]) > .65);
-  assert.ok(!walk([86.8,-599]) && !walk([82,-600]), 'Boardwalk railings keep the player on the deck');
+  assert.ok(walk([107.77,-690.02]) && walkElevation([107.77,-690.02])===3.64,
+    'The surveyed viewing point toward the north shore stands on the timber deck');
+  assert.ok(!walk.atHeight([106.59,-689.73],3.64) && !walk.atHeight([106.86,-692.18],3.64),
+    'Boardwalk railings keep the player on the deck');
   assert.ok(canMoveBetween([-173,-190.5],[-140,-190.1],'walk',0,walk,walkElevation),
     'The blue paving leads through the dorm podium');
   for (const [outside,inside] of [[[11,-475.8],[-9,-478.5]],[[11,-432.8],[-15,-436.1]]]) {
@@ -1014,7 +1064,24 @@ try {
   const distance = (a,b) => Math.hypot(b[0]-a[0],b[1]-a[1]);
   const boundaryLength = scene.boundary.slice(1).reduce((sum,b,i)=>sum+distance(scene.boundary[i],b),0);
   const fenceLength = perimeterFenceSegments(scene).reduce((sum,[a,b])=>sum+distance(a,b),0);
-  const openings = Object.values(scene.perimeterGates).reduce((sum,width)=>sum+width,0);
+  const openings = Object.values(scene.perimeterGates).reduce((sum,width)=>sum+(Array.isArray(width)?width[0]+width[1]:width),0);
+  const byGate = perimeterFenceSegments(scene).filter(([a,b]) =>
+    Math.min(a[1],b[1]) < -660 && Math.max(a[1],b[1]) > -669);
+  assert.ok(byGate.length && byGate.every(([a,b]) =>
+    Math.max(a[0],b[0]) <= 187.2 || Math.min(a[0],b[0]) >= 223.85),
+    'The perimeter stops on the outside of the west column and east guardhouse');
+  const approachArms = scene.roads.filter(r=>['osm:way/287830586','osm:way/287830587'].includes(r.id));
+  const stones = scene.fixtures.filter(f=>f.kind==='stone-bollard' && f.at[1]<-670 && f.at[0]>170 && f.at[0]<242);
+  assert.equal(approachArms.length,2);
+  assert.ok(stones.filter(f=>f.at[0]<204).length>=4 && stones.filter(f=>f.at[0]>204).length>=4);
+  for (const {at:[x,y],width} of stones) for (const arm of approachArms) {
+    for (let i=1;i<arm.points.length;i++) {
+      const [ax,ay]=arm.points[i-1], [bx,by]=arm.points[i];
+      const dx=bx-ax,dy=by-ay;
+      const t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy)));
+      assert.ok(Math.hypot(x-ax-t*dx,y-ay-t*dy)>6.5+width/2,'Every stone clears the gate asphalt');
+    }
+  }
   assert.ok(Math.abs(boundaryLength-fenceLength-openings)<.01,'Only the five planned openings interrupt the fence');
   for (const {points} of scene.site.stonePaths) {
     let priorHeight = walkElevation(points[0]);
@@ -1029,7 +1096,44 @@ try {
       }
     }
   }
+  for (const id of ['west-lake-north-walk','east-lake-north-walk']) {
+    const path=lakePath(id);
+    assert.ok(scene.site.stonePaths.some(({points})=>JSON.stringify(points)===JSON.stringify(path)));
+    for (const points of [path,path.slice().reverse()]) {
+      for (let i=1;i<points.length;i++) {
+        assert.ok(canMoveBetween(points[i-1],points[i],'walk',0,walk,walkElevation),id+' must connect its two shores');
+      }
+    }
+  }
+  assert.ok(canMoveBetween([296.09,-538],[296.09,-537.4],'walk',0,walk,walkElevation) &&
+    canMoveBetween([296.09,-537.4],[295.34,-536.52],'walk',0,walk,walkElevation),
+    'The east lake north path meets the timber deck across the walking width');
+  const diningDoors=doors.filter(d=>d.building.id==='b-w221407446');
+  const centralDoor=diningDoors.find(d=>d.id==='innovation-east');
+  const forecourt=entrancePosition(centralDoor,0,15);
+  for (let depth=1.8;depth<=15;depth+=.5) {
+    assert.ok(Math.abs(walkElevation(entrancePosition(centralDoor,0,depth))-centralDoor.base)<.2,
+      'The entire central approach to the innovation entrance is level');
+  }
+  assert.ok(canMoveBetween(forecourt,centralDoor.approach,'walk',0,walk,walkElevation));
+  for (const id of ['main-east','dining-north']) {
+    const door=diningDoors.find(d=>d.id===id);
+    const stairs=scene.site.stairs.find(s=>s.top===door.base && distance(s.upper,door.approach)<5);
+    assert.ok(stairs && stairs.top-centralDoor.base>3);
+    assert.ok(canMoveBetween(stairs.lower,stairs.upper,'walk',0,walk,walkElevation));
+    assert.ok(canMoveBetween(stairs.upper,door.approach,'walk',0,walk,walkElevation));
+  }
+  for (const name of ['学5','学6','学7','学9','学14']) {
+    const building=scene.buildings.find(b=>b.name===name);
+    const room=building.model.volumes.at(-1);
+    assert.ok(room.top-room.bottom>2.5 && room.top-room.bottom<3.5);
+    assert.ok(room.ring.every(p=>insideRing(p,building.polygons[0][0])),name+' rooftop room must stay inside the junction');
+  }
   const gymDoor = doors.find(entry => entry.building.id === 'b-local-gymnasium' && entry.id === 'main');
+  for(let lateral=-gymDoor.width/2;lateral<=gymDoor.width/2;lateral+=.4) {
+    const approach=entrancePosition(gymDoor,lateral,1.4);
+    assert.ok(walk(approach),'The wooden seats leave the south gym entrance clear across its full width');
+  }
   const badmintonDoor = doors.find(entry => entry.building.id === 'b-local-badminton-hall' && entry.id === 'badminton');
   for (const door of [gymDoor,badmintonDoor]) {
     assert.ok(door?.recess && walk(door.approach));
@@ -1077,7 +1181,7 @@ try {
   assert.ok(lakeGalleryDoor && Math.abs(walkElevation(lakeGalleryDoor.approach)-lakeGalleryDoor.base)<.25,'Lake gallery entry meets its landing');
   const expected = {
     'b-w228341736':['main','northwest'],
-    'b-w228341941':['main','north-back','north-east','south-west','south-north','south-front','auditorium'],
+    'b-w228341941':['main','north-back','north-east','south-west','south-north','auditorium'],
     'b-w286743112':['main','court'],
     'b-w970258574':['main','north','west'],
     'b-w970258575':['main','north'],
@@ -1088,6 +1192,9 @@ try {
     'b-local-badminton-hall':['pool','badminton'],
     'b-local-materials-lab':['main'],
     'b-w286743099':['main'],
+    'b-w286742446':['north-forecourt'],
+    'b-w286742704':['north-wing','student-community'],
+    'b-w221407448':['south-court'],
     'b-w286743132':['main'],
     'b-w286743242':['main','west-ring','academy'],
     'b-w286743148':['north','west'],
@@ -1102,7 +1209,11 @@ try {
   }
   assert.ok(doors.some(({id,landmarkId}) => id === 'auditorium' && landmarkId === 'zhixing-hall'));
   assert.ok(!doors.some(({building}) => building.id === 'b-w424022835' || building.id === 'b-local-waste-station'));
-  const sceneGzipBytes = gzipSync(await readFile(join(web, 'scene.json'))).length;
+  const packedScene = await readFile(join(web, 'scene.json.gz'));
+  assert.deepEqual(gunzipSync(packedScene),await readFile(join(web,'scene.json')));
+  const compactScene = await readFile(join(web,'scene-grid.json.gz'));
+  assert.deepEqual(unpackTerrain(JSON.parse(gunzipSync(compactScene))),scene);
+  const sceneGzipBytes = compactScene.length;
   assert(sceneGzipBytes < 154 * 1024, `Compressed scene is ${sceneGzipBytes} bytes`);
   console.log(JSON.stringify({ browser: browser.version(), coldStartMs, sceneGzipBytes, offlineNetworkRequests: external.length }));
   console.log('Desktop, local review, and mobile offline smoke checks passed.');

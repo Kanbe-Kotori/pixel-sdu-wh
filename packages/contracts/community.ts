@@ -2,7 +2,7 @@ import type { Point } from './scene.ts';
 import type { TravelMode } from './movement.ts';
 
 export type Pose = 'standing' | 'sitting' | 'walking' | 'running' | 'waving';
-export type Motion = { point: Point; yaw: number; pose: Pose; travel?: TravelMode };
+export type Motion = { point: Point; yaw: number; pose: Pose; travel?: TravelMode; floor?:number };
 export type CampusPeer = Motion & { id: string; name: string };
 export type CampusMessage = { id: string; senderId: string; name: string; text: string; at: string };
 export type CampusContact = {

@@ -112,6 +112,8 @@ export interface SiteWalkway {
   color: string;
   paving: 'turf' | 'stone' | 'brick';
   stoneEdge?: 'left' | 'right';
+  // Bank height above the tread at each station, ordered with the land on the left.
+  bankRise?: number[];
 }
 
 export interface StreetDetails {
@@ -132,7 +134,8 @@ export interface CampusScene {
   environmentSource: string;
   travelPoints: TravelPoint[];
   boundary: Point[];
-  perimeterGates?: Record<string, number>;
+  /** Total width, or distances back and forward along the surveyed perimeter. */
+  perimeterGates?: Record<string, number | [number, number]>;
   terrain: Terrain;
   groundCover?: {
     bounds: [west: number, south: number, east: number, north: number];
@@ -155,7 +158,7 @@ export interface CampusScene {
     stairs: SiteStairs[];
     ramps?: SiteRamp[];
     walkways?: SiteWalkway[];
-    railings?: {points: Point[]; floor?: number; endFloor?: number; floors?: number[]; courtScreen?: boolean; timber?:string; pickets?:string}[];
+    railings?: {points: Point[]; floor?: number; endFloor?: number; floors?: number[]; courtScreen?: boolean; timber?:string; pickets?:string; capColor?:string}[];
     stonePaths?: {points: Point[]; spacing: number; width: number; shape?: 'round' | 'paired' | 'paired-round'}[];
     waterPlants?: {lakeId: string; center: Point; size: Point}[];
     treeRows: {points: Point[]; spacing: number; type: 'deciduous' | 'conifer' | 'hedge' | 'street-tree' | 'pine' | 'pollard' | 'topiary' | 'winter-tree'; pit?: boolean | 'grate'; size?: number}[];

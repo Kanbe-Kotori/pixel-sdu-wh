@@ -425,7 +425,7 @@ export class CampusMap {
   }
 
   restoreMotion(motion: Motion) {
-    if (!this.walker.teleport(motion.point)) return;
+    if (!this.walker.teleport(motion.point,motion.floor)) return;
     this.walker.avatar.rotation.y = motion.yaw;
     this.walker.setTravel(motion.travel ?? 'walk');
     this.walker.sit(motion.pose === 'sitting');

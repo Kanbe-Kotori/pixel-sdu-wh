@@ -4,7 +4,7 @@ import argparse
 from collections import Counter
 from hashlib import sha256
 import json
-from math import hypot
+from math import hypot, isfinite
 from pathlib import Path
 import re
 
@@ -35,6 +35,40 @@ def compact_coordinates(value):
     if isinstance(value, dict):
         return {key: compact_coordinates(item) for key, item in value.items()}
     return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
+def index_facades(volume, polygons):
+    """Share identical wall finishes and retain the surveyed direction of each edge."""
+    if not volume.get("facades"):
+        return
+    if "box" in volume:
+        x, y, width, depth, *rotation = volume["box"]
+        if rotation and rotation[0] != 0:
+            return
+        ring = [(x + u*width/2, y + v*depth/2) for u,v in
+                [(-1,-1),(1,-1),(1,1),(-1,1),(-1,-1)]]
+    elif "ring" in volume:
+        ring = list(map(tuple, volume["ring"]))
+    elif len(polygons) == 1 and len(polygons[0]) == 1:
+        ring = list(map(tuple, polygons[0][0]))
+    else:
+        return
+    edges = {}
+    for index, (a, b) in enumerate(zip(ring, ring[1:]), 1):
+        edges[a, b] = index
+        edges[b, a] = -index
+    styles = {}
+    seen = set()
+    for facade in volume["facades"]:
+        index = edges.get(tuple(map(tuple, facade["edge"])))
+        if index is None or abs(index) in seen:
+            return
+        seen.add(abs(index))
+        style = {k: v for k, v in facade.items() if k != "edge"}
+        key = json.dumps(style, sort_keys=True)
+        styles.setdefault(key, {"edges": [], **style})["edges"].append(index)
+    del volume["facades"]
+    volume["indexedFacades"] = list(styles.values())
 
 
 def osm_key(item):
@@ -363,6 +397,9 @@ def apply_campus_site(scene, curation):
                 len(point) != 3 for point in path["points"]
             ) or any(a[:2] == b[:2] for a, b in zip(path["points"], path["points"][1:])):
                 raise ValueError(f"Invalid walkable path: {path['id']}")
+            bank = path.get("bankRise")
+            if bank is not None and (len(bank) != len(path["points"]) or any(h < 0 for h in bank)):
+                raise ValueError(f"Invalid retaining wall profile: {path['id']}")
         scene["site"]["walkways"] = walkways
     scene["groundDetails"].extend(curation["paving"])
 
@@ -533,7 +570,10 @@ def main():
     perimeter_gates = configuration.get("perimeterGates", {})
     if perimeter_gates:
         gate_ids = {place["id"] for place in scene["landmarks"] if place["kind"] == "gate" and place.get("point")}
-        if set(perimeter_gates) - gate_ids or any(width <= 0 for width in perimeter_gates.values()):
+        def valid_opening(width):
+            lengths = width if isinstance(width, list) and len(width) == 2 else [width]
+            return all(type(n) in (int, float) and isfinite(n) and n > 0 for n in lengths)
+        if set(perimeter_gates) - gate_ids or not all(map(valid_opening, perimeter_gates.values())):
             raise ValueError("Campus perimeter openings must refer to located gates with a positive width")
         scene["perimeterGates"] = perimeter_gates
     apply_sports_grounds(scene, sports)
@@ -559,6 +599,7 @@ def main():
             # including the same vertex order for its facade and equipment edges.
             if "ring" in volume and not volume.get("walkableTop") and building["polygons"] == [[volume["ring"]]]:
                 del volume["ring"]
+            index_facades(volume, building["polygons"])
         if building["campus"] or "model" in building:
             continue
         grid = 1 if hypot(*building["center"]) > 1000 else 2
@@ -590,6 +631,10 @@ def main():
     tree_fields = ("type", "size", "spacing", "points")
     scene["site"]["treeRows"] = [{**{k: row[k] for k in tree_fields if k in row}, **row}
                                 for row in scene["site"]["treeRows"]]
+    # Stable field order across surveys; keep the order of all rendered objects.
+    scene["site"] = dict(sorted(scene["site"].items()))
+    for key in ("fixtures", "signs"):
+        scene[key] = [dict(sorted(prop.items())) for prop in scene[key]]
     report["roads"] = len(scene["roads"])
     report["buildings"] = len(scene["buildings"])
     report["inCampus"] = sum(item["campus"] for item in scene["buildings"])
@@ -597,10 +642,10 @@ def main():
         item["heightSource"] for item in scene["buildings"] if item["campus"]
     ).items()))
     args.output.mkdir(parents=True, exist_ok=True)
-    # Group the small named objects and their fixtures before the much larger
+    # Group land cover and named features before the much larger
     # footprint collection so their repeated fields share a gzip window.
     scene = {**{key: scene[key] for key in ("schema", "origin", "sourceDate", "boundary",
-                                           "landmarks", "signs", "fixtures")}, **scene}
+                                           "land", "groundCover", "sportsGrounds", "landmarks", "signs", "fixtures")}, **scene}
     scene["terrain"] = scene.pop("terrain")
     report["sceneSha256"] = write(args.output / "scene.json", compact_coordinates(scene))
     report["intake"] = review_report(ids)

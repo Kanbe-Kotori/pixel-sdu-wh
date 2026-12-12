@@ -48,9 +48,13 @@ export interface BuildingVolume {
   roofFrame?: {rim:Point[]; center:Point; depth:number; height:number};
   // An inset outline can keep the upper path clear of a ground-level entrance.
   walkableTop?: boolean | Point[];
+  // A deck can be reached from its landing while the lower route stays usable.
+  elevatedDeck?: boolean;
   blocksPassage?: boolean;
   stonePanels?: boolean;
   facades?: FacadeOverride[];
+  // Signed, one-based outer-edge numbers retain the direction of asymmetric window bays.
+  indexedFacades?: (Omit<FacadeOverride,'edge'> & {edges:number[]})[];
   galleryEdges?: [Point,Point][];
   galleryFloor?: number;
   galleryAccess?: {point:Point; width:number};
@@ -69,9 +73,9 @@ export interface BuildingModel {
 
 export interface CampusFixture {
   kind: 'granite' | 'motto' | 'hang' | 'map-board' | 'display' | 'bust' | 'tablet' | 'quotation'
-    | 'glass-kiosk' | 'utility-room' | 'figure' | 'seated-figure' | 'loop' | 'road-sign' | 'bleachers'
+    | 'glass-kiosk' | 'utility-room' | 'timber-hut' | 'figure' | 'seated-figure' | 'loop' | 'road-sign' | 'bleachers'
     | 'plaza-star' | 'plaza-compass' | 'flagpole' | 'streetlight' | 'plaza-light' | 'lantern-post' | 'bench' | 'pergola'
-    | 'pavilion' | 'parcel-lockers' | 'gate-pier' | 'stone-bollard' | 'garden-lamp' | 'notice-case' | 'stone-seat'
+    | 'pavilion' | 'stand-canopy' | 'stand-bench' | 'parcel-lockers' | 'gate-pier' | 'stone-bollard' | 'garden-lamp' | 'notice-case' | 'stone-seat'
     | 'fitness-bars' | 'parallel-bars' | 'sorting-bins' | 'stone-book' | 'stone-disc' | 'pierced-stone' | 'silver-bud' | 'silver-ribbon'
     | 'vending-pair' | 'cycle-rails' | 'cycle-charge-shelter' | 'loading-canopy' | 'stair-shelter' | 'lifebuoy' | 'vine-arch' | 'inspection-cover';
   at: Point;

@@ -1,5 +1,5 @@
 import type {CampusScene,Point} from '../../../packages/contracts/scene';
-import {stairPlan,walkwaySections} from '../../../packages/contracts/site';
+import {recessedSections,stairPlan,walkwaySections} from '../../../packages/contracts/site';
 import {MeshBuilder,interpolate,triangulate} from './mesh';
 import {groundPainter,stroke} from './ground-painter';
 import type {Color} from 'three';
@@ -10,10 +10,16 @@ export function bounds(points:Point[]) {
 }
 
 export function channelMasks(scene: CampusScene) {
-  return scene.land.filter(land=>land.channelDepth).flatMap(land=>land.polygons.map(([ring])=>{
+  const channels=scene.land.filter(land=>land.channelDepth).flatMap(land=>land.polygons.map(([ring])=>{
     const points=ring.slice(0,-1);
     return {points,box:bounds(points)};
   }));
+  for (const path of scene.site?.walkways ?? []) for (const section of recessedSections(path,scene.terrain)) {
+    const [west,north]=section[0], [,,east,south]=section[4];
+    const points=[west,south,east,north].map(([x,y]):Point=>[x,y]);
+    channels.push({points,box:bounds(points)});
+  }
+  return channels;
 }
 
 function masksFor(scene:CampusScene) {
@@ -26,6 +32,7 @@ function masksFor(scene:CampusScene) {
   }
   for (const ramp of scene.site?.ramps ?? []) masks.push(stroke(ramp.from,ramp.to,ramp.width));
   for (const path of scene.site?.walkways ?? []) for (const section of walkwaySections(path)) {
+    if (path.bankRise) continue;
     const [a,b,c,d]=section.map(([x,y]):Point=>[x,y]);
     masks.push([a,b,c],[a,c,d]);
   }

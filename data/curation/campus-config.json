@@ -20,7 +20,7 @@
     }
   ],
   "perimeterGates": {
-    "campus-gate": 16,
+    "campus-gate": [15.5,21.65],
     "southwest-gate": 33.432,
     "northwest-gate": 9.2,
     "east-gate": 9.6,

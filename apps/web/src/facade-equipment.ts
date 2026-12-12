@@ -1,11 +1,11 @@
-import type {BuildingVolume} from '../../../packages/contracts/architecture';
+import type {BuildingVolume,FacadeOverride} from '../../../packages/contracts/architecture';
 import type {Point} from '../../../packages/contracts/scene';
 import {MeshBuilder, closeTo, color, vertex} from './mesh';
 
 type Equipment = NonNullable<BuildingVolume['equipment']>[number];
 
 export function drawFacadeEquipment(mesh:MeshBuilder, a:Point, b:Point, base:number, top:number,
-  volume:BuildingVolume, spec:Equipment, openings:{left:number; right:number; low:number; high:number}[],
+  volume:BuildingVolume, facade:FacadeOverride | undefined, spec:Equipment, openings:{left:number; right:number; low:number; high:number}[],
   floorAt:(p:Point)=>number) {
   const length=closeTo(a,b), dx=(b[0]-a[0])/length, dy=(b[1]-a[1])/length;
   const at=(u:number,z:number,out:number) => vertex([a[0]+u*dx+dy*out,a[1]+u*dy-dx*out],z);
@@ -22,7 +22,6 @@ export function drawFacadeEquipment(mesh:MeshBuilder, a:Point, b:Point, base:num
   const crossesDoor=(u:number,lo:number,hi:number) => openings.some(o => u+.5>o.left*length && u-.5<o.right*length && lo<o.high && hi>o.low);
   const floors=volume.floors ?? 1, bays=spec.bays ?? 0, pitch=(top-base)/floors;
   const columns=Math.max(2,Math.round(length/(volume.spacing ?? 3.8)));
-  const facade=volume.facades?.find(({edge:[p,q]})=>(closeTo(a,p)<.02 && closeTo(b,q)<.02)||(closeTo(b,p)<.02 && closeTo(a,q)<.02));
   for(let col=0;col<bays;col++) {
     const fraction=(col+.5)/bays;
     for(let row=0;row<floors;row++) {

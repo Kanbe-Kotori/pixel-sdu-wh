@@ -78,7 +78,11 @@ function wallPanels(wall: WallRect, cuts: WallRect[]) {
   return panels;
 }
 
-function facadeOverride(volume:BuildingVolume,a:Point,b:Point) {
+function facadeOverride(volume:BuildingVolume,a:Point,b:Point,index:number): FacadeOverride | undefined {
+  for (const {edges,...style} of volume.indexedFacades ?? []) {
+    if (edges.includes(index)) return {...style,edge:[a,b]};
+    if (edges.includes(-index)) return {...style,edge:[b,a]};
+  }
   return volume.facades?.find(({edge:[p,q]}) =>
     (samePoint(a,p) && samePoint(b,q)) || (samePoint(a,q) && samePoint(b,p)));
 }
@@ -90,8 +94,7 @@ function facadeBands(spec:FacadeOverride) {
   }));
 }
 
-function facadePlan(volume:BuildingVolume,a:Point,b:Point,height:number) {
-  const authored = facadeOverride(volume,a,b);
+function facadePlan(volume:BuildingVolume,a:Point,b:Point,height:number,authored?:FacadeOverride) {
   if (authored?.recess) return authored;
   const length = closeTo(a,b);
   const depth = Math.min(.18,height*.17);
@@ -544,13 +547,14 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, terrain:
             mesh.quad(corner(cut.left,cut.low,0),corner(cut.right,cut.low,0),corner(cut.right,cut.low,d),corner(cut.left,cut.low,d),tint.clone().multiplyScalar(.85));
           }
           const bounds={left:0,right:1,low:Math.min(ground(a),ground(b)),high:top};
-          const detail = facadePlan(volume,a,b,top-base);
+          const authored=facadeOverride(volume,a,b,ring===shell ? i : 0);
+          const detail = facadePlan(volume,a,b,top-base,authored);
           const equipment=ring===shell ? volume.equipment?.find(spec=>spec.edge===i-1) : undefined;
           if (detail?.recess && !equipment?.fireEscape) {
             recessedFacade(mesh,a,b,bounds,base,ground,detail,tint,glass.clone().multiplyScalar(light),light,cuts,
-              volume.facade==='fins' && !facadeOverride(volume,a,b) ? volume.floors ?? 0 : 0,
-              volume.facade==='ribbon' && !facadeOverride(volume,a,b),
-              volume.facade==='windows' && !facadeOverride(volume,a,b) ? p=>groundHeight(terrain,...p)+.97 : undefined);
+              volume.facade==='fins' && !authored ? volume.floors ?? 0 : 0,
+              volume.facade==='ribbon' && !authored,
+              volume.facade==='windows' && !authored ? p=>groundHeight(terrain,...p)+.97 : undefined);
           } else {
             if (cuts.length) {
               const face = (t: number,y: number) => {
@@ -563,7 +567,7 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, terrain:
             } else mesh.quad(vertex(a,ground(a)),vertex(b,ground(b)),vertex(b,top),vertex(a,top),tint);
             if (volume.stonePanels && !equipment?.fireEscape) stoneJoints(mesh,a,b,base,top,tint,cuts);
           }
-          if (equipment) drawFacadeEquipment(mesh,a,b,base,top,volume,equipment,cuts,p=>groundHeight(terrain,...p)+.97);
+          if (equipment) drawFacadeEquipment(mesh,a,b,base,top,volume,authored,equipment,cuts,p=>groundHeight(terrain,...p)+.97);
         }
       }
       if (volume.eaves) {
@@ -940,18 +944,40 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
     }
     return;
   }
-  if (prop.kind === 'pavilion') {
-    block(-w,w,0,.14,-d,d,color(0xa6a194));
-    for (const u of [-w+.3,w-.3]) for (const v of [-d+.3,d-.3]) {
-      block(u-.085,u+.085,.14,h*.74,v-.085,v+.085,tint);
+  if (prop.kind === 'stand-bench') {
+    block(-w,w,0,h*.46,-d,d,color(0x786559));
+    block(-w,w,h*.46,h,-d*.16,d,color(0x68574c));
+    return;
+  }
+  if (prop.kind === 'stand-canopy') {
+    const post=color(0x74797b), cover=color(0xebe6d8);
+    block(-w,w,0,h*.66,d*.91,d,color(0x698da0));
+    for (let i=0;i<=3;i++) {
+      const u=w*(2*i/3-1);
+      for (const v of [-d+.12,d-.12]) block(u-.075,u+.075,0,h*.79,v-.075,v+.075,post);
+      if (i===3) break;
+      const end=u+2*w/3, crest=at((u+end)/2,0,h);
+      const rim=[at(u,-d,h*.76),at(end,-d,h*.76),at(end,d,h*.76),at(u,d,h*.76)];
+      for (let edge=0;edge<4;edge++) {
+        const a=rim[edge],b=rim[(edge+1)%4];
+        mesh.triangle(a,b,crest,cover);
+        mesh.triangle(b,a,crest,color(0xb7b5ae));
+      }
     }
-    const roof = color(0x66584b), eaves = h*.74;
+    return;
+  }
+  if (prop.kind === 'pavilion') {
+    block(-w,w,0,.15,-d,d,color(0x988479));
+    block(-w+.16,w-.16,.15,.32,-d+.16,d-.16,tint);
+    for (const u of [-w+.44,w-.44]) block(u-.15,u+.15,.72,.84,-d+.4,d-.4,tint);
+    for (const u of [-w+.3,w-.3]) for (const v of [-d+.3,d-.3]) {
+      block(u-.11,u+.11,.32,h*.76,v-.11,v+.11,tint);
+    }
+    const roof = color(0x765442), eaves = h*.78;
+    block(-w,w,eaves-.16,eaves,-d,d,tint);
     const corners = [at(-w,-d,eaves),at(w,-d,eaves),at(w,d,eaves),at(-w,d,eaves)];
-    const a = at(-w*.47,0,h), b = at(w*.47,0,h);
-    mesh.triangle(corners[0],corners[3],a,roof);
-    mesh.triangle(corners[1],b,corners[2],roof);
-    mesh.quad(corners[0],a,b,corners[1],roof);
-    mesh.quad(corners[3],corners[2],b,a,roof.clone().multiplyScalar(.86));
+    for (let i=0;i<4;i++) mesh.triangle(corners[i],corners[(i+1)%4],at(0,0,h),roof);
+    block(-.1,.1,h-.05,h+.16,-.1,.1,tint);
     return;
   }
   if (prop.kind === 'parcel-lockers') {
@@ -1037,6 +1063,17 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
     block(w*.89,w,h*.17,h*.85,-d,d,pale);
     block(-w*.89,w*.89,h*.78,h*.86,-d*.83,-d*.2,red);
     block(-w*.85,w*.85,h*.25,h*.78,-d*.79,-d*.28,color(0xad9f8e));
+    return;
+  }
+  if (prop.kind === 'timber-hut') {
+    const wall=color(0x79584c), roof=color(0x80564f);
+    block(-w,w,-.65,h*.21,-d,d,color(0xdddad0));
+    block(-w,w,h*.21,h*.85,-d,d,wall);
+    for (const side of [-1,1]) {
+      mesh.quad(at(-w-.2,side*(d+.22),h*.84),at(w+.2,side*(d+.22),h*.84),
+        at(w+.2,0,h),at(-w-.2,0,h),roof.clone().multiplyScalar(side>0 ? .89 : 1));
+      mesh.triangle(at(side*w,-d,h*.85),at(side*w,d,h*.85),at(side*w,0,h),wall);
+    }
     return;
   }
   if (prop.kind === 'glass-kiosk' || prop.kind === 'utility-room') {

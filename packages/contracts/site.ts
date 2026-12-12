@@ -15,6 +15,33 @@ export function walkwaySections({points,width}: SiteWalkway) {
     [sides[i][0],c,d,sides[i][1]]);
 }
 
+export function recessedSections(path:SiteWalkway, terrain:CampusScene['terrain']) {
+  const rise=path.bankRise;
+  if (!rise) return [];
+  const offset=(p:WalkwayPoint,q:WalkwayPoint,metres:number):WalkwayPoint=>[
+    p[0]+(p[0]-q[0])*metres/path.width,p[1]+(p[1]-q[1])*metres/path.width,p[2]];
+  function section(left:WalkwayPoint,right:WalkwayPoint,h:number) {
+    const cap:WalkwayPoint=[left[0],left[1],left[2]+h];
+    const rim=offset(left,right,.24); rim[2]=cap[2];
+    const lawn=offset(left,right,4.3); lawn[2]=groundHeight(terrain,lawn[0],lawn[1])+.08;
+    const toe=offset(right,left,3.65); toe[2]=groundHeight(terrain,toe[0],toe[1]);
+    return [lawn,rim,cap,left,right,toe];
+  }
+  return walkwaySections(path).map(([a,b,c,d],i)=> {
+    const from=section(a,d,rise[i]),to=section(b,c,rise[i+1]);
+    return from.slice(1).map((_,j):[WalkwayPoint,WalkwayPoint,WalkwayPoint,WalkwayPoint]=>
+      [from[j],to[j],to[j+1],from[j+1]]);
+  });
+}
+
+export function shoreRailings(scene:CampusScene) {
+  return (scene.site?.walkways ?? []).filter(path=>path.bankRise).map(path=>{
+    const sections=walkwaySections(path);
+    const edge=[sections[0][3],...sections.map(s=>s[2])];
+    return {points:edge.map(([x,y]):Point=>[x,y]),floors:edge.map(p=>p[2]),capColor:'#745448'};
+  });
+}
+
 function triangleHeight([x,y]: Point, a: WalkwayPoint, b: WalkwayPoint, c: WalkwayPoint) {
   const bx=b[0]-a[0], by=b[1]-a[1], cx=c[0]-a[0], cy=c[1]-a[1];
   const determinant=bx*cy-by*cx;
@@ -61,7 +88,9 @@ export function stairPlan(stairs: SiteStairs) {
 export function createSiteElevation(scene: CampusScene) {
   const stairs = (scene.site?.stairs ?? []).map(stairPlan);
   const terraces = [...(scene.site?.terraces ?? [])].sort((a,b)=>b.height-a.height);
-  const walkways = (scene.site?.walkways ?? []).flatMap(walkwaySections);
+  const walkways = (scene.site?.walkways ?? []).flatMap(p=>p.bankRise
+    ? recessedSections(p,scene.terrain).flatMap(section=>[section[3],section[0],section[1],section[4]])
+    : walkwaySections(p));
   const ramps = (scene.site?.ramps ?? []).map(({from:[x,y],to,width,startHeight,endHeight}) => {
     const dx = to[0] - x, dy = to[1] - y;
     const length = Math.hypot(dx,dy);

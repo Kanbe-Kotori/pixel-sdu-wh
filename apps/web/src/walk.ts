@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type {CampusScene, Point} from '../../../packages/contracts/scene';
-import {canMoveBetween, createWalkable, createWalkElevation} from '../../../packages/contracts/navigation';
+import {moveHeight, createWalkable, createWalkElevation} from '../../../packages/contracts/navigation';
 import {entranceCoordinates, entrancePosition, type BuildingEntrance} from '../../../packages/contracts/entrances';
 import { TravelAvatar } from './travel-avatar';
 import type { Motion } from '../../../packages/contracts/community';
@@ -14,8 +14,9 @@ export class CampusWalker {
   private readonly lastTap = new Map<Direction,number>();
   private sprintInput?: string | number;
   private shift = false;
-  readonly permits: (point: Point) => boolean;
-  private readonly elevation: (point: Point) => number;
+  readonly permits: ReturnType<typeof createWalkable>;
+  private readonly elevation: ReturnType<typeof createWalkElevation>;
+  private floor?: number;
   private readonly vestibules: BuildingEntrance[];
   private point: Point;
   private active = false;
@@ -79,19 +80,24 @@ export class CampusWalker {
 
   get motion(): Motion {
     const now = performance.now();
-    return {point:this.point,yaw:this.avatar.rotation.y,travel:this.travel,pose:this.sitting ? 'sitting' : now<this.waveUntil ? 'waving'
+    return {point:this.point,floor:this.floor,yaw:this.avatar.rotation.y,travel:this.travel,pose:this.sitting ? 'sitting' : now<this.waveUntil ? 'waving'
       : now-this.movedAt<200 ? this.running ? 'running' : 'walking' : 'standing'};
   }
 
   setTravel(mode: TravelMode) {
     if (mode===this.travel) return true;
-    if (mode!=='walk' && !canPlaceVehicle(mode,this.point,this.avatar.rotation.y,this.permits,this.elevation)) return false;
+    if (mode!=='walk' && !this.vehicleFits(mode)) return false;
     this.sit(false);
     this.release();
     this.waveUntil=0;
     this.travel=mode;
     this.place();
     return true;
+  }
+
+  private vehicleFits(mode: Exclude<TravelMode,'walk'>) {
+    const elevation = (point:Point) => this.elevation(point,this.floor);
+    return canPlaceVehicle(mode,this.point,this.avatar.rotation.y,point=>this.permits.atHeight(point,elevation(point)),elevation);
   }
 
   wave() {
@@ -115,12 +121,13 @@ export class CampusWalker {
     this.place();
   }
 
-  teleport(point: Point) {
-    if (!this.permits(point)) return false;
+  teleport(point: Point, floor?:number) {
+    if (!this.permits.atHeight(point,this.elevation(point,floor))) return false;
     this.sit(false);
     this.release();
     this.point = point;
-    if (this.travel!=='walk' && !canPlaceVehicle(this.travel,point,this.avatar.rotation.y,this.permits,this.elevation)) this.travel='walk';
+    this.floor = this.elevation(point,floor);
+    if (this.travel!=='walk' && !this.vehicleFits(this.travel)) this.travel='walk';
     this.place();
     return true;
   }
@@ -195,7 +202,9 @@ export class CampusWalker {
     const stride = (this.running ? this.runSpeed : travelModes[this.travel].speed)*elapsed;
     const x=dx*stride, y=dy*stride, yaw=Math.atan2(-x,y);
     const candidate: Point = [this.point[0] + x, this.point[1] + y];
-    if (!canMoveBetween(this.point,candidate,this.travel,yaw,this.permits,this.elevation)) return;
+    const floor=moveHeight(this.point,candidate,this.travel,yaw,this.permits,this.elevation,this.floor);
+    if (floor===undefined) return;
+    this.floor=floor;
     this.point = candidate;
     this.movedAt = performance.now();
     this.avatar.rotation.y = yaw;
@@ -212,7 +221,7 @@ export class CampusWalker {
     const blend = THREE.MathUtils.clamp(depth/1.55,0,1);
     this.outline.visible=this.travel==='walk';
     this.rig.update(this.travel,this.motion.pose,performance.now()/1000,distance);
-    const grade=this.elevation(this.point);
+    const grade=this.floor ?? this.elevation(this.point);
     this.avatar.position.set(x,nearby ? THREE.MathUtils.lerp(nearby.base,grade,blend) : grade,-y);
     this.moveCamera(this.avatar.position);
   }
