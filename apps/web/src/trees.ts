@@ -1,3 +1,4 @@
+import type {Season} from './environment/seasons';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {CampusScene} from '../../../packages/contracts/scene';
@@ -5,7 +6,13 @@ import type {CampusScene} from '../../../packages/contracts/scene';
 export type TreeForm = NonNullable<CampusScene['site']>['treeRows'][number]['type'];
 
 // One model per silhouette, shared by every instance. Units are crown radii.
-export function treeGeometry(form: TreeForm, winter = false) {
+export function treeGeometry(form: TreeForm, season:Season) {
+  const winter=season==='winter';
+  const evergreen=['pine','conifer','topiary','hedge'].includes(form);
+  const tones = evergreen ? [0x19544d,0x36805b,0x71a65f]
+    : season==='spring' ? [0x3e8150,0x80c367,0xb7db78]
+    : season==='autumn' ? [0x943d2b,0xde742b,0xffbf43]
+    : [0x226d56,0x479d58,0x90c654];
   const parts: THREE.BufferGeometry[] = [];
   function add(shape: THREE.BufferGeometry, tint: number, leaves=false) {
     const geometry = shape.index ? shape.toNonIndexed() : shape;
@@ -18,7 +25,10 @@ export function treeGeometry(form: TreeForm, winter = false) {
       const shade=new THREE.Color();
       for (let i=0;i<count;i+=3) {
         const level=((pos.getY(i)+pos.getY(i+1)+pos.getY(i+2))/3-min.y)/(max.y-min.y);
-        shade.copy(rgb).multiplyScalar(level>.66 ? 1.23 : level<.36 ? .72 : .98);
+        const tier=level>.66 ? 2 : level<.36 ? 0 : 1;
+        shade.setHex(tones[tier]).lerp(rgb,.14);
+        if (winter && level>.57) shade.setHex(0xe4f1fa);
+        if (season==='spring' && form==='deciduous' && level>.54 && i%9===0) shade.setHex(0xffd9c6);
         for (let j=i;j<i+3;j++) shade.toArray(colors,3*j);
       }
     } else for (let i=0;i<count;i++) rgb.toArray(colors,3*i);
@@ -39,10 +49,13 @@ export function treeGeometry(form: TreeForm, winter = false) {
   if (form === 'hedge') {
     // A level clipped top with bevelled shoulders; successive plants meet along hedge rows.
     add(new THREE.CylinderGeometry(.97, 1.09, 1.02, 8).scale(1, 1, .88).translate(0,.59,0), 0x63834c);
+    if(winter) add(new THREE.CylinderGeometry(.96,.99,.09,8).scale(1,1,.88).translate(0,1.13,0),0xe4f1fa);
   } else if (form === 'conifer') {
     stem([0,0,0], [0,2.3,0], .083,.043,bark);
     for (const [base,radius,height,tint] of [[.5,.91,1.22,0x365f50],[1,.78,1.36,0x426d52],[1.58,.55,1.3,0x577f52]]) {
       add(new THREE.ConeGeometry(radius,height,7).rotateY(base).translate(0,base+height/2,0), tint);
+      if (winter) add(new THREE.ConeGeometry(radius*.77,height*.73,7).rotateY(base)
+        .translate(0,base+height*.635+.025,0),0xe4f1fa);
     }
   } else if (form === 'pine') {
     stem([0,0,0], [.15,2.5,.03], .095,.039,bark);
@@ -60,7 +73,7 @@ export function treeGeometry(form: TreeForm, winter = false) {
     }
   } else if (form === 'topiary') {
     stem([0,0,0], [0,.72,0],.11,.075,bark);
-    add(new THREE.SphereGeometry(1,8,5).scale(.98,.81,.95).translate(0,1.02,0),0x65854d);
+    add(new THREE.SphereGeometry(1,8,5).scale(.98,.81,.95).translate(0,1.02,0),0x65854d,true);
   } else {
     const avenue = form === 'street-tree' || form === 'winter-tree';
     stem([0,0,0],[0,.44,0],.093,.081,avenue ? 0xdcd9c7 : bark);

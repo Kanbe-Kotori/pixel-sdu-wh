@@ -1,0 +1,698 @@
+import {CanvasTexture, Color, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace} from 'three';
+import {boxRing, type CampusFixture, type CampusSign} from '../../../packages/contracts/architecture';
+import {groundHeight, insideRing, type CampusScene, type Point} from '../../../packages/contracts/scene';
+import {MeshBuilder, color, interpolate, vertex, type Vertex} from './mesh';
+import {avatarParts} from './avatar';
+import {makeMinimap} from './minimap';
+import {groundPainter, stroke} from './ground-painter';
+import {createPavedElevation} from '../../../packages/contracts/site';
+import sduSign from './media/sdu-sign.png?inline';
+
+function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, elevation:ReturnType<typeof createPavedElevation>) {
+  const [x,y] = prop.at;
+  const axisMonument = scene.streets && (prop.landmarkId === 'hang-sculpture' || prop.landmarkId === 'motto-stone');
+  const floor = scene.site?.terraces.find(({outline}) => insideRing(prop.at,outline))?.height;
+  const base=elevation(prop.at,axisMonument || prop.kind==='pergola' ? .99 : .12,prop.rise)
+    - (floor!==undefined && prop.kind==='flagpole' ? .82 : 0);
+  const angle = (prop.bearing ?? 0)*Math.PI/180;
+  const c = Math.cos(angle), s = Math.sin(angle);
+  const w = prop.width/2, d = prop.depth/2, h = prop.height;
+  const at = (u: number,v: number,z: number): Vertex => vertex([x+u*c-v*s,y+u*s+v*c],base+z);
+  function block(left: number, right: number, bottom: number, top: number, front: number, back: number, tint: Color) {
+    const ring = [[left,front],[right,front],[right,back],[left,back]];
+    const [a,b,c,d] = ring.map(([u,v]) => at(u,v,top));
+    mesh.quad(a,b,c,d,tint.clone().multiplyScalar(1.12));
+    for (let i = 0; i < ring.length; i++) {
+      const [u,v] = ring[i], [U,V] = ring[(i+1)%ring.length];
+      mesh.quad(at(u,v,bottom),at(U,V,bottom),at(U,V,top),at(u,v,top),tint.clone().multiplyScalar(0.92 - i*0.055));
+    }
+  }
+  const tint = prop.tint ? new Color(prop.tint) : color(0xb8a594);
+  if (prop.kind === 'stone-book') {
+    const stone=color(0xb1aaa0), lettering=color(0xa04f45);
+    block(-w,w,0,h*.11,-d,d,stone);
+    for(const side of [-1,1]) {
+      const page=(u:number,z:number,offset=0) => at(side*u*w,-d*(.84-.57*z-.22*u)-offset,h*z);
+      mesh.quad(page(0,.1),page(1,.1),page(1,.85),page(0,.98),stone.clone().multiplyScalar(side>0 ? 1.05 : .92));
+      mesh.quad(page(1,.1),at(side*w,d,.12*h),at(side*w,d,.88*h),page(1,.85),color(0x817e75));
+      mesh.quad(page(0,.98),page(1,.85),at(side*w,d,.88*h),at(0,d,h),color(0xc3beb2));
+      for(let i=0;i<4;i++) {
+        const z=.24+i*.15;
+        mesh.quad(page(.40,z,.012),page(.61,z,.012),page(.61,z+.07,.012),page(.40,z+.09,.012),lettering);
+      }
+    }
+    return;
+  }
+  if(prop.kind==='stone-disc' || prop.kind==='lifebuoy') {
+    const buoy=prop.kind==='lifebuoy', z=buoy ? h*.61 : h*.69, radius=buoy ? w : h*.31;
+    if(!buoy) {
+      block(-w*.7,w*.7,0,h*.34,-d*.79,d*.79,tint);
+      block(-w,w,h*.34,h*.39,-d,d,color(0xc8bfb0));
+    }
+    const rim=(i:number,r:number,v:number) => at(radius*r*Math.cos(i*Math.PI/8),v,z+radius*r*Math.sin(i*Math.PI/8));
+    const depth=buoy ? d : d*.39;
+    for(let i=0;i<16;i++) {
+      const tone=buoy ? color(i%4===0 ? 0xe3dcc2 : 0xd66c41) : color(0xd0c9b9);
+      const inner=buoy ? .59 : 0;
+      for(const face of [-depth,depth]) mesh.quad(rim(i,1,face),rim(i+1,1,face),rim(i+1,inner,face),rim(i,inner,face),tone);
+      mesh.quad(rim(i,1,-depth),rim(i+1,1,-depth),rim(i+1,1,depth),rim(i,1,depth),tone.clone().multiplyScalar(.81));
+    }
+    return;
+  }
+  if(prop.kind==='silver-bud' || prop.kind==='silver-ribbon') {
+    const bud=prop.kind==='silver-bud', pedestal=bud ? .38 : .21;
+    block(-w*.72,w*.72,0,h*pedestal,-d*.78,d*.78,prop.tint ? tint : color(bud ? 0xa19a8a : 0x88735e));
+    if(bud) for(let i=0;i<8;i++) {
+      const equator=(j:number)=>at(w*.32*Math.cos(j*Math.PI/4),d*.36*Math.sin(j*Math.PI/4),h*.72);
+      mesh.triangle(equator(i),equator(i+1),at(0,0,h*.87),color(0xc5c5b7));
+      mesh.triangle(equator(i+1),equator(i),at(0,0,h*.58),color(0x90958a));
+    }
+    for(let ribbon=0;ribbon<(bud ? 3 : 2);ribbon++) {
+      const knot=(i:number,r:number,front:number) => {
+        const t=i*Math.PI/10, sin=Math.sin(t),cos=Math.cos(t);
+        if(bud) {
+          const angle=ribbon*Math.PI/3+.22;
+          return at(w*r*cos*Math.cos(angle)+w*.22*sin,d*r*cos*Math.sin(angle)+front,h*(.66+.27*r*sin));
+        }
+        const tall=ribbon===0;
+        return at(w*r*(cos*(tall ? .48 : .63)+sin*(tall ? .54 : -.26)),front+d*ribbon*.21,
+          h*((tall ? .61 : .44)+r*(tall ? .38 : .17)*sin));
+      };
+      for(let i=0;i<20;i++) {
+        const silver=color([0xb4b8ad,0xd2d3c5,0x9caaa5,0x899692][Math.floor(i/5)]);
+        for(const f of [-.06,.06]) mesh.quad(knot(i,1,f),knot(i+1,1,f),knot(i+1,.71,f),knot(i,.71,f),silver);
+        mesh.quad(knot(i,1,-.06),knot(i+1,1,-.06),knot(i+1,1,.06),knot(i,1,.06),silver);
+      }
+    }
+    return;
+  }
+  if(prop.kind==='vending-pair') {
+    for(const side of [-1,1]) {
+      const mid=w*.50*side;
+      block(mid-.49*w,mid+.49*w,0,h,-d,d,color(0xaaaead));
+      block(mid-.42*w,mid+.20*w,h*.22,h*.92,-d-.024,-d,color(0xcddbd6));
+      for(let row=0;row<5;row++) for(let col=0;col<5;col++) {
+        const u=mid+(-.36+col*.113)*w,z=h*(.26+row*.132);
+        block(u,u+w*.07,z,z+h*.078,-d-.034,-d-.025,color([0xbd6654,0x678782,0xc6a257,0x6a82a0][(row*2+col)%4]));
+      }
+      block(mid+.26*w,mid+.42*w,h*.49,h*.64,-d-.035,-d,color(0x485653));
+      block(mid-.37*w,mid+.19*w,h*.07,h*.16,-d-.035,-d,color(0x53615f));
+    }
+    return;
+  }
+  if (prop.kind === 'stair-shelter') {
+    const steel=color(0x454e4d), concrete=color(0xbcb6a2), vent=color(0x777f79);
+    for (let i=0;i<3;i++) {
+      block(-.36*w,w,0,.16*(i+1),-d+i*.29,-d+(i+1)*.29,concrete);
+    }
+    block(-.36*w,w,0,.48,-d+.87,d,concrete);
+    block(-w,-.36*w,0,h*.68,-d+.64,d,concrete);
+    for (let i=0;i<7;i++) block(-.93*w,-.43*w,h*(.23+i*.053),h*(.26+i*.053),-d+.61,-d+.64,vent);
+    for (const u of [-.34*w,.94*w]) for (const v of [-d+.88,d-.12])
+      block(u-.055,u+.055,.48,h,v-.055,v+.055,steel);
+    block(-.42*w,w,h-.14,h,-d+.63,d,steel);
+    return;
+  }
+  if (prop.kind === 'cycle-charge-shelter' || prop.kind === 'loading-canopy') {
+    const steel = color(0xa0a5a2), roof = color(0xc4c8c3), sockets = color(0x535d5b);
+    const roofEdge = (u:number,v:number) => at(u,v,h-.18*v/d);
+    mesh.quad(roofEdge(-w,-d),roofEdge(w,-d),roofEdge(w,d),roofEdge(-w,d),roof);
+    block(-w,w,h-.22,h-.15,d-.08,d,steel);
+    block(-w,w,h+.11,h+.18,-d,-d+.08,steel);
+    for (const u of [-w+.28,0,w-.28]) {
+      block(u-.055,u+.055,0,h-.11,d-.26,d-.15,steel);
+      mesh.quad(at(u-.045,d-.21,h-.59),at(u+.045,d-.21,h-.59),
+        roofEdge(u+.045,-d+.35),roofEdge(u-.045,-d+.35),steel);
+    }
+    if (prop.kind === 'loading-canopy') {
+      for (const u of [-w+.28,w-.28]) block(u-.065,u+.065,0,h+.12,-d+.12,-d+.25,steel);
+      block(-w*.74,-w*.32,0,.85,-d*.2,d*.65,color(0x527465));
+      block(-w*.25,w*.34,0,1.08,-d*.22,d*.72,color(0xa4524b));
+      return;
+    }
+    block(-w+.24,w-.24,.97,1.04,d-.36,d-.20,steel);
+    for (let u=-w+.68;u<w-.39;u+=.97) {
+      block(u-.11,u+.11,.88,1.09,d-.43,d-.31,sockets);
+    }
+    return;
+  }
+  if(prop.kind==='cycle-rails') {
+    const steel=color(0xb4c2bd);
+    for(let i=0;i<5;i++) {
+      const u=w*(i/2-1);
+      for(const v of [-d,d]) block(u-.034,u+.034,0,h-.06,v-.036,v+.036,steel);
+      block(u-.038,u+.038,h-.08,h,-d,d,steel);
+    }
+    return;
+  }
+  if(prop.kind==='vine-arch') {
+    const timber=color(0x605446);
+    for(const u of [-w,w]) block(u-.11,u+.11,0,h-.11,-d,d,timber);
+    block(-w-.18,w+.18,h-.24,h,-d,d,timber);
+    for(let i=0;i<11;i++) {
+      const u=w*(i/5-1);
+      block(u-.17,u+.21,h-.30-(i%3)*.10,h+.04,-d-.055,d+.05,color(i%2 ? 0x695e46 : 0x706449));
+    }
+    return;
+  }
+  if(prop.kind==='inspection-cover') {
+    const polar=(i:number,r:number,z:number)=>at(w*r*Math.cos(i*Math.PI/6),d*r*Math.sin(i*Math.PI/6),z);
+    for(let i=0;i<12;i++) {
+      mesh.quad(polar(i,1,h),polar(i+1,1,h),polar(i+1,.81,h),polar(i,.81,h),tint);
+      mesh.triangle(at(0,0,h+.004),polar(i,.81,h+.004),polar(i+1,.81,h+.004),color(0x535751));
+    }
+    return;
+  }
+  if (prop.kind === 'stone-bollard' || prop.kind === 'garden-lamp') {
+    // Short rings form turned granite and the frosted bowl of a pedestrian lamp.
+    function ring(z: number, radius: number, nextZ: number, nextRadius: number, tone: Color) {
+      const point = (i: number, r: number, level: number) =>
+        at(Math.cos(i*Math.PI/4)*w*r,Math.sin(i*Math.PI/4)*d*r,level*h);
+      for (let i=0;i<8;i++) {
+        mesh.quad(point(i,radius,z),point(i+1,radius,z),point(i+1,nextRadius,nextZ),point(i,nextRadius,nextZ),
+          tone.clone().multiplyScalar(.84+.14*Math.cos(i*Math.PI/4)));
+      }
+    }
+    if (prop.kind === 'stone-bollard') {
+      ring(0,.82,.12,.82,tint);
+      ring(.12,.56,.51,1,tint);
+      ring(.51,1,.84,.81,tint);
+      ring(.84,.81,1,.04,tint);
+    } else {
+      const iron = color(0x465454);
+      ring(0,.33,.08,.25,iron);
+      ring(.08,.21,.85,.15,iron);
+      ring(.85,.16,.96,1,color(0xe7dfbe));
+      ring(.96,1,1,.13,iron);
+    }
+    return;
+  }
+  if (prop.kind === 'parallel-bars') {
+    const post = color(0x516d77), bar = color(0xbac5c1);
+    for (const v of [-d,d]) {
+      for (const u of [-w+.16,w-.16]) {
+        block(u-.05,u+.05,-.2,h,v-.05,v+.05,post);
+      }
+      block(-w,w,h-.034,h+.035,v-.034,v+.034,bar);
+    }
+    return;
+  }
+  if (prop.kind === 'fitness-bars') {
+    const post = prop.tint ? new Color(prop.tint) : color(0x675276);
+    const bar = prop.tint ? color(0xb5c0b4) : color(0xc3aa69);
+    for (const u of [-w,0,w]) {
+      block(u-.06,u+.06,0,h,-.06,.06,post);
+      block(u-.08,u+.08,h-.04,h+.025,-.08,.08,bar);
+    }
+    block(-w,0,h*.78,h*.78+.055,-.035,.035,bar);
+    block(0,w,h*.96,h*.96+.055,-.035,.035,bar);
+    return;
+  }
+  if (prop.kind === 'sorting-bins') {
+    const binColors = [0x607966,0x526572,0x627960];
+    for (let i=0;i<3;i++) {
+      const u = (i-1)*w*.68;
+      block(u-w*.29,u+w*.29,0,h*.85,-d*.84,d*.84,color(binColors[i]));
+      block(u-w*.31,u+w*.31,h*.85,h,-d,d,color(0x3e514c));
+      block(u-w*.15,u+w*.15,h*.43,h*.57,-d*.86,-d*.85,color(0xc8c9b8));
+    }
+    return;
+  }
+  if (prop.kind === 'notice-case') {
+    const frame = color(0x794c45);
+    for (const u of [-.94,0,.94]) block(w*u-.055,w*u+.055,0,h,-.055,.055,frame);
+    block(-w,w,h*.27,h*.94,-d*.6,d*.6,frame);
+    for (const u of [-.5,.5]) {
+      block((u-.46)*w,(u+.46)*w,h*.34,h*.86,-d*.74,-d*.6,color(0xb5aa93));
+      for (const offset of [-.27,0,.27]) block((u+offset-.096)*w,(u+offset+.096)*w,
+        h*.42,h*.75,-d*.82,-d*.74,color(offset===0 ? 0xb5695a : 0xe2d6ba));
+    }
+    block(-w-.08,w+.08,h*.94,h,-d,d,frame);
+    return;
+  }
+  if (prop.kind === 'lantern-post') {
+    const iron=color(0x454b48);
+    block(-w*.65,w*.65,0,.13,-d*.65,d*.65,iron);
+    block(-w*.36,w*.36,.13,h-.64,-d*.36,d*.36,iron);
+    block(-w,w,h-.64,h-.54,-d,d,iron);
+    block(-w*.76,w*.76,h-.54,h-.11,-d*.76,d*.76,color(0xd3d6c4));
+    for(const u of [-.9,.9]) for(const v of [-.9,.9])
+      block(w*(u-.09),w*(u+.09),h-.55,h-.10,d*(v-.09),d*(v+.09),iron);
+    block(-w,w,h-.11,h,-d,d,iron);
+    return;
+  }
+  if (prop.kind === 'streetlight' || prop.kind === 'plaza-light') {
+    const silver = color(0xb6b9ae), light = color(0xe3dfc9);
+    if (prop.kind === 'plaza-light') {
+      block(-.065,.065,0,h-.1,-.065,.065,silver);
+      if(prop.floodlights) {
+        block(-w,w,h-.32,h-.23,-.07,.07,silver);
+        for (const position of [-.7,0,.7]) {
+          const u=w*position;
+          block(u-.24*w,u+.24*w,h-.24,h+.10,-d,d,color(0x515957));
+          block(u-.19*w,u+.19*w,h-.18,h+.04,-d-.02,-d,light);
+        }
+        return;
+      }
+      block(-w,w,h-.22,h,-d,d,color(0x565e5c));
+      block(-w*.86,w*.86,h-.235,h-.219,-d*.81,d*.81,light);
+    } else {
+      block(-w,-w+.15,0,h,-.07,.07,silver);
+      block(-w-.018,-w+.168,.52,h*.4,-.087,.087,color(0x496a87));
+      block(-w,w*.72,h-.11,h,-.063,.063,silver);
+      block(w*.38,w,h-.185,h-.05,-d,d,color(0x555f5e));
+      block(w*.42,w*.97,h-.21,h-.183,-d*.82,d*.82,light);
+      if(prop.lanterns) {
+        for(const z of [h*.51,h*.71]) {
+          block(-w,-w+.83,z+.48,z+.54,-.05,.05,silver);
+          block(-w+.44,-w+.68,z+.25,z+.48,-.035,.035,color(0xad905e));
+          block(-w+.35,-w+.77,z-.14,z+.23,-.17,.17,color(0xae4943));
+          block(-w+.43,-w+.69,z-.22,z+.29,-.14,.14,color(0xc25344));
+          block(-w+.53,-w+.59,z-.34,z-.18,-.05,.05,color(0xc5a353));
+        }
+      }
+    }
+    return;
+  }
+  if (prop.kind === 'plaza-compass') {
+    const paint = groundPainter(mesh,scene.terrain);
+    const slate = color(0x4d5051), rim = color(0x837e72), granite = color(0xb8b3a7);
+    const polar = (radius: number, angle: number): Point => [x + w * radius * Math.cos(angle),y + d * radius * Math.sin(angle)];
+    const sector = (a: number,b: number,lo: number,hi: number,rise: number,tone: Color) =>
+      paint([polar(lo,a),polar(hi,a),polar(hi,b),polar(lo,b)],rise,tone);
+    paint([[x-w*1.11,y-d*1.11],[x+w*1.11,y-d*1.11],[x+w*1.11,y+d*1.11],[x-w*1.11,y+d*1.11]],1.037,color(0xc6c1b4));
+    for (const side of [-1,1]) {
+      for (let i=-4;i<=4;i++) {
+        const inset = i*.249;
+        const square = (a: number,b: number) => paint([[a-.19,b-.21],[a+.19,b-.21],[a+.19,b+.21],[a-.19,b+.21]],1.046,rim);
+        square(x+w*inset,y+side*d*1.084);
+        if (Math.abs(i)<4) square(x+side*w*1.084,y+d*inset);
+      }
+    }
+    const delta = Math.PI / 32;
+    for (let i=0;i<64;i++) {
+      const a=i*delta, b=a+delta;
+      sector(a,b,.951,1,1.11,slate);
+      sector(a+.008,b-.008,.966,.985,1.118,rim);
+      sector(a,b,.709,.733,1.111,slate);
+      sector(a,b,.276,.337,1.112,slate);
+      sector(a,b,.075,.275,1.075,granite);
+      sector(a,b,0,.071,1.11,slate);
+    }
+    for (let i=0;i<8;i++) {
+      const a = i*Math.PI/4;
+      sector(a-.036,a+.036,.315,.728,1.113,slate);
+      for (let mark=0;mark<3;mark++) {
+        const tick = a + .14 + mark * .195;
+        sector(tick-.012,tick+.012,.766,mark===1?.928:.877,1.112,slate);
+      }
+      const center=polar(.538,a+Math.PI/8);
+      const corners = i%2 ? 4 : 12;
+      const grate=Array.from({length:corners},(_,j):Point=>{
+        const angle = j*2*Math.PI/corners+(i%2 ? Math.PI/4 : 0);
+        return [center[0]+.81*Math.cos(angle),center[1]+.81*Math.sin(angle)];
+      });
+      paint(grate,1.112,slate);
+      paint(grate.map(point => interpolate(center,point,.61)),1.117,rim);
+      paint(grate.map(point => interpolate(center,point,.43)),1.12,slate);
+    }
+    for (let i=0;i<12;i++) {
+      const a=i*Math.PI/6;
+      paint([[x,y],polar(.157,a-.23),polar(.252,a-.115),polar(.268,a),polar(.252,a+.115),polar(.157,a+.23)],1.093,tint);
+    }
+    return;
+  }
+  if (prop.kind === 'plaza-star') {
+    const mark = (angle:number, radius:number, raise:number) => {
+      const point: Point = [x+Math.cos(angle)*w*radius,y+Math.sin(angle)*d*radius];
+      return vertex(point,floor === undefined ? groundHeight(scene.terrain,...point)+raise : floor+.021);
+    };
+    const center=mark(0,0,1.11), gold=color(0xc58b72), red=color(0xad4d48);
+    for (let i=0;i<8;i++) {
+      const a=i*Math.PI/4;
+      const left=mark(a-Math.PI/8,.5,1.11),right=mark(a+Math.PI/8,.5,1.11);
+      const outer=mark(a,i%2 ? .92 : 1,1.11);
+      const inner=mark(a,.44,1.11);
+      mesh.triangle(left,outer,inner,red);
+      mesh.triangle(inner,outer,right,tint);
+      for (let k=-2;k<2;k++) {
+        const from=a+k*Math.PI/16, to=from+Math.PI/16;
+        const p=mark(from,.405,1.11),q=mark(to,.405,1.11);
+        mesh.triangle(center,p,q,red);
+        mesh.triangle(inner,p,q,gold);
+        if (k===-2) mesh.triangle(inner,left,p,gold);
+        if (k===1) mesh.triangle(inner,q,right,gold);
+      }
+    }
+    return;
+  }
+  if (prop.kind === 'stone-seat') {
+    for (const leg of [-w*.62,w*.62]) block(leg-w*.12,leg+w*.12,0,h*.66,-d*.82,d*.82,tint);
+    block(-w,w,h*.65,h,-d,d,tint);
+    return;
+  }
+  if (prop.kind === 'bench') {
+    const iron = color(0x565851), wood = color(0x765e4e);
+    for (const leg of [-w*.66,w*.66]) {
+      block(leg-.07,leg+.07,0,h*.48,-d*.68,d*.74,iron);
+      block(leg-.06,leg+.06,h*.43,h,-d,-d*.71,iron);
+    }
+    for (const position of [-.56,-.19,.19,.56]) block(-w,w,h*.47,h*.54,(position-.15)*d,(position+.15)*d,wood);
+    for (const rise of [.69,.82,.95]) block(-w,w,(rise-.045)*h,(rise+.04)*h,-d,-d*.75,wood);
+    return;
+  }
+  if (prop.kind === 'pergola') {
+    const stem = prop.tint ? new Color(prop.tint) : color(0xb5a793), trellis = color(0x81745f);
+    const foliage = [0x62764a,0x73824c,0x778348].map(color);
+    for (const side of [-1,1]) {
+      const u=side*(w-.18);
+      for (const v of [-.92,-.31,.31,.92]) block(u-.13,u+.13,0,h-.15,v*d-.13,v*d+.13,stem);
+      block(u-.09,u+.09,h-.26,h-.12,-d,d,trellis);
+    }
+    for (let i=0;i<13;i++) {
+      const v=-d+2*d*i/12;
+      block(-w,w,h-.13,h-.015,v-.066,v+.066,trellis);
+      if (i%4===3) continue;
+      const u=i%3===0 ? -w+.17 : 0;
+      block(u-w*.66,u+w*.66,h-.025,h+.08+(i%3)*.07,v-.26,v+.32,foliage[i%3]);
+    }
+    return;
+  }
+  if (prop.kind === 'stand-bench') {
+    block(-w,w,0,h*.46,-d,d,color(0x786559));
+    block(-w,w,h*.46,h,-d*.16,d,color(0x68574c));
+    return;
+  }
+  if (prop.kind === 'stand-canopy') {
+    const post=color(0x74797b), cover=color(0xebe6d8);
+    block(-w,w,0,h*.66,d*.91,d,color(0x698da0));
+    for (let i=0;i<=3;i++) {
+      const u=w*(2*i/3-1);
+      for (const v of [-d+.12,d-.12]) block(u-.075,u+.075,0,h*.79,v-.075,v+.075,post);
+      if (i===3) break;
+      const end=u+2*w/3, crest=at((u+end)/2,0,h);
+      const rim=[at(u,-d,h*.76),at(end,-d,h*.76),at(end,d,h*.76),at(u,d,h*.76)];
+      for (let edge=0;edge<4;edge++) {
+        const a=rim[edge],b=rim[(edge+1)%4];
+        mesh.triangle(a,b,crest,cover);
+        mesh.triangle(b,a,crest,color(0xb7b5ae));
+      }
+    }
+    return;
+  }
+  if (prop.kind === 'pavilion') {
+    block(-w,w,0,.15,-d,d,color(0x988479));
+    block(-w+.16,w-.16,.15,.32,-d+.16,d-.16,tint);
+    for (const u of [-w+.44,w-.44]) block(u-.15,u+.15,.72,.84,-d+.4,d-.4,tint);
+    for (const u of [-w+.3,w-.3]) for (const v of [-d+.3,d-.3]) {
+      block(u-.11,u+.11,.32,h*.76,v-.11,v+.11,tint);
+    }
+    const roof = color(0x765442), eaves = h*.78;
+    block(-w,w,eaves-.16,eaves,-d,d,tint);
+    const corners = [at(-w,-d,eaves),at(w,-d,eaves),at(w,d,eaves),at(-w,d,eaves)];
+    for (let i=0;i<4;i++) mesh.triangle(corners[i],corners[(i+1)%4],at(0,0,h),roof);
+    block(-.1,.1,h-.05,h+.16,-.1,.1,tint);
+    return;
+  }
+  if (prop.kind === 'parcel-lockers') {
+    block(-w,w,0,h,-d,d,tint);
+    const columns = Math.max(1,Math.round(prop.width/.36));
+    const pitch = prop.width/columns;
+    for (let column=0;column<columns;column++) {
+      const u=-w+pitch*column;
+      for (let row=0;row<4;row++) {
+        const z=h*(.075+row*.216);
+        block(u+.014,u+pitch-.014,z,z+h*.2,-d-.025,-d,color(row%3 ? 0xc2c1b7 : 0x9ea79f));
+      }
+    }
+    return;
+  }
+  if (prop.kind === 'gate-pier') {
+    block(-w,w,0,h*.13,-d,d,color(0xb7b2a9));
+    block(-w*.83,w*.83,h*.13,h*.91,-d*.85,d*.85,tint);
+    block(-w,w,h*.91,h,-d,d,color(0xc5c0b4));
+    return;
+  }
+  if (prop.kind === 'flagpole') {
+    block(-w,w,.82,1.39,-d,d,color(0x9b6358));
+    block(-w*.81,w*.81,1.39,1.58,-d*.82,d*.82,color(0xb38170));
+    block(-.105,.105,1.58,h,-.105,.105,color(0x687277));
+    const red = tint;
+    mesh.quad(at(.064,0,h-.24),at(2.65,-.35,h-.34),at(2.65,-.35,h-1.93),at(.064,0,h-1.9),red);
+    return;
+  }
+  if (prop.kind === 'figure' || prop.kind === 'seated-figure') {
+    const seated = prop.kind === 'seated-figure';
+    const plinth = prop.plinthHeight ?? h*(seated ? .34 : .26);
+    block(-w,w,0,plinth,-d,d,color(0x4c504d));
+    block(-w*.91,w*.91,plinth,plinth+.055,-d*.91,d*.91,color(0x666863));
+    const unit=(h-plinth)/(seated ? 2.12 : 2.56);
+    avatarParts.forEach(({size:[a,b,c],center:[x,y,z]},i) => {
+      const leg=i===3 || i===4;
+      const height=seated && !leg ? y-(i<2 ? .45 : .20) : y;
+      const horizontal=seated && leg;
+      const shift=horizontal?-.22:z;
+      const base=plinth+(height-(horizontal?c:b)/2)*unit;
+      const front=(shift-(horizontal?b:c)/2)*unit;
+      block((x-a/2)*unit,(x+a/2)*unit,Math.max(plinth,base),base+(horizontal?c:b)*unit,
+        front,front+(horizontal?b:c)*unit,tint.clone().multiplyScalar(i===1?.84:i>=3?.90:1));
+    });
+    return;
+  }
+  if (prop.kind === 'bleachers') {
+    for (let i=0;i<5;i++) {
+      const front=-d+2*d*i/5, rise=(i+1)*h/5;
+      block(-w,w,0,rise,front,front+2*d/5,color(0xa8a299));
+      block(-w*.95,w*.95,rise,rise+.12,front+d*.20,front+d*.33,tint);
+    }
+    return;
+  }
+  if (prop.kind === 'road-sign') {
+    for (const u of [-w*.8,w*.8]) block(u-.035,u+.035,0,h,-.042,.042,color(0x60645c));
+    block(-w,w,h*.54,h,-d,d,tint);
+    return;
+  }
+  if (prop.kind === 'loop') {
+    block(-w*.64,w*.64,0,h*.16,-d,d,color(0x92928c));
+    for (const [tilt,tone] of [[-.65,0xce8c2a],[.65,0x9b4654]] as const) {
+      const knot=(i:number,inset:number,edge:number)=>{
+        const t=i*Math.PI/6, u=Math.cos(t)*w*inset, z=Math.sin(t)*h*.37*inset;
+        return at(u*Math.cos(tilt)-z*Math.sin(tilt),edge*d*.21+tilt*d*.2,h*.56+u*Math.sin(tilt)+z*Math.cos(tilt));
+      };
+      for (let i=0;i<12;i++) {
+        for (const side of [-1,1]) mesh.quad(knot(i,1,side),knot(i+1,1,side),
+          knot(i+1,.72,side),knot(i,.72,side),color(tone));
+        for (const radius of [.72,1]) mesh.quad(knot(i,radius,-1),knot(i+1,radius,-1),
+          knot(i+1,radius,1),knot(i,radius,1),color(tone).multiplyScalar(.81));
+      }
+    }
+    return;
+  }
+  if (prop.kind === 'quotation') {
+    const pale = color(0xd7c7af), red = color(0x915a50);
+    block(-w,w,0,h*.17,-d,d,color(0xb6a895));
+    block(-w,w,h*.17,h*.89,-d*.22,d,color(0x585752));
+    block(-w,w,h*.85,h,-d,d,pale);
+    block(-w,-w*.89,h*.17,h*.85,-d,d,pale);
+    block(w*.89,w,h*.17,h*.85,-d,d,pale);
+    block(-w*.89,w*.89,h*.78,h*.86,-d*.83,-d*.2,red);
+    block(-w*.85,w*.85,h*.25,h*.78,-d*.79,-d*.28,color(0xad9f8e));
+    return;
+  }
+  if (prop.kind === 'timber-hut') {
+    const wall=color(0x79584c), roof=color(0x80564f);
+    block(-w,w,-.65,h*.21,-d,d,color(0xdddad0));
+    block(-w,w,h*.21,h*.85,-d,d,wall);
+    for (const side of [-1,1]) {
+      mesh.quad(at(-w-.2,side*(d+.22),h*.84),at(w+.2,side*(d+.22),h*.84),
+        at(w+.2,0,h),at(-w-.2,0,h),roof.clone().multiplyScalar(side>0 ? .89 : 1));
+      mesh.triangle(at(side*w,-d,h*.85),at(side*w,d,h*.85),at(side*w,0,h),wall);
+    }
+    return;
+  }
+  if (prop.kind === 'glass-kiosk' || prop.kind === 'utility-room') {
+    const glass = prop.kind === 'glass-kiosk';
+    block(-w,w,glass ? 0 : -h*.55,h*.92,-d,d,color(glass ? 0x657e7a : 0xb28d73));
+    block(-w*1.05,w*1.05,h*.89,h,-d*1.09,d*1.09,color(0x5d6057));
+    if (glass) {
+      for (const u of [-w*.66,0,w*.66]) {
+        block(u-w*.034,u+w*.034,h*.12,h*.9,-d-.041,-d,color(0x434d49));
+      }
+      block(-w,w,h*.1,h*.21,-d-.028,-d,color(0x777970));
+    }
+    return;
+  }
+  if (prop.kind === 'motto' || prop.kind === 'tablet') {
+    block(-w*1.08,w*1.08,0,h*0.15,-d*1.15,d*1.15,color(0x908980));
+    block(-w,w,h*0.14,h,-d,d,tint);
+    return;
+  }
+  if (prop.kind === 'pierced-stone') {
+    block(-w,w,0,h*.13,-d,d,color(0x797771));
+    // Matching rings form the irregular opening and its recessed stone reveal.
+    const outline: Point[] = [[-.90,.13],[.84,.13],[.75,.40],[.96,.65],[.79,.93],[.14,1],[-.70,.96],[-.99,.67]];
+    const hole: Point[] = [[-.53,.49],[.34,.48],[.52,.54],[.55,.65],[.37,.70],[.04,.68],[-.43,.73],[-.63,.62]];
+    for (let i=0;i<outline.length;i++) {
+      const j=(i+1)%outline.length;
+      const corner=(p:Point,depth:number) => at(p[0]*w,depth*d,p[1]*h);
+      const a=outline[i], b=outline[j], c=hole[j], e=hole[i];
+      const face=tint.clone().multiplyScalar(.9+.035*(i%3));
+      mesh.quad(corner(a,-.72),corner(b,-.72),corner(c,-.72),corner(e,-.72),face);
+      mesh.quad(corner(b,.72),corner(a,.72),corner(e,.72),corner(c,.72),face);
+      mesh.quad(corner(a,.72),corner(b,.72),corner(b,-.72),corner(a,-.72),tint);
+      mesh.quad(corner(e,-.72),corner(c,-.72),corner(c,.72),corner(e,.72),tint.clone().multiplyScalar(.72));
+    }
+    return;
+  }
+  if (prop.kind === 'granite' || prop.kind === 'bust') {
+    if (prop.kind === 'granite' && prop.inscription) {
+      const silhouette: Point[] = [[-.83,0],[.87,0],[1,.19],[.87,.53],[.58,.84],
+        [.14,1],[-.33,.95],[-.74,.68],[-.97,.31]];
+      const face = -.78*d;
+      const front = (u: number,z: number) => at(u*w*.87,face,z*h*.94+.018);
+      const center = front(0,.48);
+      for (let i=0;i<silhouette.length;i++) {
+        const [u,z] = silhouette[i], [v,t] = silhouette[(i+1)%silhouette.length];
+        const a = front(u,z), b = front(v,t);
+        const rear = at(u*w,d*.64,z*h), next = at(v*w,d*.64,t*h);
+        mesh.triangle(center,a,b,tint);
+        mesh.quad(a,rear,next,b,tint.clone().multiplyScalar(.76+.054*(i%4)));
+        mesh.triangle(at(0,d*.64,h*.46),next,rear,tint.clone().multiplyScalar(.84));
+      }
+      const offset = -face+.007;
+      return signMesh({at:[x+offset*s,y-offset*c],elevation:h*.51,size:[prop.width*.22,h*.74],
+        text:prop.inscription,bearing:prop.bearing,ink:'#a54238',vertical:true},base);
+    }
+    const foot = boxRing([0,0,w*2,d*2]).slice(0,-1);
+    const bottom = prop.kind === 'bust' ? h*0.45 : 0;
+    if (bottom) block(-w,w,0,bottom,-d,d,color(0xa39c8b));
+    const waist = foot.flatMap(([u,v],i): Point[] => {
+      const next = foot[(i+1)%foot.length];
+      return [[u*0.72,v*0.72],interpolate([u,v],next,0.55)];
+    });
+    const chin = waist.map(([u,v],i) => at(u,v,bottom+(h-bottom)*(0.32+(i%3)*0.085)));
+    const crown = waist.map(([u,v],i) => at(u*0.60+w*0.11,v*0.56,h*(0.81+(i%4)*0.047)));
+    for (let i = 0; i < waist.length; i++) {
+      const j = (i+1)%waist.length;
+      const shade = tint.clone().multiplyScalar(0.76+i%4*0.064);
+      mesh.quad(at(waist[i][0]*0.84,waist[i][1]*0.84,bottom),at(waist[j][0]*0.84,waist[j][1]*0.84,bottom),chin[j],chin[i],shade);
+      mesh.quad(chin[i],chin[j],crown[j],crown[i],tint.clone().multiplyScalar(0.94+i%4*0.063));
+      mesh.triangle(crown[i],crown[j],at(w*0.13,0,h),tint);
+    }
+    return;
+  }
+  if (prop.kind === 'hang') {
+    block(-w*1.04,w*1.04,0,.16,-d*1.04,d*1.04,color(0x626267));
+    block(-w,w,.16,.96,-d,d,color(0x3e4040));
+    const red = color(0xa82939);
+    const curves = [
+      [[-.22,.12,.27],[-.64,.28,.23],[-.72,.48,.19],[-.59,.64,.15],[-.31,.77,.12],[.01,.86,.078],[.33,.93,.046],[.56,1,.01]],
+      [[-.2,.10,.29],[.37,.19,.25],[.58,.34,.21],[.42,.51,.15],[.12,.68,.092],[-.26,.83,.012]],
+      [[.02,.11,.16],[.47,.25,.14],[.72,.44,.12],[.68,.56,.09],[.55,.69,.015]],
+    ];
+    curves.forEach((curve,side) => {
+      const face = (i: number, edge: number, thickness: number) => {
+        const [u,z,radius] = curve[i];
+        const offset = [-.24,.24,.46][side];
+        return at((u + edge*radius)*w,thickness*d*((side === 2 ? .49 : .68)-z*.36)+offset*d,z*h);
+      };
+      for (let i = 1; i < curve.length; i++) {
+        for (const back of [-1,1]) mesh.quad(face(i-1,-1,back),face(i-1,1,back),face(i,1,back),face(i,-1,back),
+          red.clone().multiplyScalar(back < 0 ? 1.07 : 0.82));
+        for (const edge of [-1,1]) mesh.quad(face(i-1,edge,-1),face(i,edge,-1),face(i,edge,1),face(i-1,edge,1),
+          red.clone().multiplyScalar(edge < 0 ? 0.68 : 1.24));
+      }
+    });
+    return;
+  }
+  const frame = color(prop.kind === 'display' ? 0x393f47 : 0x404a47);
+  for (const sign of [-1,1]) {
+    const leg = sign*w*0.89;
+    block(leg-0.13,leg+0.13,0,h,-d,d,frame);
+  }
+  const bottom = prop.kind === 'display' ? h*0.47 : h*0.25;
+  block(-w,w,bottom,h,-d,d,frame);
+  if (prop.kind === 'display') {
+    block(-w*0.94,w*0.94,bottom+h*.05,h*.96,-d-.018,-d,color(0x29313b));
+    return;
+  }
+  block(-w*0.92,w*0.92,bottom+h*.045,h*.77,-d-.02,-d,color(0x447497));
+  block(-w*0.92,w*0.92,h*.83,h*.96,-d-.02,-d,color(0xd8d4bf));
+}
+
+function mapBoardFace(scene:CampusScene,board:CampusFixture,floor:number) {
+  const canvas=document.createElement('canvas'), map=document.createElement('canvas');
+  canvas.width=512; canvas.height=212; map.width=224; map.height=174;
+  makeMinimap(map,scene)(board.at);
+  const ctx=canvas.getContext('2d')!;
+  ctx.fillStyle='#44769a'; ctx.fillRect(0,0,512,212);
+  ctx.drawImage(map,9,30);
+  ctx.fillStyle='#f0ead5'; ctx.font='bold 17px sans-serif';
+  ctx.fillText('山东大学威海校区示意图',12,22);
+  ctx.font='13px sans-serif';
+  const names=['主楼','知行楼','学思楼','闻天楼','文学楼','电子楼','文心湖','泰园餐厅','南校门','体育馆','田径场','大学生活动中心'];
+  names.forEach((name,i)=>ctx.fillText(String(i+1).padStart(2,'0')+'  '+name,242+Math.floor(i/6)*130,50+(i%6)*27));
+  const texture=new CanvasTexture(canvas);
+  texture.colorSpace=SRGBColorSpace; texture.magFilter=NearestFilter;
+  const face=new Mesh(new PlaneGeometry(board.width*.915,board.height*.466),new MeshBasicMaterial({map:texture}));
+  const [x,y]=board.at, angle=(board.bearing ?? 0)*Math.PI/180, depth=board.depth*.5+.033;
+  face.position.set(x+Math.sin(angle)*depth,floor+board.height*.533,-y+Math.cos(angle)*depth);
+  face.rotation.y=angle;
+  return face;
+}
+
+function signMesh(sign: CampusSign, base: number) {
+  const [width,height] = sign.size;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(width*48);
+  canvas.height = Math.round(height*48);
+  const ctx = canvas.getContext('2d')!;
+  if (sign.backing) {
+    ctx.fillStyle = sign.backing;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+  }
+  const lines = sign.vertical ? [...sign.text] : [sign.text];
+  const lineHeight = canvas.height/lines.length;
+  ctx.font = `bold ${Math.floor(lineHeight*.76)}px KaiTi, SimSun, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = sign.ink;
+  lines.forEach((line,i) => ctx.fillText(line,canvas.width/2,(i+.5)*lineHeight,canvas.width*.96));
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.magFilter = NearestFilter;
+  if (sign.artwork === 'sdu-name') {
+    const artwork = new Image();
+    artwork.onload = () => {
+      const scale = Math.min(canvas.width*.964/artwork.width,canvas.height*.92/artwork.height);
+      const w = artwork.width*scale, h = artwork.height*scale;
+      ctx.fillStyle = sign.backing ?? '#fff';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(artwork,(canvas.width-w)/2,(canvas.height-h)/2,w,h);
+      texture.needsUpdate = true;
+    };
+    artwork.src = sduSign;
+  }
+  const [x,y] = sign.at;
+  const signFace = new Mesh(new PlaneGeometry(width,height),new MeshBasicMaterial({map:texture,alphaTest:.36}));
+  signFace.position.set(x,base+sign.elevation,-y);
+  signFace.rotation.y = (sign.bearing ?? 0)*Math.PI/180;
+  return signFace;
+}
+
+export function createFixtures(scene: CampusScene) {
+  const mesh = new MeshBuilder();
+  const elevation=createPavedElevation(scene);
+  const inscriptions = (scene.fixtures ?? []).flatMap(prop => {
+    const lettering = fixture(mesh,scene,prop,elevation);
+    return lettering ? [lettering] : [];
+  });
+  const group = mesh.chunked();
+  for (const inscription of inscriptions) group.add(inscription);
+  for(const board of scene.fixtures ?? []) if(board.kind==='map-board') group.add(mapBoardFace(scene,board,elevation(board.at,.12,board.rise)));
+  for (const sign of scene.signs ?? []) {
+    const building = sign.buildingId && scene.buildings.find(({id}) => id === sign.buildingId);
+    group.add(signMesh(sign,building ? building.base : groundHeight(scene.terrain,...sign.at)));
+  }
+  return group;
+}

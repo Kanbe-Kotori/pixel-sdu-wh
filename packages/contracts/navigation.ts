@@ -134,7 +134,15 @@ export function canMoveBetween(before:Point, after:Point, travel:TravelMode, yaw
   return moveHeight(before,after,travel,yaw,walkable,elevation)!==undefined;
 }
 
-export function createWalkElevation(scene: CampusScene) {
+// Keep the lower passage when a bridge overlaps it. Teleports without a
+// previous floor land on the lower level, walking follows the nearest deck.
+export interface WalkSurface {
+  kind: 'terrain' | 'paving' | 'site' | 'step' | 'deck';
+  height: number;
+  buildingId?: string;
+}
+
+export function createSurfaceQuery(scene: CampusScene) {
   const siteHeight = createSiteElevation(scene);
   const paths = (scene.streets?.surfaces ?? []).filter(surface => surface.walkable)
     .sort((a,b) => b.rise-a.rise);
@@ -142,20 +150,45 @@ export function createWalkElevation(scene: CampusScene) {
     : (building.model?.volumes ?? []).filter((volume) => volume.walkableTop)
       .map((volume) => ({
         polygons:Array.isArray(volume.walkableTop) ? [[volume.walkableTop]] : volumePolygons(building,volume),
+        buildingId:building.id,
         height:building.base+volume.top*modelScale(building),
         deck:volume.elevatedDeck,
       })));
-  return (point: Point, previousHeight?:number) => {
-    const path = paths.find(({outline}) => insideRing(point,outline));
-    let height = siteHeight(point) ?? groundHeight(scene.terrain,...point) + (path?.rise ?? .96);
-    let deckHeight: number | undefined;
+  return (point:Point):WalkSurface[] => {
+    const site = siteHeight(point);
+    const path = site === undefined ? paths.find(({outline})=>insideRing(point,outline)) : undefined;
+    let floor:WalkSurface = {
+      kind: site !== undefined ? 'site' : path ? 'paving' : 'terrain',
+      height: site ?? groundHeight(scene.terrain,...point) + (path?.rise ?? .96),
+    };
+    const decks:WalkSurface[] = [];
     for (const step of steps) {
-      if (step.height<=height || !step.polygons.some((polygon) => inside(point,polygon))) continue;
-      if (!step.deck) height=step.height;
-      else if (previousHeight!==undefined && (deckHeight===undefined ||
-          Math.abs(step.height-previousHeight)<Math.abs(deckHeight-previousHeight))) deckHeight=step.height;
+      if (step.height<=floor.height || !step.polygons.some(polygon=>inside(point,polygon))) continue;
+      const {height, buildingId} = step;
+      if (step.deck) decks.push({kind:'deck',height,buildingId});
+      else floor = {kind:'step',height,buildingId};
     }
-    if (deckHeight!==undefined && previousHeight!==undefined && Math.abs(deckHeight-previousHeight)<Math.abs(height-previousHeight)) return deckHeight;
+    // Adjacent slabs can share a landing. Ignore sub-millimetre rounding
+    // differences when a model height is reconstructed from base + offset.
+    const layers=[floor];
+    for (const deck of decks) {
+      if (deck.height>floor.height && layers.every(layer=>Math.abs(layer.height-deck.height)>.001)) layers.push(deck);
+    }
+    return layers;
+  };
+}
+
+export function createWalkElevation(scene: CampusScene) {
+  const surfaces = createSurfaceQuery(scene);
+  return (point: Point, previousHeight?:number) => {
+    const layers = surfaces(point);
+    let height = layers[0].height;
+    if (previousHeight !== undefined) {
+      for (let i=1;i<layers.length;i++) {
+        const next = layers[i].height;
+        if (Math.abs(next-previousHeight)<Math.abs(height-previousHeight)) height=next;
+      }
+    }
     return height;
   };
 }

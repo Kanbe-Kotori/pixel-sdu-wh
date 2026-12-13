@@ -1,11 +1,15 @@
+import {climate,type SeasonChange} from './environment/seasons';
 import * as THREE from 'three';
 import {modelScale,volumePolygons} from '../../../packages/contracts/architecture';
 import type {CampusScene,Point,Polygon} from '../../../packages/contracts/scene';
 import {bounds} from './site-paving';
+import {radialStone} from './environment/paving';
+
+export interface Canopy {point:Point; size:number; deciduous:boolean}
 
 // The camera can move down to paving level. Bake occlusion into the receiving
 // material so it follows the same surface as the grass, kerbs and road markings.
-export function shadeGround(scene:CampusScene,ground:THREE.Object3D[],sun:THREE.Vector3) {
+export function shadeGround(scene:CampusScene,ground:THREE.Object3D[],sun:THREE.Vector3,canopies:Canopy[]):SeasonChange {
   const casters=scene.buildings.filter(building=>building.campus && building.status!=='demolished' && !building.duplicateOf);
   if (!casters.length) return () => {};
   const limits=bounds(casters.flatMap(building=>building.polygons.flatMap(polygon=>polygon[0])));
@@ -20,7 +24,7 @@ export function shadeGround(scene:CampusScene,ground:THREE.Object3D[],sun:THREE.
   const ctx=canvas.getContext('2d',{willReadFrequently:true})!;
   ctx.fillStyle='#fff';
   ctx.fillRect(0,0,canvas.width,canvas.height);
-  ctx.fillStyle='#a9a9a9';
+  ctx.fillStyle='#868686';
   const pixel=([x,y]:Point,h:number):Point=>[(x+h*east-left)*scale,(top-y-h*north)*scale];
   const ring=(points:Point[])=>{
     ctx.moveTo(...points[0]);
@@ -46,18 +50,42 @@ export function shadeGround(scene:CampusScene,ground:THREE.Object3D[],sun:THREE.
       }
     } else for (const polygon of building.polygons) cast(polygon,0,building.height);
   }
-  const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+  // One AO texture for all receiving surfaces. Trees are projected along
+  // the same sunlight vector, including where a crown crosses a kerb.
+  const buildings=ctx.getImageData(0,0,canvas.width,canvas.height);
   const levels=new Uint8Array(canvas.width*canvas.height);
-  for (let i=0;i<levels.length;i++) levels[i]=rgba[i*4];
   const texture=new THREE.DataTexture(levels,canvas.width,canvas.height,THREE.RedFormat);
   texture.channel=1;
   texture.magFilter=texture.minFilter=THREE.LinearFilter;
   texture.unpackAlignment=1;
-  texture.needsUpdate=true;
+  let bare:boolean|undefined;
+  function bake(winter:boolean) {
+    if (bare===winter) return;
+    bare=winter;
+    ctx.putImageData(buildings,0,0);
+    ctx.fillStyle='#a2a2a2';
+    ctx.globalCompositeOperation='darken';
+    ctx.beginPath();
+    for (const {point,size,deciduous} of canopies) {
+      if (winter && deciduous) continue;
+      const [x,y]=pixel(point,size*1.7);
+      const r=size*scale*(deciduous ? 1 : .81);
+      ctx.moveTo(x+r,y);
+      for(let j=1;j<=9;j++) {
+        const a=j*2*Math.PI/9;
+        ctx.lineTo(x+r*(Math.cos(a)-.22*Math.sin(a)),y+r*Math.sin(a)*.94);
+      }
+      ctx.closePath();
+    }
+    ctx.fill();
+    const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    for(let i=0;i<levels.length;i++) levels[i]=rgba[4*i];
+    texture.needsUpdate=true;
+  }
 
   const receivers:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>[]=[];
   for (const group of ground) group.traverse(object=>{
-    if (!(object instanceof THREE.Mesh) || !(object.material instanceof THREE.MeshBasicMaterial)) return;
+    if (object.name==='lake' || !(object instanceof THREE.Mesh) || !(object.material instanceof THREE.MeshBasicMaterial)) return;
     const geometry=object.geometry, pos=geometry.getAttribute('position');
     // Ground builders emit campus coordinates directly into their vertices.
     const uv=new Float32Array(pos.count*2);
@@ -68,24 +96,51 @@ export function shadeGround(scene:CampusScene,ground:THREE.Object3D[],sun:THREE.
     geometry.setAttribute('uv1',new THREE.BufferAttribute(uv,2));
     receivers.push(object);
   });
-  // Summer and winter swap some paving materials. The source materials are
-  // also used by walls, so only their ground instances receive the texture.
   const materials=new Map<THREE.MeshBasicMaterial,THREE.MeshBasicMaterial>();
-  const apply=()=>{
-    for (const [source,shaded] of materials) shaded.map=source.map;
-    for (const mesh of receivers) {
-      const original=mesh.material;
-      if (original.aoMap===texture) continue;
-      let shaded=materials.get(original);
-      if (!shaded) {
-        shaded=original.clone();
-        shaded.aoMap=texture;
-        materials.set(original,shaded);
-      }
-      shaded.map=original.map;
-      mesh.material=shaded;
+  const lawn={value:new THREE.Color()}, snow={value:0};
+  for (const mesh of receivers) {
+    const source=mesh.material;
+    let material=materials.get(source);
+    if (!material) {
+      material=source.clone();
+      material.aoMap=texture;
+      const cover=material.name==='land-cover';
+      const radial=material.name==='radial-stone';
+      material.customProgramCacheKey=()=>cover ? 'cover' : radial ? 'radial-stone' : 'paved';
+      material.onBeforeCompile=shader=>{
+        if(radial) radialStone(shader);
+        if(cover) {
+          Object.assign(shader.uniforms,{lawn,snow,sunDirection:{value:sun.clone().normalize()}});
+          shader.vertexShader='varying vec3 gradePoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+            #include <begin_vertex>
+            gradePoint=position;
+          `);
+          shader.fragmentShader='varying vec3 gradePoint; uniform vec3 sunDirection; uniform vec3 lawn; uniform float snow;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+            float mask=texture2D(map,vMapUv).r;
+            vec2 cell=floor(vMapUv*vec2(3100.,2650.));
+            float grain=fract(dot(fract(cell*.1031),vec2(17.3,57.7)));
+            float planted=smoothstep(.43,.57,mask);
+            vec3 base=mix(vec3(.504,.49,.447),vec3(.649,.706,.769),snow*.85);
+            // Match the triangulated hillside, including cuts along terraces.
+            vec3 face=normalize(cross(dFdx(gradePoint),dFdy(gradePoint)));
+            float exposure=dot(face*sign(face.y),sunDirection)-sunDirection.y;
+            vec3 slope=mix(base,lawn,planted);
+            slope*=1.+clamp(.64*exposure,-.32,.16);
+            diffuseColor.rgb=slope*(.95+grain*.10);
+          `);
+        }
+        shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',`
+          #include <aomap_fragment>
+          reflectedLight.indirectDiffuse*=mix(vec3(.71,.93,1.28),vec3(1.04,1.045,1.048),ambientOcclusion);
+        `);
+      };
+      materials.set(source,material);
     }
+    mesh.material=material;
+  }
+  return season=>{
+    bake(season==='winter');
+    lawn.value.setHex(climate[season].lawn);
+    snow.value=climate[season].snow;
   };
-  apply();
-  return apply;
 }

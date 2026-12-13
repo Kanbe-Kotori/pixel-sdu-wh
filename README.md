@@ -2,7 +2,7 @@
 
 一个由学生维护的山东大学（威海）三维像素校园。你可以在校园里步行，找到熟悉的建筑、地标和运动场，也能从导览快速前往已配置的地点。项目仍是粗模先行版，建筑精度和交互还在迭代。灵感来自 [HiBUAA](https://hibuaa.com/)。
 
-地图右侧的小地图下方可以切换「夏天」和「冬天」。落叶树、草地和花坛随季节变化，松树等常绿植物全年保留树冠。
+在右上角小地图下方选择「春」「夏」「秋」「冬」。初次打开时是夏天。浏览器允许本地存储时，下次打开会保留你的选择。春天有新叶，秋天的树冠逐渐转黄、转红，冬天可看屋顶、草地和松树上的积雪。四季共用同一张可通行地图。
 
 建筑立面以现场照片、航拍与学校公开影像校准。选定立面的窗洞几何使用 Campus Open Suite 进行离线比对，由本项目以低面数和顶点色重新实现。Copyright © 2026 Campus Open Suite 发起人及核心维护团队。[Campus Open Suite](https://github.com/chuqidai-dev/campus-open-suite) · [上游许可](https://github.com/chuqidai-dev/campus-open-suite/blob/main/LICENSE)
 
@@ -87,6 +87,23 @@ npm.cmd run export:online
 ```powershell
 npm.cmd run export:full
 ```
+
+## 验证地图
+
+先在项目根目录完成安装，按下面的顺序运行。浏览器测试会打开无界面的 Chrome。若脚本找不到浏览器，可用环境变量 `CAMPUS_CHROME` 指定可执行文件路径。
+
+```powershell
+npm.cmd run test:geo
+npm.cmd run build
+npm.cmd run test:spatial
+npm.cmd run test:api
+npm.cmd run test:browser
+npm.cmd run test:community
+```
+
+`test:spatial` 读取刚编译的场景，检查楼梯两端、逐级标高、桥上桥下和往返路线。修改建模数据后可先运行 `npm.cmd run compile:scene`，再单独运行这项检查。校内高程结合地形栅格、照片和人工估计，用于游览与碰撞判断。个别平台和台阶仍待实测。
+
+调试在线构建时可设置 `$env:CAMPUS_DEBUG_MAPS='1'`，随后运行 `npm.cmd run build`。生成的 `.map` 文件只供本地排查问题，发布前请清除该变量并重新构建。离线地图始终打包成单个 HTML。
 
 ## 发布和参与
 

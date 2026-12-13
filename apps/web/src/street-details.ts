@@ -1,3 +1,4 @@
+import type {SeasonChange} from './environment/seasons';
 import * as THREE from 'three';
 import {siteGroundPainter} from './site-paving';
 import {pedestrianPaint,roadsideIntervals} from './road-layout';
@@ -16,7 +17,7 @@ const finishes: Record<Material, {tones: string[]; seam: string; cell: number; p
   dormant: {tones: ['#aa966c','#ae9a6d','#9f8f64','#b19d72'], seam: '#aa966c', cell: 8, period: 4.8},
   clinker: {tones: ['#69665e','#726d64','#6d6961','#756e65'], seam: '#58574f', cell: 8, period: 1.8},
   'grass-pavers': {tones:['#969779','#858b65','#969069','#8b855e'],seam:'#a9a491',cell:8,period:1.85},
-  stone: {tones: ['#bdb8ad','#b0aca3','#b8b5ab','#b3afa6'], seam: '#9e9a90', cell: 16, period: 2.9},
+  stone: {tones: ['#d4cabe','#c1b8ac','#cec7bb','#c8bfb3'], seam: '#afa699', cell: 16, period: 2.9},
   concrete: {tones:['#aba599','#a9a396','#ada79b','#aaa49a'],seam:'#969084',cell:32,period:10},
   granite: {tones:['#a29e94','#a5a197','#a39f96','#9f9b92'],seam:'#939087',cell:16,period:3},
   'white-pavers': {tones:['#ccc5b3','#c3bdad','#d0c9b8','#c8c1af'],seam:'#77776c',cell:8,period:1.36},
@@ -105,12 +106,20 @@ function pavingMaterial(kind: Material, palette = kind) {
   return new THREE.MeshBasicMaterial({map: texture, side: THREE.DoubleSide});
 }
 
-export function texturedPaving(mesh: MeshBuilder, kind: Material, seasonal?: ((winter: boolean) => void)[]) {
+export function texturedPaving(mesh: MeshBuilder, kind: Material, seasonal?: SeasonChange[]) {
   const summer = pavingMaterial(kind,kind === 'dormant' && seasonal ? 'turf' : kind);
   const surface = mesh.mesh(summer);
   if (seasonal && (kind === 'turf' || kind === 'planting' || kind === 'dormant' || kind === 'ornamental-grass')) {
-    const dormant = pavingMaterial(kind,kind === 'planting' ? 'mulch' : 'dormant');
-    seasonal.push(winter => { surface.material = winter ? dormant : summer; });
+    const base=new THREE.Color(finishes[kind==='dormant' ? 'turf' : kind].tones[0]);
+    seasonal.push(season=>{
+      const tint = season==='winter' ? 0xe3edf6 : season==='spring' ? 0x98c85b
+        : season==='autumn' ? 0xc6a45d : 0x78ae56;
+      if (kind==='ornamental-grass' && season!=='winter') surface.material.color.setHex(0xffffff);
+      else {
+        const c=surface.material.color.setHex(tint);
+        c.setRGB(c.r/base.r,c.g/base.g,c.b/base.b);
+      }
+    });
   }
   const positions = surface.geometry.getAttribute('position');
   const uv = new Float32Array(positions.count * 2);
@@ -155,7 +164,7 @@ export function addCurb(mesh: MeshBuilder, scene: CampusScene, a: Point, b: Poin
   }
 }
 
-export function createStreetDetails(scene: CampusScene, seasonal: ((winter: boolean) => void)[]) {
+export function createStreetDetails(scene: CampusScene, seasonal: SeasonChange[]) {
   const group = new THREE.Group();
   const data = scene.streets;
   if (!data) return group;

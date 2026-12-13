@@ -1,3 +1,4 @@
+import type {SeasonChange} from './environment/seasons';
 import {Group, type Color} from 'three';
 import {groundHeight, type CampusScene, type Point} from '../../../packages/contracts/scene';
 import {MeshBuilder,closeTo,color,interpolate,vertex} from './mesh';
@@ -6,7 +7,7 @@ import {sectionsOf,type Section} from './road-layout';
 import {texturedPaving} from './street-details';
 import {asphaltAprons} from './apron-layout';
 
-export function createRoads(scene:CampusScene,seasonal:((winter:boolean)=>void)[],skip?:string) {
+export function createRoads(scene:CampusScene,seasonal:SeasonChange[],skip?:string) {
   const mesh=new MeshBuilder(), tiles=new MeshBuilder(), pavers=new MeshBuilder();
   const paint=siteGroundPainter(mesh,scene), tile=siteGroundPainter(tiles,scene), pave=siteGroundPainter(pavers,scene);
   const asphalt=color(0x515957), path=color(0xc9b99e), curb=color(0xbcb8ac);

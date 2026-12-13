@@ -135,6 +135,16 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: fileURLToPath(new URL('../../dist/' + (offline || serverBuild ? mode : 'web') + '/', import.meta.url)),
       emptyOutDir: true,
+      // Map edits can reuse the browser's cached copy of the rendering engine.
+      // Keep the portable build self-contained for file:// use.
+      rolldownOptions: offline ? undefined : {
+        output: {codeSplitting: {groups: [
+          {name: 'three-core', test: /\/three\/build\/three\.core\.js$/, priority: 10},
+          {name: 'three-renderer', test: /\/node_modules\/three\//},
+        ]}},
+      },
+      // Debug builds are opt-in. Keep source text out of ordinary deployments.
+      sourcemap: !offline && process.env.CAMPUS_DEBUG_MAPS === '1' ? 'hidden' : false,
     },
   };
 });

@@ -75,6 +75,9 @@ export interface Terrace {
   outline: Point[];
   color: string;
   paving?: 'stone' | 'turf' | 'timber' | 'brick';
+  /** Centre of concentric stone courses in campus coordinates. */
+  radial?: Point;
+  stoneBase?: boolean;
   overWater?: boolean;
   slab?: number;
 }

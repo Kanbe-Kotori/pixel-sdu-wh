@@ -23,6 +23,7 @@
     "admin:create-user": "node --env-file=.env apps/api/create-user.ts",
     "preview": "vite preview --config apps/web/vite.config.mjs",
     "typecheck": "tsc --noEmit",
+    "test:spatial": "node --test tools/qa/spatial.test.mjs",
     "test:geo": "python -m unittest discover -s tools/geo -p test_*.py",
     "test:browser": "node tools/qa/browser.mjs",
     "test:community": "npm run build:server && node tools/qa/community.mjs",

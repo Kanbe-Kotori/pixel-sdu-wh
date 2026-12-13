@@ -521,6 +521,17 @@ try {
   const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   desktop.on('pageerror', (error) => errors.push(error.message));
+  desktop.on('console', message=>{
+    if (message.type()==='error' && /shader error|THREE.WebGLProgram/i.test(message.text())) errors.push(message.text());
+  });
+  // Hold the actual scene request instead of relying on a timing delay.
+  await desktop.route('**/scene-grid.json.gz',async route=>{
+    try {
+      assert.ok(await desktop.locator('#season-winter').isDisabled());
+      assert.ok(await desktop.locator('#camera-mode').isDisabled());
+    } catch (error) { errors.push(String(error)); }
+    await route.continue();
+  },{times:1});
   const start = Date.now();
   assert.equal((await desktop.goto(online)).status(), 200);
   await desktop.locator('#loading').waitFor({ state: 'hidden' });
@@ -530,6 +541,7 @@ try {
   assert.ok(transfers.includes('/scene-grid.json.gz') && !transfers.includes('/scene.json'),
     'The normal web entry point loads the compressed terrain');
   await desktop.locator('#walk-controls').waitFor();
+  assert.ok(await desktop.locator('#season-winter').isEnabled());
   await desktop.screenshot({ path: join(output, 'walk.png') });
   assert.equal(await desktop.locator('#review-tab').isVisible(), false);
   assert.equal(await desktop.locator('#minimap').isVisible(), true);
@@ -738,6 +750,13 @@ try {
   const summer = portable.locator('#season-summer');
   const winter = portable.locator('#season-winter');
   assert.equal(await summer.getAttribute('aria-pressed'),'true');
+  for(const [id,label] of [['spring','春'],['autumn','秋'],['summer','夏'],['winter','冬']]) {
+    const choice=portable.locator('#season-'+id);
+    assert.equal(await choice.textContent(),label);
+    await choice.tap();
+    assert.equal(await choice.getAttribute('aria-pressed'),'true');
+    assert.equal(await portable.locator('.map-season [aria-pressed=true]').count(),1);
+  }
   await winter.tap();
   assert.equal(await winter.getAttribute('aria-pressed'),'true');
   await portable.reload();

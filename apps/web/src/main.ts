@@ -1,3 +1,4 @@
+import {bindSeasons, setMapLoading} from './environment/controls';
 import loadScene from 'virtual:campus-scene';
 import aboutText from 'virtual:campus-about';
 import betaNotice from 'virtual:campus-beta-notice';
@@ -916,17 +917,8 @@ async function start() {
         (isAdmin && review?.clickGround(point)) || pickInteractiveLandmark(point),
       interact,showFlightEvent);
     const map=view;
-    const summer = element<HTMLButtonElement>('season-summer');
-    const winter = element<HTMLButtonElement>('season-winter');
-    const setSeason = (isWinter: boolean) => {
-      summer.setAttribute('aria-pressed',String(!isWinter));
-      winter.setAttribute('aria-pressed',String(isWinter));
-      map.setWinter(isWinter);
-      try { localStorage.setItem('sdwh.season',isWinter ? 'winter' : 'summer'); } catch { /* Session preference still works. */ }
-    };
-    summer.addEventListener('click',() => setSeason(false));
-    winter.addEventListener('click',() => setSeason(true));
-    try { if (localStorage.getItem('sdwh.season') === 'winter') setSeason(true); } catch { /* Summer is the default. */ }
+    bindSeasons(map);
+    setMapLoading(false);
     visitControls=bindVisitControls(map,model,()=>travelConfig.points,(point)=>{
       if (!map.canLand(point.arrival) || map.photographing) return false;
       if (map.viewMode==='drone') map.setViewMode('default');
@@ -1227,6 +1219,7 @@ contextButton.addEventListener('click', () => {
   view?.setContext(contextVisible);
 });
 
+setMapLoading(true);
 start().catch((error) => {
   console.error(error);
   message.textContent = error instanceof Error ? error.message : '无法读取校园场景，请重新加载。';

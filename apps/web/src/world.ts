@@ -1,3 +1,7 @@
+import {climate,type Season, type SeasonChange} from './environment/seasons';
+import {installSky} from './environment/sky';
+import {facadeMaterial} from './environment/architecture';
+import {lakeMaterial} from './environment/lake';
 import * as THREE from 'three';
 import { createParkedVehicles } from './parked-vehicles';
 import {treeGeometry, type TreeForm} from './trees';
@@ -6,7 +10,8 @@ import {
 } from '../../../packages/contracts/scene';
 
 import {MeshBuilder, closeTo, color, interpolate, tileKey, triangulate, vertex, type Vertex} from './mesh';
-import {drawArchitecture, createFixtures} from './architecture';
+import {drawArchitecture} from './architecture';
+import {createFixtures} from './fixtures';
 import {boxRing, parkingBayCount} from '../../../packages/contracts/architecture';
 import {createEntranceMesh} from './entrance-mesh';
 import type {BuildingEntrance} from '../../../packages/contracts/entrances';
@@ -19,7 +24,7 @@ import {createRoads} from './roads';
 import {pedestrianPaint,roadWidth} from './road-layout';
 import {createStreetDetails} from './street-details';
 import {drawPathFinish} from './path-finishes';
-import {shadeGround} from './ground-shadows';
+import {shadeGround, type Canopy} from './ground-shadows';
 
 const courtyardRoadId = 'osm:way/970258577';
 const trackId = 'osm:way/110498057';
@@ -39,7 +44,7 @@ function groundCoverAt(cover: NonNullable<CampusScene['groundCover']>, x: number
   ];
 }
 
-function createTerrain(scene: CampusScene, seasonal: ((winter:boolean)=>void)[]) {
+function createTerrain(scene: CampusScene) {
   const mesh = new MeshBuilder();
   const [columns, rows] = scene.terrain.size;
   const [west, south, east, north] = scene.terrain.bounds;
@@ -74,21 +79,18 @@ function createTerrain(scene: CampusScene, seasonal: ((winter:boolean)=>void)[])
   }
   if (!cover) return mesh.chunked();
   const [width,height] = cover.size;
-  function coverTexture(wood: number) {
-    const pixels = new Uint8Array(width*height*4);
-    for (const [row,line] of cover!.rows.entries()) for (let col=0;col<width;col++) {
-      const rgb = line[col]==='w' ? wood : 0xb1aea3;
-      pixels.set([rgb>>16,(rgb>>8)&255,rgb&255,255],4*(row*width+col));
-    }
-    const texture = new THREE.DataTexture(pixels,width,height);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.magFilter = texture.minFilter = THREE.LinearFilter;
-    texture.needsUpdate = true;
-    return texture;
+  // Interpolate a categorical forest mask, not the actual colours. The
+  // material sharpens the transition and keeps the tree line stable in snow.
+  const mask = new Uint8Array(width*height);
+  for (const [row,line] of cover.rows.entries()) {
+    for (let col=0;col<width;col++) mask[row*width+col]=line[col]==='w' ? 255 : 0;
   }
-  const summer = coverTexture(0x86a36f), winter = coverTexture(0xa79f86);
-  const material = new THREE.MeshBasicMaterial({map:summer,side:THREE.DoubleSide});
-  seasonal.push(isWinter=>{ material.map = isWinter ? winter : summer; });
+  const texture=new THREE.DataTexture(mask,width,height,THREE.RedFormat);
+  texture.magFilter=texture.minFilter=THREE.LinearFilter;
+  texture.unpackAlignment=1;
+  texture.needsUpdate=true;
+  const material=new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide});
+  material.name='land-cover';
   const tiles = mesh.chunked(material);
   const [left,bottom,right,top] = cover.bounds;
   for (const tile of tiles.children) {
@@ -104,7 +106,7 @@ function createTerrain(scene: CampusScene, seasonal: ((winter:boolean)=>void)[])
   return tiles;
 }
 
-function createSurfaces(scene: CampusScene) {
+function createSurfaces(scene: CampusScene, seasonal:SeasonChange[]) {
   const mesh = new MeshBuilder();
   const lakes = new MeshBuilder();
   const paint = siteGroundPainter(mesh, scene);
@@ -138,18 +140,6 @@ function createSurfaces(scene: CampusScene) {
       for (const polygon of land.polygons) {
         for (const [a,b,c] of triangulate(polygon)) {
           lakes.triangle(vertex(a,waterLevel),vertex(b,waterLevel),vertex(c,waterLevel),color(0x70979a));
-          const area = Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/2;
-          const longest = Math.max(closeTo(a,b),closeTo(a,c),closeTo(b,c));
-          for (let i=0;i<Math.floor(area/93);i++) {
-            let u=(.23+i*.618034)%1, v=(.37+i*.414214)%1;
-            if (u+v>1) { u=1-u; v=1-v; }
-            const x=a[0]+u*(b[0]-a[0])+v*(c[0]-a[0]), y=a[1]+u*(b[1]-a[1])+v*(c[1]-a[1]);
-            // Bound the highlight by its distance to all three triangle edges.
-            const reach=Math.min(2.3, Math.min(u,v,1-u-v)*area/longest);
-            if (reach<.45) continue;
-            mesh.quad(vertex([x-reach,y],waterLevel+.012),vertex([x-reach*.22,y+.09],waterLevel+.012),
-              vertex([x+reach,y+.12],waterLevel+.012),vertex([x+reach*.31,y-.02],waterLevel+.012),color(0x89a9a7));
-          }
         }
       }
       continue;
@@ -198,9 +188,8 @@ function createSurfaces(scene: CampusScene) {
   if (lakes.count) {
     // The surveyed waterline overrides the coarse DEM between shoreline samples.
     // Draw after bare terrain and before every deck, planting bed and railing.
-    const water = lakes.mesh(new THREE.MeshBasicMaterial({
-      vertexColors:true,side:THREE.DoubleSide,depthFunc:THREE.AlwaysDepth,
-    }));
+    const water = lakes.mesh(lakeMaterial(seasonal));
+    water.name='lake';
     water.renderOrder = -1;
     group.add(water);
   }
@@ -299,6 +288,7 @@ function drawBuilding(mesh: MeshBuilder, building: Building, terrain: CampusScen
     return;
   }
   if (building.roofShape === 'dome') {
+    const roofStart=mesh.count;
     const ring = building.polygons[0][0];
     const levels = [0,Math.PI/6,Math.PI/3,Math.PI/2];
     const dome = (point: Point, angle: number) => vertex(interpolate(building.center,point,Math.cos(angle)),
@@ -310,6 +300,7 @@ function drawBuilding(mesh: MeshBuilder, building: Building, terrain: CampusScen
           dome(ring[j],levels[i]),dome(ring[j-1],levels[i]),tint);
       }
     }
+    mesh.markRoof(roofStart);
     return;
   }
   const campus = building.campus;
@@ -317,7 +308,9 @@ function drawBuilding(mesh: MeshBuilder, building: Building, terrain: CampusScen
   const roof = building.roofColor ? new THREE.Color(building.roofColor) : color(campus ? 0xa7a89c : 0xb5bcb0);
   const top = building.base + building.height;
   for (const polygon of building.polygons) {
+    const roofStart=mesh.count;
     for (const [a, b, c] of triangulate(polygon)) mesh.triangle(vertex(a, top), vertex(b, top), vertex(c, top), roof);
+    mesh.markRoof(roofStart);
     for (const ring of polygon) {
       for (let i = 1; i < ring.length; i++) {
         const a = ring[i - 1], b = ring[i];
@@ -325,14 +318,14 @@ function drawBuilding(mesh: MeshBuilder, building: Building, terrain: CampusScen
         if (length < 0.02) continue;
         const from = vertex(a, Math.min(building.base, groundHeight(terrain, ...a)) - 0.3);
         const to = vertex(b, Math.min(building.base, groundHeight(terrain, ...b)) - 0.3);
-        const lighting = 0.80 + 0.24 * ((b[0] - a[0]) + (b[1] - a[1])) / length;
-        mesh.quad(from, to, vertex(b, top), vertex(a, top), wall.clone().multiplyScalar(lighting));
+        mesh.quad(from, to, vertex(b, top), vertex(a, top), wall);
       }
     }
   }
 }
 
-function createBuildings(scene: CampusScene, entrances: BuildingEntrance[]) {
+function createBuildings(scene: CampusScene, entrances: BuildingEntrance[], seasonal:SeasonChange[]) {
+  const material=facadeMaterial(seasonal);
   const tiles = new Map<string, Building[]>();
   for (const building of scene.buildings) {
     if (building.status === 'demolished' || building.duplicateOf) continue;
@@ -348,7 +341,7 @@ function createBuildings(scene: CampusScene, entrances: BuildingEntrance[]) {
         entrances.filter((entry) => entry.building.id === building.id && entry.recess));
       return mesh.count;
     });
-    return { mesh: mesh.mesh(), buildings, ends, campus: buildings[0].campus };
+    return { mesh: mesh.buildingMesh(material), buildings, ends, campus: buildings[0].campus };
   });
 }
 
@@ -366,7 +359,7 @@ function segmentClearance(paths: {points: Point[]; radius: number}[]) {
   });
 }
 
-function createTrees(scene: CampusScene, seasonal: ((winter: boolean) => void)[]) {
+function createTrees(scene: CampusScene, seasonal: SeasonChange[], canopies:Canopy[]) {
   type Tree = {point: Point; type: TreeForm; pit?: boolean | 'grate'; size?: number};
   const points: Tree[] = [];
   const buildings = scene.buildings.filter(b => b.status !== 'demolished' && !b.duplicateOf)
@@ -467,8 +460,17 @@ function createTrees(scene: CampusScene, seasonal: ((winter: boolean) => void)[]
     if (tile) tile.push(tree);
     else tiles.set(key, [tree]);
   }
-  const models = new Map<TreeForm, THREE.BufferGeometry>();
-  const bareModels = new Map<TreeForm, THREE.BufferGeometry>();
+  const models=new Map<string,THREE.BufferGeometry>();
+  function shape(form:TreeForm,season:Season) {
+    const evergreen=['conifer','hedge','topiary','pine'].includes(form);
+    const key=form+':'+(evergreen && season!=='winter' ? 'summer' : season);
+    let geometry=models.get(key);
+    if (!geometry) {
+      geometry=treeGeometry(form,season);
+      models.set(key,geometry);
+    }
+    return geometry;
+  }
   const material = new THREE.MeshLambertMaterial({flatShading: true, vertexColors: true});
   const forest = new THREE.Group();
   const pose = new THREE.Object3D();
@@ -481,23 +483,24 @@ function createTrees(scene: CampusScene, seasonal: ((winter: boolean) => void)[]
   const shadowTint = color(0x324137);
   for (const tile of tiles.values()) {
     const form = tile[0].type;
-    let geometry = models.get(form);
-    if (!geometry) {
-      geometry = treeGeometry(form);
-      models.set(form, geometry);
-    }
-    const instances = new THREE.InstancedMesh(geometry, material, tile.length);
+    const instances = new THREE.InstancedMesh(shape(form,'summer'), material, tile.length);
     instances.name = form;
     const deciduous = form === 'deciduous' || form === 'street-tree' || form === 'winter-tree' || form === 'pollard';
-    if (deciduous) {
-      const leafy = geometry;
-      const bare = bareModels.get(form) ?? treeGeometry(form,true);
-      bareModels.set(form,bare);
-      seasonal.push(winter => {
-        instances.geometry = winter ? bare : leafy;
-        instances.computeBoundingSphere();
+    seasonal.push(season=>{
+      instances.geometry=shape(form,season);
+      tile.forEach(({point:[x,y]},i)=>{
+        const shade = .82 + .18 * random(x,-y);
+        const seed = random(y,x);
+        variation.setRGB(shade,shade*(.94+.06*seed),shade*.95);
+        if (deciduous && season==='autumn') {
+          variation.g*=(seed<.26 ? .39 : seed<.59 ? .91 : 1.42);
+          variation.r*=seed>.86 ? .59 : 1;
+        }
+        instances.setColorAt(i,variation);
       });
-    }
+      instances.instanceColor!.needsUpdate=true;
+      instances.computeBoundingSphere();
+    });
     tile.forEach(({point, pit, size: specified}, i) => {
       const [x,y] = point;
       const surface = surfaceAt(point);
@@ -527,10 +530,9 @@ function createTrees(scene: CampusScene, seasonal: ((winter: boolean) => void)[]
       pose.scale.y *= .94 + .12 * random(-x,y);
       pose.updateMatrix();
       instances.setMatrixAt(i,pose.matrix);
-      const shade = .8 + .2 * random(x,-y);
-      instances.setColorAt(i,variation.setRGB(shade,shade * (.94+.06*random(y,x)),shade * .95));
       // Small contact shadows follow the slope. Keep shoreline shadows off lake water.
       if (form === 'hedge' || !insideRing(point,scene.boundary)) return;
+      canopies.push({point,size,deciduous});
       const shadow = (mesh: MeshBuilder, radius: number) => {
         const offset = radius * .27;
         const shadePoint = (angle: number) => {
@@ -540,7 +542,7 @@ function createTrees(scene: CampusScene, seasonal: ((winter: boolean) => void)[]
         const first = shadePoint(0);
         for (let j=1;j<6;j++) mesh.triangle(first,shadePoint(j*Math.PI*2/7),shadePoint((j+1)*Math.PI*2/7),shadowTint);
       };
-      shadow(deciduous ? summerShadows : shadows, size * (form === 'pollard' ? .68 : .93));
+      shadow(deciduous ? summerShadows : shadows, size * .43);
       if (deciduous) shadow(winterShadows,size * .31);
     });
     forest.add(instances);
@@ -551,7 +553,8 @@ function createTrees(scene: CampusScene, seasonal: ((winter: boolean) => void)[]
   });
   const leafyShade = summerShadows.chunked(shadeMaterial), bareShade = winterShadows.chunked(shadeMaterial);
   bareShade.visible = false;
-  seasonal.push(winter => {
+  seasonal.push(season => {
+    const winter=season==='winter';
     leafyShade.visible = !winter;
     bareShade.visible = winter;
   });
@@ -560,21 +563,33 @@ function createTrees(scene: CampusScene, seasonal: ((winter: boolean) => void)[]
 }
 
 export function createWorld(model: CampusScene) {
-  const seasonal: ((winter: boolean) => void)[] = [];
+  const seasonal: SeasonChange[] = [];
   const scene = new THREE.Scene();
-  scene.background = color(0xdde4d7);
-  const sunshine = new THREE.DirectionalLight(0xffead2, 1.65);
+  installSky(scene,seasonal);
+  const sunshine = new THREE.DirectionalLight(0xffead2, 2.56);
   sunshine.position.set(-600, 900, 430);
-  scene.add(new THREE.HemisphereLight(0xfffbec, 0x758f73, 1.85), sunshine);
-  const terrain = createTerrain(model,seasonal);
+  scene.add(new THREE.HemisphereLight(0xe0efff, 0xb4cbe1, 2.32), sunshine);
+  seasonal.push(season=>{ sunshine.color.setHex(climate[season].sun); });
+  const terrain = createTerrain(model);
   terrain.children.forEach(tile => { tile.renderOrder = -2; });
   const doors = createEntranceMesh(model);
-  const groups = createBuildings(model,doors.entrances);
+  const groups = createBuildings(model,doors.entrances,seasonal);
   const courtyard=model.roads.find(road=>road.id===courtyardRoadId);
   const pavedCourtyard=courtyard && hasPavedCourtyard(model,courtyard.points) ? courtyard.id : undefined;
-  const ground=[terrain,createSurfaces(model),createRoads(model,seasonal,pavedCourtyard),createGroundDetails(model),createStreetDetails(model,seasonal)];
-  seasonal.push(shadeGround(model,ground,sunshine.position));
+  const ground=[terrain,createSurfaces(model,seasonal),createRoads(model,seasonal,pavedCourtyard),createGroundDetails(model),createStreetDetails(model,seasonal)];
   if (model.site) terrain.add(createSiteMesh(model,seasonal));
-  scene.add(...ground,...groups.map(group=>group.mesh),doors.mesh,createFixtures(model),createTrees(model,seasonal),createParkedVehicles(model));
-  return { scene, groups, terrain, doors, setWinter: (winter: boolean) => seasonal.forEach(apply => apply(winter)) };
+  const canopies:Canopy[]=[];
+  const trees=createTrees(model,seasonal,canopies);
+  seasonal.push(shadeGround(model,ground,sunshine.position,canopies));
+  scene.add(...ground,...groups.map(group=>group.mesh),doors.mesh,createFixtures(model),trees,createParkedVehicles(model));
+  let current:Season|undefined;
+  function setSeason(season:Season) {
+    if(current===season) return;
+    seasonal.forEach(apply=>apply(season));
+    current=season;
+  }
+  setSeason('summer');
+  return {scene,groups,terrain,doors,setSeason,
+    // Retain the two-season interface used by the archived survey camera.
+    setWinter:(winter:boolean)=>setSeason(winter?'winter':'summer')};
 }

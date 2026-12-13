@@ -9,6 +9,31 @@ export class MeshBuilder {
   coordinates: number[] = [];
   colors: number[] = [];
 
+  // Only architecture batches need the extra attribute. Plain walls use 0,
+  // windows use 1 with local pane coordinates, exposed roof surfaces use 2.
+  private finishes:number[] = [];
+
+  markRoof(start:number) {
+    this.padFinish(start);
+    while (this.finishes.length<this.coordinates.length) this.finishes.push(0,0,2);
+  }
+
+  private padFinish(start:number) {
+    while (this.finishes.length<start*9) this.finishes.push(0,0,0);
+  }
+
+  markGlass(panes:number) {
+    this.padFinish(this.count-2);
+    this.finishes.push(0,0,1, panes,0,1, panes,1,1, 0,0,1, panes,1,1, 0,1,1);
+  }
+
+  buildingMesh(material:THREE.MeshLambertMaterial) {
+    this.padFinish(this.count);
+    const geometry=this.geometry();
+    geometry.setAttribute('finish',new THREE.Float32BufferAttribute(this.finishes,3));
+    return new THREE.Mesh(geometry,material);
+  }
+
   get count() {
     return this.coordinates.length / 9;
   }
@@ -23,11 +48,15 @@ export class MeshBuilder {
     this.triangle(a, c, d, tint);
   }
 
-  mesh(material = shadeMaterial) {
+  private geometry() {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.coordinates, 3));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3));
-    return new THREE.Mesh(geometry, material);
+    return geometry;
+  }
+
+  mesh(material = shadeMaterial) {
+    return new THREE.Mesh(this.geometry(), material);
   }
 
   chunked(material = shadeMaterial) {

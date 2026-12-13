@@ -1,3 +1,4 @@
+import type {Season} from './environment/seasons';
 import * as THREE from 'three';
 import {modelScale, volumePolygons} from '../../../packages/contracts/architecture';
 import type {BuildingEntrance} from '../../../packages/contracts/entrances';
@@ -126,14 +127,19 @@ export class CampusMap {
     this.walker.setEnabled(true);
     document.getElementById('walk-controls')!.hidden=false;
     this.reset();
+    // Establish the library and both flights of steps before the first walk.
+    this.yaw = -.25;
+    this.pitch = .48;
+    this.target.z -= 45;
+    this.span = Math.max(186, Math.min(275, 242 * host.clientHeight / Math.max(1,host.clientWidth)));
   }
 
   private get canvas() {
     return this.renderer.domElement;
   }
 
-  setWinter(winter: boolean) {
-    this.world.setWinter(winter);
+  setSeason(season: Season) {
+    this.world.setSeason(season);
     this.render();
   }
 
@@ -483,7 +489,7 @@ export class CampusMap {
       label.hidden=this.flat || this.photo?.people===false || !point.visible || (local && this.mode==='first-person');
       if (label.hidden) continue;
       const half=Math.min(74,label.textContent!.length*5.5+8);
-      let top=point.y;
+      let top=point.y-(local && this.mode==='default' ? 11 : 0);
       while (occupied.some(([x,y,width])=>Math.abs(point.x-x)<half+width && Math.abs(top-y)<19)) top-=19;
       if (top<19) { label.hidden=true; continue; }
       label.style.left=`${point.x}px`;
