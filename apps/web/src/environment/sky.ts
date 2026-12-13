@@ -49,8 +49,9 @@ export function installSky(scene:THREE.Scene, changes:SeasonChange[]) {
     sky.visible=!ortho;
     sky.position.copy(camera.position);
     sky.updateMatrixWorld();
-    fog.near=ortho?3150:78;
-    fog.far=ortho?4220:740;
+    // The ridge is up to a kilometre behind the southern viewpoints.
+    fog.near=ortho?3150:110;
+    fog.far=ortho?4220:1330;
   };
   changes.push(season=>{
     horizon.setHex(climate[season].horizon);

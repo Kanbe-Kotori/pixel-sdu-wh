@@ -437,6 +437,16 @@ def apply_landscape(scene, districts):
     # Keep photo references in the authoring data. Visitors use the same compact
     # surface and fixture collections as older maps and offline exports.
     for district in districts:
+        # Soil, flowers and fence collision share the same four corners.
+        for surface in district.get("surfaces", ()):
+            if "flowerBed" not in surface:
+                continue
+            corners = surface["outline"]
+            if len(corners) != 4 or len({tuple(p) for p in corners}) != 4 or surface["material"] != "mulch":
+                raise ValueError(f"Invalid planting bed in {district['area']}")
+            scene["site"]["railings"].append({
+                "points": [*corners, corners[0]], "pickets": "#f2f0e4", "bedRise": surface["rise"]
+            })
         for key in ("surfaces", "curbs", "crossings", "markings", "planters"):
             scene["streets"][key].extend(district.get(key, ()))
         scene["site"]["treeRows"].extend(district.get("treeRows", ()))

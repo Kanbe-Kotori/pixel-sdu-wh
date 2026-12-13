@@ -50,6 +50,14 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
         mesh.triangle(a,b,c,wall);
       }
     }
+    for (const band of terrace.inlays ?? []) {
+      const ink = new Color(band.tint);
+      for (let j=1;j<band.points.length;j++) {
+        const [a,b,c,d]=stroke(band.points[j-1],band.points[j],band.width);
+        const level=terrace.height+.012;
+        mesh.quad(vertex(a,level),vertex(b,level),vertex(c,level),vertex(d,level),ink);
+      }
+    }
     for (let i = 1; i < ring.length; i++) {
       const a=ring[i-1], b=ring[i];
       if (terrace.stoneBase) {
@@ -91,11 +99,20 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
     const top=([x,y,z]:WalkwayPoint)=>vertex([x,y],z);
     const bottom=([x,y,z]:WalkwayPoint)=>vertex([x,y],Math.min(z-.03,groundHeight(scene.terrain,x,y)-.04));
     if (path.bankRise) {
-      for (const [lawn,cap,wall,tread,shore] of recessedSections(path,scene.terrain)) {
+      const sections=recessedSections(path,scene.terrain);
+      for (const [lawn,cap,wall,tread,shore] of sections) {
         for (const [surface,face,tone] of [
           [finishes.turf,lawn,color(0x97ac76)],[mesh,cap,color(0xb6b0a0)],
           [mesh,wall,color(0x958f80)],[mesh,tread,tint],[mesh,shore,color(0x948b74)],
         ] as const) surface.quad(top(face[0]),top(face[1]),top(face[2]),top(face[3]),tone);
+      }
+      // Close the ends of the terrain cut, including the wedge beside the bridge stairs.
+      for (const [section,i,j] of [[sections[0],0,3],[sections.at(-1)!,1,2]] as const) {
+        for (const face of section) {
+          const a=face[i], b=face[j];
+          const ground=(p:WalkwayPoint)=>vertex([p[0],p[1]],groundHeight(scene.terrain,p[0],p[1]));
+          mesh.quad(top(a),top(b),ground(b),ground(a),edge);
+        }
       }
       continue;
     }
@@ -187,19 +204,22 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
   const fenceIron = color(0x314844), fenceStone = color(0xd4c9ac);
   const rails = [...(scene.site?.railings ?? []).concat(shoreRailings(scene)).map(rail => ({...rail,perimeter:false})),
     ...perimeterFenceSegments(scene).map(points => ({points,perimeter:true, floor:undefined, floors:undefined, endFloor:undefined, courtScreen:undefined, timber:undefined,pickets:undefined,capColor:undefined}))];
-  for (const {points,floor,floors,endFloor,courtScreen,timber,pickets,perimeter,capColor} of rails) {
+  for (const railing of rails) {
+    const {points,floor,floors,endFloor,courtScreen,timber,pickets,perimeter,capColor}=railing;
+    const bedRise='bedRise' in railing ? railing.bedRise : undefined;
     const handrailTint=capColor ? new Color(capColor) : undefined;
     const slatColor = timber || pickets ? new Color(timber ?? pickets) : undefined;
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1], b = points[i];
       const length = Math.hypot(b[0] - a[0],b[1] - a[1]);
       if (length < .01) continue;
-      const height = perimeter ? 1.92 : courtScreen ? 3.25 : .985;
+      const height = perimeter ? 1.92 : courtScreen ? 3.25 : bedRise!==undefined ? .67 : .985;
       const wires = perimeter ? 0 : courtScreen ? 12 : 4;
       const bays = Math.ceil(length/(perimeter ? 2.9 : courtScreen ? 2.6 : 1.98));
       const landing = floors?.[i] ?? (i===points.length-1 ? endFloor : undefined);
       const startFloor = floors?.[i-1] ?? floor ?? pavedHeight(a);
-      const floorAt = (point: Point, fraction: number) => landing === undefined
+      const floorAt = (point: Point, fraction: number) => bedRise!==undefined
+        ? groundHeight(scene.terrain,...point)+bedRise : landing === undefined
         ? floor ?? pavedHeight(point) : startFloor+(landing-startFloor)*fraction;
       for (let j=0;j<bays;j++) {
         const start=interpolate(a,b,j/bays), end=interpolate(a,b,(j+1)/bays);
@@ -246,9 +266,9 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
         const post = ([x,y]: Point, z: number) => {
           const half = perimeter ? .115 : .05;
           beam([[x-half,y-half],[x+half,y-half],[x+half,y+half],[x-half,y+half]],
-            z,z+height+(perimeter ? .14 : 0),perimeter ? fenceStone : slatColor ?? iron);
+            z,z+height+(perimeter ? .14 : bedRise!==undefined ? .105 : 0),perimeter ? fenceStone : slatColor ?? iron);
         };
-        if (i===1 && j===0) post(start,low);
+        if (i===1 && j===0 && bedRise===undefined) post(start,low);
         post(end,high);
       }
     }

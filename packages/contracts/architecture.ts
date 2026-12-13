@@ -35,19 +35,23 @@ export interface BuildingVolume {
   top: number;
   floors?: number;
   facade?: Facade;
-  profile?: 'arcade' | 'splayed-piers' | 'hip' | 'roof-arch';
+  profile?: 'arcade' | 'splayed-piers' | 'hip' | 'gable' | 'roof-arch';
   spacing?: number;
   wall?: string;
   roof?: string;
   soffit?: string;
+  soffitTile?: number;
   eaves?: number;
   roofRise?: number;
   hemisphericalRoof?: boolean;
   roofBeds?: Point[][];
   canopyStays?: [foot:Point, anchor:Point, rise:number][];
-  roofFrame?: {rim:Point[]; center:Point; depth:number; height:number};
+  roofFrame?: {rim:Point[]; height:number; tint?:string} &
+    ({center:Point; depth:number} | {inset:Point});
   // An inset outline can keep the upper path clear of a ground-level entrance.
   walkableTop?: boolean | Point[];
+  /** Paint continues from the tread onto the front riser of a box step. */
+  treadPaint?: {rise:number; spans:[from:number,to:number,tint:string][]};
   // A deck can be reached from its landing while the lower route stays usable.
   elevatedDeck?: boolean;
   blocksPassage?: boolean;
@@ -77,7 +81,7 @@ export interface CampusFixture {
     | 'plaza-star' | 'plaza-compass' | 'flagpole' | 'streetlight' | 'plaza-light' | 'lantern-post' | 'bench' | 'pergola'
     | 'pavilion' | 'stand-canopy' | 'stand-bench' | 'parcel-lockers' | 'gate-pier' | 'stone-bollard' | 'garden-lamp' | 'notice-case' | 'stone-seat'
     | 'fitness-bars' | 'parallel-bars' | 'sorting-bins' | 'stone-book' | 'stone-disc' | 'pierced-stone' | 'silver-bud' | 'silver-ribbon'
-    | 'vending-pair' | 'cycle-rails' | 'cycle-charge-shelter' | 'loading-canopy' | 'stair-shelter' | 'lifebuoy' | 'vine-arch' | 'inspection-cover';
+    | 'vending-pair' | 'cycle-rails' | 'cycle-charge-shelter' | 'loading-canopy' | 'stair-shelter' | 'louvered-screen' | 'lifebuoy' | 'vine-arch' | 'inspection-cover';
   at: Point;
   width: number;
   depth: number;
@@ -99,7 +103,7 @@ export type CampusGroundDetail =
   | {kind:'utility-cover'; points:Point[]; width:number; rise:number; floor?:number}
   | {kind:'path' | 'steps' | 'plaza'; points:Point[]; width:number}
   | {kind:'garden-path'; points:Point[]; width:number; rise:number; tint?:string}
-  | {kind:'parking'; points:Point[]; width:number; tint?:string; rise?:number; floor?:number; parallel?:boolean; unmarkedCycles?:boolean}
+  | {kind:'parking'; points:Point[]; width:number; tint?:string; rise?:number; floor?:number; parallel?:boolean; unmarkedCycles?:boolean; markingsOnly?:boolean}
   | {kind:'paving'; points:Point[]; tint:string; rise?:number; hedgeHeight?:number};
 
 export interface CampusSign {

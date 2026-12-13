@@ -100,6 +100,20 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
     }
     return;
   }
+  if (prop.kind === 'louvered-screen') {
+    const frame=color(0x404a50), slat=color(0x626968);
+    block(-w,w,-.28,.57,-d,d,color(0x948b79));
+    for (const side of [-1,1]) {
+      for (const v of [-d,0,d]) block(side*w-.055,side*w+.055,.57,h,v-.055,v+.055,frame);
+      for (let i=0;i<13;i++) {
+        const z=.61+(h-.7)*i/13;
+        block(side*w-.045,side*w+.045,z,z+.078,-d,d,slat);
+        block(-w,w,z,z+.078,side*d-.045,side*d+.045,slat);
+      }
+    }
+    block(-w-.08,w+.08,h-.12,h,-d-.08,d+.08,frame);
+    return;
+  }
   if (prop.kind === 'stair-shelter') {
     const steel=color(0x454e4d), concrete=color(0xbcb6a2), vent=color(0x777f79);
     for (let i=0;i<3;i++) {
@@ -110,7 +124,11 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
     for (let i=0;i<7;i++) block(-.93*w,-.43*w,h*(.23+i*.053),h*(.26+i*.053),-d+.61,-d+.64,vent);
     for (const u of [-.34*w,.94*w]) for (const v of [-d+.88,d-.12])
       block(u-.055,u+.055,.48,h,v-.055,v+.055,steel);
-    block(-.42*w,w,h-.14,h,-d+.63,d,steel);
+    for (const u of [-.4*w,.96*w]) block(u-.08,u+.08,h-.18,h,-d+.63,d,steel);
+    for (let i=0;i<=12;i++) {
+      const v=-d+.68+(d*2-.74)*i/12;
+      block(-.43*w,w,h-.07,h+.075,v-.062,v+.062,steel);
+    }
     return;
   }
   if (prop.kind === 'cycle-charge-shelter' || prop.kind === 'loading-canopy') {
@@ -219,7 +237,7 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
     return;
   }
   if (prop.kind === 'notice-case') {
-    const frame = color(0x794c45);
+    const frame = prop.tint ? tint : color(0x794c45);
     for (const u of [-.94,0,.94]) block(w*u-.055,w*u+.055,0,h,-.055,.055,frame);
     block(-w,w,h*.27,h*.94,-d*.6,d*.6,frame);
     for (const u of [-.5,.5]) {

@@ -362,6 +362,18 @@ function drawRoofProfile(mesh: MeshBuilder, ring: Point[], base: number, top: nu
     solid(corners,inset(.78),base,top);
     return;
   }
+  if (profile === 'gable') {
+    const [a,b,c,d] = corners.map(p=>vertex(p,base));
+    const front=vertex(interpolate(corners[0],corners[1],.5),top);
+    const back=vertex(interpolate(corners[2],corners[3],.5),top);
+    mesh.triangle(a,b,front,wall);
+    mesh.triangle(c,d,back,wall);
+    const start=mesh.count;
+    mesh.quad(a,front,back,d,roof);
+    mesh.quad(front,b,c,back,roof);
+    mesh.markRoof(start);
+    return;
+  }
   if (profile === 'roof-arch') {
     for (const offset of [.14,.86]) {
       const archPoint = (angle: number, side: number, inner: boolean) => {
@@ -421,7 +433,8 @@ function drawRoofProfile(mesh: MeshBuilder, ring: Point[], base: number, top: nu
 }
 
 function drawRoofFrame(mesh: MeshBuilder, frame: NonNullable<BuildingVolume['roofFrame']>, base: number, scale: number) {
-  const iron = color(0x657478), shade = color(0x485659);
+  const iron = frame.tint ? new Color(frame.tint) : color(0x657478);
+  const shade = frame.tint ? iron.clone().multiplyScalar(.8) : color(0x485659);
   const crown = base + frame.height * scale;
   function bar(outline: Point[], bottom: number, top: number) {
     const [a,b,c,d] = outline;
@@ -430,10 +443,13 @@ function drawRoofFrame(mesh: MeshBuilder, frame: NonNullable<BuildingVolume['roo
       mesh.quad(vertex(p,bottom),vertex(q,bottom),vertex(q,top),vertex(p,top),shade);
     }
   }
-  const inner = frame.rim.map(p => interpolate(p,frame.center,frame.depth/closeTo(p,frame.center)));
+  const inner = frame.rim.map((p):Point => 'inset' in frame
+    ? [p[0]+frame.inset[0],p[1]+frame.inset[1]]
+    : interpolate(p,frame.center,frame.depth/closeTo(p,frame.center)));
   for (let i=0;i<inner.length;i++) {
     const p = inner[i], q = frame.rim[i];
     bar(boxRing([...p,.26,.26]),base,crown);
+    if ('inset' in frame) bar(boxRing([...q,.32,.32]),base,crown);
     bar(stroke(p,q,.19),crown-.2,crown);
     if (i===0) continue;
     bar(stroke(inner[i-1],p,.21),crown-.24,crown);
@@ -441,18 +457,31 @@ function drawRoofFrame(mesh: MeshBuilder, frame: NonNullable<BuildingVolume['roo
   }
 }
 
-export function drawArchitecture(mesh: MeshBuilder, building: Building, terrain: CampusScene['terrain'], entrances: BuildingEntrance[]) {
+export function drawArchitecture(mesh: MeshBuilder, building: Building, scene: CampusScene, entrances: BuildingEntrance[]) {
+  const {terrain} = scene;
   const model = building.model!;
   const scale = modelScale(building);
   const glass = new Color(model.glass);
   const portals = entrances.filter((entry) => entry.portal && entry.recess);
   for (const entry of portals) {
+    // Keep the wall cut, but don't draw a second sloping lip through a level landing.
+    const toe = entrancePosition(entry,0,.2);
+    const level = (height: number) => Math.abs(height-entry.base)<.025;
+    if (scene.site?.terraces.some(t => level(t.height) && insideRing(toe,t.outline)) ||
+        model.volumes.some(v => v.walkableTop && level(building.base+v.top*scale) &&
+          (Array.isArray(v.walkableTop) ? insideRing(toe,v.walkableTop) :
+            volumePolygons(building,v).some(([ring])=>insideRing(toe,ring))))) continue;
     const side = entry.width/2;
-    const front = [-side,side].map((u) => entrancePosition(entry,u,1.55));
+    const front = [side,-side].map((u) => entrancePosition(entry,u,1.55));
     const lip = [-side,side].map((u) => entrancePosition(entry,u,0));
-    mesh.quad(vertex(lip[0],entry.base),vertex(lip[1],entry.base),
-      vertex(front[1],groundHeight(terrain,...front[1])+.97),
-      vertex(front[0],groundHeight(terrain,...front[0])+.97),color(0x9c9c93));
+    const corners = [...lip,...front];
+    const top = corners.map((p,i) => vertex(p,i < 2 ? entry.base : groundHeight(terrain,...p)+.97));
+    const bottom = corners.map((p,i) => vertex(p,Math.min(top[i][1],groundHeight(terrain,...p)-.04)));
+    mesh.quad(top[0],top[1],top[2],top[3],color(0x9c9c93));
+    for (let i=1;i<4;i++) {
+      const j=(i+1)%4;
+      mesh.quad(bottom[i],bottom[j],top[j],top[i],color(0x878780));
+    }
   }
   for (const volume of model.volumes) {
     const base = building.base + (volume.bottom ?? 0)*scale;
@@ -494,6 +523,15 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, terrain:
         for (const [a,b,c] of triangulate(roofRings)) mesh.triangle(vertex(a,top),vertex(b,top),vertex(c,top),roof);
       }
       if (!volume.walkableTop) mesh.markRoof(roofStart);
+      if (volume.treadPaint && volume.box) {
+        const [a,b,c,d]=shell;
+        const front=(u:number,y:number)=>vertex(interpolate(interpolate(a,b,u),interpolate(d,c,u),-.009),y);
+        for (const [from,to,tint] of volume.treadPaint.spans) {
+          const paint=new Color(tint), y=top+.007, low=top-volume.treadPaint.rise*scale;
+          mesh.quad(front(from,y),front(to,y),vertex(interpolate(d,c,to),y),vertex(interpolate(d,c,from),y),paint);
+          mesh.quad(front(from,low),front(to,low),front(to,y),front(from,y),paint.clone().multiplyScalar(.84));
+        }
+      }
       for (const [index,bed] of (volume.roofBeds ?? []).entries()) {
         const ring = [...bed,bed[0]];
         const lip = overhang(ring,.2);
@@ -518,6 +556,18 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, terrain:
       if (suspended) {
         const soffit=volume.soffit ? new Color(volume.soffit) : wall.clone().multiplyScalar(.62);
         for (const [a,b,c] of triangulate(polygon)) mesh.triangle(vertex(a,base),vertex(b,base),vertex(c,base),soffit);
+        if (volume.box && volume.soffitTile && volume.soffitTile>0) {
+          const joint=soffit.clone().multiplyScalar(.68);
+          const [a,b,c,d]=shell;
+          for (const [p,q,r,s] of [[a,b,c,d],[b,c,d,a]]) {
+            const count=Math.round(closeTo(p,q)/volume.soffitTile);
+            for(let i=1;i<count;i++){
+              const line=stroke(interpolate(p,q,i/count),interpolate(s,r,i/count),.023);
+              const [u,v,w,x]=line.map(point=>vertex(point,base-.014));
+              mesh.quad(u,v,w,x,joint);
+            }
+          }
+        }
       }
       for (const ring of polygon) {
         for (let i = 1; i < ring.length; i++) {

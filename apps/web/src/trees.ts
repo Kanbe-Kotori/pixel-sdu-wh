@@ -5,10 +5,14 @@ import type {CampusScene} from '../../../packages/contracts/scene';
 
 export type TreeForm = NonNullable<CampusScene['site']>['treeRows'][number]['type'];
 
+export function isEvergreen(form:TreeForm) {
+  return ['pine','conifer','cypress','topiary','hedge'].includes(form);
+}
+
 // One model per silhouette, shared by every instance. Units are crown radii.
 export function treeGeometry(form: TreeForm, season:Season) {
   const winter=season==='winter';
-  const evergreen=['pine','conifer','topiary','hedge'].includes(form);
+  const evergreen=isEvergreen(form);
   const tones = evergreen ? [0x19544d,0x36805b,0x71a65f]
     : season==='spring' ? [0x3e8150,0x80c367,0xb7db78]
     : season==='autumn' ? [0x943d2b,0xde742b,0xffbf43]
@@ -50,6 +54,14 @@ export function treeGeometry(form: TreeForm, season:Season) {
     // A level clipped top with bevelled shoulders; successive plants meet along hedge rows.
     add(new THREE.CylinderGeometry(.97, 1.09, 1.02, 8).scale(1, 1, .88).translate(0,.59,0), 0x63834c);
     if(winter) add(new THREE.CylinderGeometry(.96,.99,.09,8).scale(1,1,.88).translate(0,1.13,0),0xe4f1fa);
+  } else if (form === 'cypress') {
+    // Narrow, densely branched crowns leave the adjacent fence and drain clear.
+    stem([0,0,0],[0,1.3,0],.095,.065,bark);
+    add(new THREE.CylinderGeometry(.65,.86,1.72,7).translate(0,1.07,0),0x265443);
+    for (const [x,z,h] of [[0,0,2.38],[.32,.19,1.63],[-.29,-.17,1.86]]) {
+      add(new THREE.ConeGeometry(.59,h,6).translate(x,1.54+h/2,z),0x36664b);
+      if (winter) add(new THREE.ConeGeometry(.38,h*.59,6).translate(x,1.58+h*.705,z),0xe1eef4);
+    }
   } else if (form === 'conifer') {
     stem([0,0,0], [0,2.3,0], .083,.043,bark);
     for (const [base,radius,height,tint] of [[.5,.91,1.22,0x365f50],[1,.78,1.36,0x426d52],[1.58,.55,1.3,0x577f52]]) {

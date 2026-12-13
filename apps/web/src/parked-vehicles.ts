@@ -21,7 +21,7 @@ export function parkedVehiclePlacements(scene: CampusScene) {
   const walkable=createWalkable(scene), elevation=createWalkElevation(scene);
   const placements: {mode: ParkedKind; point: Point; height: number; yaw: number; paint: number}[] = [];
   for (const detail of scene.groundDetails ?? []) {
-    if (detail.kind!=='parking' || Math.abs(detail.width)<1.7) continue;
+    if (detail.kind!=='parking' || detail.markingsOnly || Math.abs(detail.width)<1.7) continue;
     const {points,width,floor,parallel,unmarkedCycles}=detail;
     const car=!unmarkedCycles && (parallel || Math.abs(width)>=4.1);
     for (const [i,a] of points.slice(0,-1).entries()) {

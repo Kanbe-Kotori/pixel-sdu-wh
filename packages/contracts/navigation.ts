@@ -65,7 +65,7 @@ export function createWalkable(scene: CampusScene, vestibules: WalkableVestibule
       stairs.open ? stairs.bottom : undefined, stairs.open ? stairs.top : undefined]);
   }
   const decks = (scene.site?.terraces ?? []).filter(terrace => terrace.overWater);
-  const plinths = (scene.fixtures ?? []).filter(({kind}) => kind === 'motto' || kind === 'hang' || kind === 'stone-bollard' || kind === 'notice-case' || kind === 'timber-hut' || kind === 'stand-bench')
+  const plinths = (scene.fixtures ?? []).filter(({kind}) => kind === 'motto' || kind === 'hang' || kind === 'stone-bollard' || kind === 'notice-case' || kind === 'timber-hut' || kind === 'stand-bench' || kind === 'louvered-screen')
     .map(({at,width,depth,bearing,kind}) => {
       const scale=kind==='timber-hut' ? 1 : 1.06;
       return boxRing([...at,width*scale,depth*scale,bearing]);

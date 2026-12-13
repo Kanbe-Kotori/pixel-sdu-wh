@@ -192,11 +192,14 @@ export function createStreetDetails(scene: CampusScene, seasonal: SeasonChange[]
       const b = outline[(i+1)%outline.length];
       const length = closeTo(a,b);
       const tint = color(0x4b6140).multiplyScalar(1+.13*(b[1]-a[1])/(length||1));
+      const soil = color(0x776b56);
       for (const [lo,hi] of roadsideIntervals(scene,a,b)) {
         const segments=Math.ceil(length*(hi-lo)/3);
         for (let j=0;j<segments;j++) {
           const from=interpolate(a,b,lo+(hi-lo)*j/segments),to=interpolate(a,b,lo+(hi-lo)*(j+1)/segments);
           const low = groundHeight(scene.terrain,...from)+rise-.07, high = groundHeight(scene.terrain,...to)+rise-.07;
+          // The adjacent paving can end partway along a hedge, exposing the planting bed.
+          mesh.quad(vertex(from,low-rise),vertex(to,high-rise),vertex(to,high),vertex(from,low),soil);
           mesh.quad(vertex(from,low),vertex(to,high),
             vertex(to,high+hedgeHeight+.07),vertex(from,low+hedgeHeight+.07),tint);
         }

@@ -77,6 +77,8 @@ export interface Terrace {
   paving?: 'stone' | 'turf' | 'timber' | 'brick';
   /** Centre of concentric stone courses in campus coordinates. */
   radial?: Point;
+  /** Thin paving bands on the finished surface, independent of the terrain below. */
+  inlays?: {points:Point[]; width:number; tint:string}[];
   stoneBase?: boolean;
   overWater?: boolean;
   slab?: number;
@@ -119,10 +121,16 @@ export interface SiteWalkway {
   bankRise?: number[];
 }
 
+export type FlowerBed = 'cream' | 'gold' | 'rose' | 'lilac' | 'coral';
+
 export interface StreetDetails {
-  roads: Record<string, {width: number; sidewalk: number; centerLine?: boolean; edgeLines?: boolean; fourLanes?: boolean; bluePavers?: boolean}>;
+  roads: Record<string, {
+    width: number; sidewalk: number; centerLine?: boolean; edgeLines?: boolean; fourLanes?: boolean; bluePavers?: boolean;
+    /** Unmarked concrete stretches, indexed by the endpoint in the road polyline. */
+    concreteSections?: number[];
+  }>;
   coveredRoads: string[];
-  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting' | 'ornamental-grass' | 'mulch' | 'dormant' | 'clinker' | 'blue-rubber' | 'red-rubber' | 'gravel' | 'concrete' | 'white-pavers' | 'blue-pavers' | 'grass-pavers' | 'granite'; rise: number; hedgeHeight?: number; walkable?: boolean}[];
+  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting' | 'ornamental-grass' | 'mulch' | 'dormant' | 'clinker' | 'blue-rubber' | 'red-rubber' | 'gravel' | 'concrete' | 'white-pavers' | 'blue-pavers' | 'grass-pavers' | 'granite'; rise: number; hedgeHeight?: number; walkable?: boolean; flowerBed?: FlowerBed}[];
   curbs: {points: Point[]; width: number; height: number; base: number; masonry?: boolean; taper?: number}[];
   crossings: {from: Point; to: Point; width: number; rise?: number}[];
   diamondLines: {from: Point; to: Point; size: number; rise: number}[];
@@ -161,10 +169,10 @@ export interface CampusScene {
     stairs: SiteStairs[];
     ramps?: SiteRamp[];
     walkways?: SiteWalkway[];
-    railings?: {points: Point[]; floor?: number; endFloor?: number; floors?: number[]; courtScreen?: boolean; timber?:string; pickets?:string; capColor?:string}[];
+    railings?: {points: Point[]; floor?: number; endFloor?: number; floors?: number[]; courtScreen?: boolean; timber?:string; pickets?:string; capColor?:string; bedRise?: number}[];
     stonePaths?: {points: Point[]; spacing: number; width: number; shape?: 'round' | 'paired' | 'paired-round'}[];
     waterPlants?: {lakeId: string; center: Point; size: Point}[];
-    treeRows: {points: Point[]; spacing: number; type: 'deciduous' | 'conifer' | 'hedge' | 'street-tree' | 'pine' | 'pollard' | 'topiary' | 'winter-tree'; pit?: boolean | 'grate'; size?: number}[];
+    treeRows: {points: Point[]; spacing: number; type: 'deciduous' | 'conifer' | 'cypress' | 'hedge' | 'street-tree' | 'pine' | 'pollard' | 'topiary' | 'winter-tree'; pit?: boolean | 'grate'; size?: number}[];
   };
 }
 

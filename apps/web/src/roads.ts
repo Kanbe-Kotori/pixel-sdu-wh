@@ -11,6 +11,7 @@ export function createRoads(scene:CampusScene,seasonal:SeasonChange[],skip?:stri
   const mesh=new MeshBuilder(), tiles=new MeshBuilder(), pavers=new MeshBuilder();
   const paint=siteGroundPainter(mesh,scene), tile=siteGroundPainter(tiles,scene), pave=siteGroundPainter(pavers,scene);
   const asphalt=color(0x515957), path=color(0xc9b99e), curb=color(0xbcb8ac);
+  const concrete=color(0xb5afa1);
   const white=color(0xe4dfce), yellow=color(0xc6a357), neutral=color(0xffffff);
   const sections=sectionsOf(scene).filter(section=>section.road!==skip);
   const aprons=[...asphaltAprons(scene)].filter(([surface])=>surface.rise>=1.025)
@@ -37,7 +38,9 @@ export function createRoads(scene:CampusScene,seasonal:SeasonChange[],skip?:stri
       for (const cutter of cuts) parts=parts.flatMap(part=>outside(part,cutter));
       return parts;
     }
-    for (const poly of pieces(s.roadbed,roadCuts)) paint(poly,.93,width<4 ? path : asphalt);
+    const unmarked=profile?.concreteSections?.includes(s.index);
+    const finish=unmarked ? concrete : width<4 ? path : asphalt;
+    for (const poly of pieces(s.roadbed,roadCuts)) paint(poly,.93,finish);
     for (const sign of [-1,1]) {
       const lo=sign*half, hi=sign*(half+sidewalk);
       for (const poly of pieces(band(Math.max(lo,hi),Math.min(lo,hi)),walkCuts)) {
@@ -62,6 +65,7 @@ export function createRoads(scene:CampusScene,seasonal:SeasonChange[],skip?:stri
     function stripe(offset:number,w:number,tint:Color,start=0,end=1) {
       for (const poly of pieces(band(offset+w/2,offset-w/2,start,end),markingCuts)) paint(poly,.957,tint);
     }
+    if (unmarked) continue;
     if (profile?.centerLine) stripe(0,.14,yellow);
     for (const side of [-1,1]) {
       if (profile?.edgeLines || profile?.fourLanes) stripe(side*(half-.4),.13,white);
