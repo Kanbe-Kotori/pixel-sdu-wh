@@ -52,8 +52,8 @@ export function treeGeometry(form: TreeForm, season:Season) {
   const bark = 0x655747;
   if (form === 'hedge') {
     // A level clipped top with bevelled shoulders; successive plants meet along hedge rows.
-    add(new THREE.CylinderGeometry(.97, 1.09, 1.02, 8).scale(1, 1, .88).translate(0,.59,0), 0x63834c);
-    if(winter) add(new THREE.CylinderGeometry(.96,.99,.09,8).scale(1,1,.88).translate(0,1.13,0),0xe4f1fa);
+    add(new THREE.CylinderGeometry(1.02, .97, .74, 8).scale(1,1,.88).translate(0,.38,0),0x4c733e);
+    add(new THREE.CylinderGeometry(.74,1.02,.26,8).scale(1,1,.88).translate(0,.88,0),winter?0xe4f1fa:0x799747);
   } else if (form === 'cypress') {
     // Narrow, densely branched crowns leave the adjacent fence and drain clear.
     stem([0,0,0],[0,1.3,0],.095,.065,bark);

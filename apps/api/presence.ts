@@ -1,7 +1,7 @@
 import websocket from '@fastify/websocket';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { WebSocket } from 'ws';
-import { campusEntrances, entrancePosition } from '../../packages/contracts/entrances.ts';
+import { campusEntrances, walkVestibules } from '../../packages/contracts/entrances.ts';
 import { moveHeight, createWalkable, createWalkElevation, travelTargets } from '../../packages/contracts/navigation.ts';
 import { travelKey, type Point, type TravelConfig } from '../../packages/contracts/scene.ts';
 import type { PublishedScene } from '../../packages/contracts/publication.ts';
@@ -14,20 +14,12 @@ const poses = new Set<Pose>(['standing','sitting','walking','running','waving'])
 const maxPlayers = 50;
 
 function roomMap(scene: PublishedScene) {
-  const vestibules = campusEntrances(scene.scene).flatMap((entry) => {
-    if (!entry.portal || !entry.recess) return [];
-    const depth = entry.recess.depth, half = entry.width / 2;
-    const rectangle = (width: number, front: number, back: number) => [
-      entrancePosition(entry,-width,back), entrancePosition(entry,width,back),
-      entrancePosition(entry,width,front), entrancePosition(entry,-width,front),
-    ];
-    return [{buildingId:entry.building.id, floor:rectangle(half-.24,.15,-depth+.28), door:rectangle(half,-depth+.28,-depth-.42)}];
-  });
+  const vestibules = walkVestibules(campusEntrances(scene.scene));
   const walkable = createWalkable(scene.scene,vestibules,true);
   const courtyard = scene.scene.roads.find((road) => road.id === 'osm:way/970258577')?.points.slice(0,-1);
   const spawn = courtyard?.length ? courtyard.reduce<Point>((point,[x,y]) =>
     [point[0] + x / courtyard.length, point[1] + y / courtyard.length],[0,0]) : [0,0] as Point;
-  return {scene,walkable,spawn,elevation:createWalkElevation(scene.scene),targets:travelTargets(scene.scene)};
+  return {scene,walkable,spawn,elevation:createWalkElevation(scene.scene,vestibules),targets:travelTargets(scene.scene)};
 }
 
 type Member = {

@@ -1,22 +1,27 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createSurfaceQuery,createWalkElevation,createWalkable,moveHeight} from '../../packages/contracts/navigation.ts';
+import {parkedVehiclePlacements,createSurfaceQuery,createWalkElevation,createWalkable,moveHeight} from '../../packages/contracts/navigation.ts';
 import {createSiteElevation,stairPlan} from '../../packages/contracts/site.ts';
-import {campusEntrances,entrancePosition} from '../../packages/contracts/entrances.ts';
+import {campusEntrances,entrancePosition,walkVestibules} from '../../packages/contracts/entrances.ts';
 import {boxRing,modelScale} from '../../packages/contracts/architecture.ts';
-import {insideRing} from '../../packages/contracts/scene.ts';
+import {finishedGround,groundFinishes} from '../../packages/contracts/ground.ts';
+import {groundHeight,insideRing} from '../../packages/contracts/scene.ts';
 import {swanPose} from '../../apps/web/src/swan-motion.ts';
 import {packTerrain,unpackTerrain} from '../../apps/web/scene-transfer.mjs';
+
+import {roadRise,sectionsOf,streetEdge,walkRise} from '../../packages/contracts/roads.ts';
 
 const model=JSON.parse(readFileSync(new URL('../../data/generated/scene.json',import.meta.url)));
 const surfaces=createSurfaceQuery(model), floor=createWalkElevation(model), allowed=createWalkable(model);
 
-function walkBothWays(points) {
+function walkBothWays(points,vestibules) {
+  const permitted=vestibules ? createWalkable(model,vestibules) : allowed;
+  const elevation=vestibules ? createWalkElevation(model,vestibules) : floor;
   const trip=points.concat(points.slice(0,-1).reverse());
-  let z=floor(trip[0]);
+  let z=elevation(trip[0]);
   for(let i=1;i<trip.length;i++){
-    z=moveHeight(trip[i-1],trip[i],'walk',0,allowed,floor,z);
+    z=moveHeight(trip[i-1],trip[i],'walk',0,permitted,elevation,z);
     assert.notEqual(z,undefined,`blocked between ${trip[i-1]} and ${trip[i]}`);
   }
 }
@@ -29,6 +34,52 @@ test('centimetre terrain round-trips across row boundaries and still reads older
   assert.deepEqual(unpackTerrain({terrain:{size:[3,2],slopeDeltasCm:[111,-6,19,-132,31,-23]}}),{terrain});
   assert.deepEqual(unpackTerrain({terrain:{size:[3,2],heightDeltasCm:[111,-6,19,-145,25,-4]}}),{terrain});
   assert.deepEqual(unpackTerrain(packTerrain(model)).terrain,model.terrain);
+});
+
+test('Zhixing South west door rises three steps above the forecourt',()=>{
+  const route=[[320,-585],[321,-606.2],[326.25,-606.2],[326.6,-606.2],[327.1,-606.2],[327.6,-606.2],[328.5,-606.2]];
+  const levels=[3.16,3.16,3.33,3.50,3.67,3.67];
+  route.slice(1).forEach((p,i)=>assert.ok(Math.abs(floor(p)-levels[i])<.001, String(p)));
+  walkBothWays(route);
+  walkBothWays([[321,-606.2],[323.55,-620],[325.5,-628],[326,-639],[331,-641]]);
+});
+
+test('east lake retaining wall separates two traversable paths through the south bend',()=>{
+  const low=[[296,-575.65],[298.68,-580.49],[299.25,-585.7],[298.95,-592.25],[302.3,-600.4],
+    [306.45,-606.77],[310.9,-614.99],[314.06,-626.76],[313.4,-636.6],[310,-647.4],
+    [302.9,-654.86],[294.85,-658.27],[283.8,-661.08],[276.1,-660.68],[275.5,-660.86],[272.25,-661.83]];
+  const high=[[318,-607],[316.15,-609.85],[317.85,-614.9],[319.75,-617.6],
+    [322.4,-625.65],[322.45,-635.2],[318.55,-645.65],[310.9,-655.5],[301,-661.7]];
+  walkBothWays(low);
+  walkBothWays(high);
+  assert.ok(Math.abs(floor(low[0])-2.68)<.001);
+  for(const p of low.slice(2)) assert.ok(Math.abs(floor(p)-2.19)<.001,String(p));
+  assert.ok(floor(high[1])-floor(low[5])>.9);
+  assert.equal(moveHeight(low[5],[313,-606.77],'walk',0,allowed,floor),undefined);
+});
+
+test('street cross sections account for slope, kerb rise and adjoining soil',()=>{
+  const grade=finishedGround(model), finishes=groundFinishes(model);
+  for(const [x,kind,rise] of [[482,'walk',1.025],[484,'road',.93],[493,'road',.93],[495,'walk',1.025]]) {
+    const p=[x,-318];
+    assert.equal(finishes.at(p)?.kind,kind);
+    assert.ok(Math.abs(floor(p)-groundHeight(model.terrain,...p)-rise)<.001);
+  }
+  const soil=[497,-318];
+  assert.equal(finishes.at(soil),undefined);
+  assert.equal(floor(soil),groundHeight(grade,...soil));
+  assert.ok(floor(soil)>groundHeight(model.terrain,...soil)+.7);
+  walkBothWays([[488,-268],[489,-350],[489.68,-426]]);
+  walkBothWays([[-65,219],[-64.15,300]]);
+});
+
+test('occupied parking spaces block only their own level and spare travel destinations',()=>{
+  const vehicles=parkedVehiclePlacements(model);
+  const scooter=vehicles.find(v=>v.mode==='scooter' && v.point[0]>310 && v.point[0]<320 && v.point[1]<-585);
+  assert.ok(scooter);
+  for(const v of vehicles) assert.ok(!allowed(v.point),String(v.point));
+  assert.ok(allowed.atHeight(scooter.point,scooter.height+4));
+  for(const stop of model.travelPoints) assert.ok(allowed(stop.arrival),stop.buildingId);
 });
 
 test('the swimming routes stay on the west lake and clear both the raft and each other',()=>{
@@ -180,6 +231,18 @@ test('Xinyuan rooftop rooms and both rows of posts bear on the roof deck',()=>{
     corners.forEach(inside);
     assert.ok(volumes.some(s=>s.top===v.bottom && (s===roof ||
       (s.box && insideRing(v.box.slice(0,2),boxRing(s.box))))));
+  }
+});
+
+test('walk into every recessed lobby at sill level and return through the same opening',()=>{
+  const entries=campusEntrances(model), lobbies=walkVestibules(entries);
+  const clear=createWalkable(model,lobbies,true), level=createWalkElevation(model,lobbies);
+  for(const e of entries) {
+    if(!e.portal || e.portal.through || !e.recess) continue;
+    const p=entrancePosition(e,0,.36-e.recess.depth), name=e.building.id+':'+e.id;
+    assert.ok(clear(p),name);
+    assert.equal(moveHeight(e.approach,p,'walk',0,clear,level),e.base,name);
+    assert.equal(moveHeight(p,e.approach,'walk',0,clear,level),level(e.approach),name);
   }
 });
 
@@ -438,10 +501,12 @@ test('Wentian entry steps clear the full road, with a continuous path through th
   for (let x=-133;x<=-85;x++){
     const y=a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0]);
     const outer=width/2+sidewalk;
-    for(const north of [y-outer,y,y+outer]){
+    for(const north of [y-outer,y-width/2+.04,y,y+width/2-.04,y+outer]){
       const p=[x,north];
       assert.ok(allowed(p),'open road at '+p);
-      assert.ok(Math.abs(floor(p)-floor([x,y]))<.08,'cross slope at '+p);
+      // Check the road crown separately from the raised footways.
+      const lip=Math.abs(north-y)>width/2 ? .095 : 0;
+      assert.ok(Math.abs(floor(p)-floor([x,y])-lip)<.006,'cross slope at '+p);
     }
   }
   const flights=model.site.stairs.filter(s=>s.lower[0]===-93.97);
@@ -523,4 +588,83 @@ test('stairs meet the approach and are traversable in both directions',()=>{
     assert.equal(moveHeight(approach,landing,'walk',0,allowed,floor,low),high,name+' uphill');
     assert.equal(moveHeight(landing,approach,'walk',0,allowed,floor,high),low,name+' downhill');
   }
+});
+
+test('a path with sub-centimetre survey points keeps its precision in transit',()=>{
+  const original={terrain:{size:[2,1],heights:[.08,.11]}, outline:[[43.1,-57],[45.36,-56.87],[43.1,-57]],
+    lowerEdge:[[-60.3,153],[-57.78124,157.253]]};
+  const wire=JSON.parse(JSON.stringify(packTerrain(original)));
+  assert.deepEqual(wire.outline.pointsCm,[4310,-5700,226,13,-226,-13]);
+  assert.deepEqual(wire.lowerEdge,original.lowerEdge);
+  assert.deepEqual(unpackTerrain(wire),original);
+  assert.throws(()=>unpackTerrain({deltaPaths:true,outline:{pointsCm:[1,2,3]}}));
+});
+
+test('surveyed kerbs vary by street, side and section',()=>{
+  const sections=sectionsOf(model);
+  const section=(id,index)=>sections.find(s=>s.road===id && s.index===index);
+  const avenue=section('east-sports-avenue',1);
+  assert.equal(streetEdge(avenue,1).paving,'blue');
+  assert.equal(streetEdge(avenue,-1).paving,'brick');
+  assert.equal(streetEdge(section('osm:way/110497605',11),-1).paving,'rubber');
+  const lane=section('osm:way/110497603',8);
+  assert.equal(walkRise(lane,1),roadRise);
+  assert.ok(walkRise(lane,-1)>roadRise);
+  assert.ok(walkRise(section('osm:way/110497603',2),1)<walkRise(avenue,1));
+  for (const [road,profile] of Object.entries(model.streets.roads)) {
+    for(const rule of profile.edges ?? []) for(const i of rule.sections ?? []) assert.ok(section(road,i),road+' '+i);
+  }
+});
+
+test('the track has ten equal painted blocks measured along the middle tier',()=>{
+  const tiers=model.site.stairs.filter(s=>s.seating && s.lower[1]>0);
+  const straight=tiers.filter(s=>!s.upperEdge).sort((a,b)=>a.lower[1]-b.lower[1]);
+  const blocks=[];
+  for(const s of [...straight,...tiers.filter(s=>s.upperEdge)]) {
+    const plan=stairPlan(s);
+    const length=plan.sections.reduce((n,{at})=>n+Math.hypot(...at(.5,0).map((x,i)=>x-at(.5,1)[i])),0);
+    const prev=blocks.at(-1);
+    if(prev && prev.color===s.seating && s!==straight[2]) prev.length+=length;
+    else blocks.push({color:s.seating,length});
+  }
+  assert.equal(blocks.length,10);
+  for(const b of blocks) assert.ok(Math.abs(b.length-17.475)<.001,JSON.stringify(b));
+  assert.deepEqual(blocks.slice(2,6).map(b=>b.color),blocks.slice(6).map(b=>b.color));
+});
+
+test('art courtyard and literature forecourt keep a clear drive through the paving',()=>{
+  const asphalt=p=>model.streets.surfaces.some(s=>s.material==='asphalt' && insideRing(p,s.outline));
+  const ground=groundFinishes(model);
+  for(let x=377;x<=387;x+=.25){
+    const p=[x,-208];
+    assert.ok(asphalt(p));
+    assert.equal(ground.at(p)?.kind,'apron');
+    assert.ok(!model.streets.surfaces.some(s=>s.material==='brick' && insideRing(p,s.outline)));
+  }
+  for(let x=360;x<=383;x++) assert.ok(asphalt([x,-6]));
+  walkBothWays([[370,-208],[380,-208],[386,-206],[391,-205]]);
+  walkBothWays([[349,-6],[370.5,-6],[370.5,-2],[370.5,1],[370.5,1.95]],walkVestibules(campusEntrances(model)));
+  assert.ok(!allowed([364.13,1.97]));
+  walkBothWays([[390,-6],[371,-6],[365,-14],[365,-37],[378,-37],[378,-17],[390,-6]]);
+});
+
+test('waste yard has open bays but the posts, end rooms and rear wall block passage',()=>{
+  for(const p of [[-224.29,205.45],[-232.43,205.45],[-220,209],[-219,192],[-233,213.87]]) assert.ok(!allowed(p),String(p));
+  walkBothWays([[-186,193],[-195,195],[-206,200],[-232,200],[-234,201],[-234,211]]);
+  walkBothWays([[-230,210],[-230,200],[-230,192]]);
+});
+
+test('the brick parking court turns north to the separate east entrance',()=>{
+  const doors=campusEntrances(model).filter(e=>e.building.id==='b-w286742960');
+  const vestibules=walkVestibules(doors);
+  const elevation=createWalkElevation(model,vestibules);
+  assert.equal(doors.length,2);
+  for(const e of doors) {
+    assert.ok(e.id==='south' ? e.normal[1]<-.99 : e.id==='east' && e.normal[0]>.99);
+    assert.ok(Math.abs(elevation(entrancePosition(e,0,-.13))-e.base)<.01);
+  }
+  walkBothWays([[405,-4],[420,1],[422,13],[424,17],[446.15,17],[446.15,26.29],[446.15,27.9],[446.15,28.85]],vestibules);
+  walkBothWays([[447,18],[471,19],[472,25],[471.15,42],[471.15,47.9],[468.81,47.9]]);
+  walkBothWays([[469,47.9],[480.6,47.9],[481,33],[482,9],[483,-35]]);
+  assert.ok(!allowed([441,10.25]));
 });

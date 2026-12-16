@@ -68,6 +68,12 @@ try {
     page.on('websocket',(socket)=>socket.on('socketerror',(error)=>roomErrors.push(error)));
   }
   await Promise.all([pageA.goto(origin),pageB.goto(origin)]);
+  // The room client is imported after the map initializes. Measure peer
+  // discovery only once both independent WebGL scenes have loaded.
+  await Promise.all([pageA,pageB].map(async page=>{
+    await page.locator('#loading').waitFor({state:'hidden'});
+    await page.locator('#map-canvas canvas').waitFor();
+  }));
   try {
     await Promise.all([pageA,pageB].map((page)=>page.locator('#map-canvas canvas[data-remote-players="1"]').waitFor({timeout:10000})));
   } catch (error) {

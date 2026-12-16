@@ -1,7 +1,7 @@
 import type {SeasonChange} from './environment/seasons';
 import {Color, DoubleSide, Float32BufferAttribute, MeshBasicMaterial} from 'three';
 import {groundHeight, insideRing, type CampusScene, type Point, type WalkwayPoint} from '../../../packages/contracts/scene';
-import {createPavedElevation,recessedSections,shoreRailings,stairPlan,terraceHeight,walkwaySections} from '../../../packages/contracts/site';
+import {createPavedElevation,recessedSections,shoreRailings,stairPlan,terraceHeight,walkwayRim,walkwaySections} from '../../../packages/contracts/site';
 import {perimeterFenceSegments} from '../../../packages/contracts/perimeter';
 import {color, interpolate, MeshBuilder, triangulate, vertex} from './mesh';
 import {pathJoins,stroke} from './ground-painter';
@@ -86,9 +86,10 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
           if (j===count-1 && !end) mesh.quad(vertex(v,low(q)),vertex(w,low(q)),vertex(w,k+.12),vertex(v,k+.12),wall);
         }
       } else if (terrace.cut?.northSlope) {
-        // The low end meets a level landing. A constant-height skirt here
-        // would close off the foot of the slope.
-        continue;
+        // Follow the sloped top at both ends, including the narrow seam
+        // with a neighbouring walkway. Never rise above the lower landing.
+        const low=(p:Point)=>vertex(p,Math.min(terraceHeight(terrace,p)-.02,groundHeight(scene.terrain,...p)-.05));
+        mesh.quad(low(a),low(b),vertex(b,terraceHeight(terrace,b)),vertex(a,terraceHeight(terrace,a)),wall);
       } else if (terrace.stoneBase) {
         const edge=terrace.height-.27;
         skirt(a,b,edge,color(0xaaa59c));
@@ -131,9 +132,12 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
     if (path.bankRise) {
       const sections=recessedSections(path,scene);
       for (const [lawn,cap,wall,tread,shore] of sections) {
+        if(path.bankEdge) {
+          mesh.quad(bottom(lawn[0]),bottom(lawn[1]),top(lawn[1]),top(lawn[0]),edge);
+        }
         for (const [surface,face,tone] of [
           [finishes.turf,lawn,color(0x97ac76)],[mesh,cap,color(0xb6b0a0)],
-          [mesh,wall,color(0x958f80)],[mesh,tread,tint],[mesh,shore,color(0x948b74)],
+          [retainingWalls,wall,color(0xffffff)],[path.paving==='turf' ? finishes.turf : mesh,tread,tint],[mesh,shore,color(0x948b74)],
         ] as const) surface.quad(top(face[0]),top(face[1]),top(face[2]),top(face[3]),tone);
       }
       // Close the ends of the terrain cut, including the wedge beside the bridge stairs.
@@ -150,13 +154,11 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
       finishes[path.paving].quad(top(a),top(b),top(c),top(d),tint);
       for (const [from,to] of [[a,b],[d,c]]) mesh.quad(bottom(from),bottom(to),top(to),top(from),edge);
       if (path.stoneEdge) {
-        const [from,to,farEnd,farStart]=path.stoneEdge==='left'?[a,b,c,d]:[d,c,b,a];
-        const toward=(p:WalkwayPoint,q:WalkwayPoint):WalkwayPoint =>
-          [p[0]+(q[0]-p[0])*.27/path.width,p[1]+(q[1]-p[1])*.27/path.width,p[2]];
-        const rim=[from,to,toward(to,farEnd),toward(from,farStart)];
-        const raised=rim.map(([x,y,z])=>vertex([x,y],z+.21));
+        const rim=walkwayRim(path,[a,b,c,d]);
+        const raised=rim.map(top);
         mesh.quad(raised[0],raised[1],raised[2],raised[3],color(0xc1bcac));
-        for (const [i,j] of [[0,1],[2,3]]) mesh.quad(top(rim[i]),top(rim[j]),raised[j],raised[i],color(0xa19b8c));
+        const foot=([x,y,z]:WalkwayPoint)=>vertex([x,y],z-.21);
+        for (const [i,j] of [[0,1],[2,3]]) mesh.quad(foot(rim[i]),foot(rim[j]),raised[j],raised[i],color(0xa19b8c));
       }
     }
   }

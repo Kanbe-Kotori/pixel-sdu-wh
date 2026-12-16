@@ -183,7 +183,7 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
     }
     return;
   }
-  if (prop.kind === 'stone-bollard' || prop.kind === 'garden-lamp') {
+  if (prop.kind === 'stone-bollard' || prop.kind === 'steel-bollard' || prop.kind === 'garden-lamp') {
     // Short rings form turned granite and the frosted bowl of a pedestrian lamp.
     function ring(z: number, radius: number, nextZ: number, nextRadius: number, tone: Color) {
       const point = (i: number, r: number, level: number) =>
@@ -193,7 +193,12 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
           tone.clone().multiplyScalar(.84+.14*Math.cos(i*Math.PI/4)));
       }
     }
-    if (prop.kind === 'stone-bollard') {
+    if (prop.kind === 'steel-bollard') {
+      ring(0,1,.09,1,color(0x364048));
+      ring(.09,.81,.93,.81,color(0x646f71));
+      ring(.93,.81,1,.75,color(0x89918b));
+      ring(1,.75,1,0,color(0xa8aba2));
+    } else if (prop.kind === 'stone-bollard') {
       ring(0,.82,.12,.82,tint);
       ring(.12,.56,.51,1,tint);
       ring(.51,1,.84,.81,tint);

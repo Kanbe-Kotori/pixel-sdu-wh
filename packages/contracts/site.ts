@@ -1,3 +1,4 @@
+import {groundFinishes} from './ground.ts';
 import {groundHeight, insideRing, type CampusScene, type Point, type SiteStairs, type SiteWalkway, type Terrace, type WalkwayPoint} from './scene.ts';
 
 export function walkwaySections({points,width}: SiteWalkway) {
@@ -15,16 +16,25 @@ export function walkwaySections({points,width}: SiteWalkway) {
     [sides[i][0],c,d,sides[i][1]]);
 }
 
+export function walkwayRim(path:SiteWalkway,[a,b,c,d]:ReturnType<typeof walkwaySections>[number]) {
+  const [from,to,farEnd,farStart]=path.stoneEdge==='left'?[a,b,c,d]:[d,c,b,a];
+  const toward=(p:WalkwayPoint,q:WalkwayPoint):WalkwayPoint =>
+    [p[0]+(q[0]-p[0])*.27/path.width,p[1]+(q[1]-p[1])*.27/path.width,p[2]];
+  return [from,to,toward(to,farEnd),toward(from,farStart)].map(([x,y,h]):WalkwayPoint=>[x,y,h+.21]);
+}
+
 export function recessedSections(path:SiteWalkway, {terrain,land,waterLevels}:CampusScene) {
   const rise=path.bankRise;
   if (!rise) return [];
   const lakes=land.filter(l=>waterLevels?.[l.id]!==undefined);
   const offset=(p:WalkwayPoint,q:WalkwayPoint,metres:number):WalkwayPoint=>[
     p[0]+(p[0]-q[0])*metres/path.width,p[1]+(p[1]-q[1])*metres/path.width,p[2]];
-  function section(left:WalkwayPoint,right:WalkwayPoint,h:number) {
+  function section(left:WalkwayPoint,right:WalkwayPoint,i:number) {
+    const h=rise![i];
     const cap:WalkwayPoint=[left[0],left[1],left[2]+h];
     const rim=offset(left,right,.24); rim[2]=cap[2];
-    const lawn=offset(left,right,4.3); lawn[2]=groundHeight(terrain,lawn[0],lawn[1])+.08;
+    const lawn=path.bankEdge?.[i] ?? offset(left,right,4.3);
+    if(!path.bankEdge) lawn[2]=groundHeight(terrain,lawn[0],lawn[1])+.08;
     const toe=offset(right,left,3.65);
     const point:Point=[toe[0],toe[1]];
     const lake=lakes.find(l=>l.polygons.some(([outer,...holes])=>
@@ -36,7 +46,7 @@ export function recessedSections(path:SiteWalkway, {terrain,land,waterLevels}:Ca
     return [lawn,rim,cap,left,right,toe];
   }
   return walkwaySections(path).map(([a,b,c,d],i)=> {
-    const from=section(a,d,rise[i]),to=section(b,c,rise[i+1]);
+    const from=section(a,d,i),to=section(b,c,i+1);
     return from.slice(1).map((_,j):[WalkwayPoint,WalkwayPoint,WalkwayPoint,WalkwayPoint]=>
       [from[j],to[j],to[j+1],from[j+1]]);
   });
@@ -130,7 +140,7 @@ export function createSiteElevation(scene: CampusScene) {
   const terraces = [...(scene.site?.terraces ?? [])].sort((a,b)=>b.height-a.height);
   const walkways = (scene.site?.walkways ?? []).flatMap(p=>p.bankRise
     ? recessedSections(p,scene).flatMap(section=>[section[3],section[0],section[1],section[4]])
-    : walkwaySections(p));
+    : walkwaySections(p).flatMap(face=>p.stoneEdge ? [walkwayRim(p,face),face] : [face]));
   const ramps = (scene.site?.ramps ?? []).map(({from:[x,y],to,width,startHeight,endHeight}) => {
     const dx = to[0] - x, dy = to[1] - y;
     const length = Math.hypot(dx,dy);
@@ -163,14 +173,13 @@ export function createSiteElevation(scene: CampusScene) {
 
 export function createPavedElevation(scene:CampusScene) {
   const siteHeight=createSiteElevation(scene);
-  const surfaces=[
-    ...(scene.streets?.surfaces ?? []).map(s=>({outline:s.outline,rise:s.rise})),
-    ...(scene.groundDetails ?? []).flatMap(d=>d.kind==='paving' ? [{outline:d.points,rise:d.rise ?? 1}] : []),
-  ].sort((a,b)=>b.rise-a.rise);
+  const finishes=groundFinishes(scene);
   return (point:Point,fallback:number,authoredRise?:number) => {
     const floor=siteHeight(point);
     if (floor!==undefined) return floor;
-    const rise=authoredRise ?? surfaces.find(s=>insideRing(point,s.outline))?.rise ?? fallback;
-    return groundHeight(scene.terrain,...point)+rise;
+    const finish=finishes.at(point);
+    const z=finishes.height(point,finish);
+    if(authoredRise!==undefined) return Math.max(z,groundHeight(scene.terrain,...point)+authoredRise);
+    return finish ? z : Math.max(z,groundHeight(scene.terrain,...point)+fallback);
   };
 }

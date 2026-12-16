@@ -148,7 +148,7 @@ export class CampusRoom {
     const canvas = document.querySelector('#map-canvas canvas');
     if (canvas) (canvas as HTMLElement).dataset.remotePlayers = String(peers.length);
     for (const {id,name,point,yaw,pose,travel='walk',floor} of peers) {
-      const goal = new THREE.Vector3(point[0],this.height(point,floor),-point[1]);
+      const goal = new THREE.Vector3(point[0],floor ?? this.height(point),-point[1]);
       const player = this.players.get(id);
       if (player) {
         player.goal.copy(goal);

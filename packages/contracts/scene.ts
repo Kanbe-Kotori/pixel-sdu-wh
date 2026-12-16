@@ -126,18 +126,32 @@ export interface SiteWalkway {
   stoneEdge?: 'left' | 'right';
   // Bank height above the tread at each station, ordered with the land on the left.
   bankRise?: number[];
+  // Outer edge of the upper planted slope where it meets an adjacent path.
+  bankEdge?: WalkwayPoint[];
+  overWater?: boolean;
 }
 
 export type FlowerBed = 'cream' | 'gold' | 'rose' | 'lilac' | 'coral';
+
+export interface StreetEdge {
+  /** Left/right relative to the surveyed polyline. The first matching rule wins. */
+  side?: 'left' | 'right';
+  sections?: number[];
+  kerb: 'open' | 'flush' | 'narrow' | 'block' | 'sawn' | 'drain' | 'avenue';
+  paving?: 'blue' | 'brick' | 'rubber';
+}
 
 export interface StreetDetails {
   roads: Record<string, {
     width: number; sidewalk: number; centerLine?: boolean; edgeLines?: boolean; fourLanes?: boolean; bluePavers?: boolean;
     /** Unmarked concrete stretches, indexed by the endpoint in the road polyline. */
     concreteSections?: number[];
+    concrete?: boolean;
+    dashed?: boolean;
+    edges?: StreetEdge[];
   }>;
   coveredRoads: string[];
-  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'timber' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting' | 'ornamental-grass' | 'mulch' | 'dormant' | 'clinker' | 'blue-rubber' | 'red-rubber' | 'rubber-tiles' | 'gravel' | 'concrete' | 'white-pavers' | 'blue-pavers' | 'grass-pavers' | 'granite'; rise: number; hedgeHeight?: number; walkable?: boolean; flowerBed?: FlowerBed}[];
+  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'timber' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting' | 'ornamental-grass' | 'mulch' | 'dormant' | 'clinker' | 'blue-rubber' | 'red-rubber' | 'rubber-tiles' | 'gravel' | 'concrete' | 'white-pavers' | 'blue-pavers' | 'grass-pavers' | 'granite'; rise: number; driveway?: boolean; hedgeHeight?: number; walkable?: boolean; flowerBed?: FlowerBed}[];
   curbs: {points: Point[]; width: number; height: number; base: number; masonry?: boolean; taper?: number}[];
   crossings: {from: Point; to: Point; width: number; rise?: number}[];
   diamondLines: {from: Point; to: Point; size: number; rise: number}[];

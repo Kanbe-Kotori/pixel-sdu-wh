@@ -4,10 +4,10 @@ import {MeshBuilder,interpolate,triangulate} from './mesh';
 import {groundPainter,stroke} from './ground-painter';
 import type {Color} from 'three';
 
-export function bounds(points:Point[]) {
-  const xs=points.map(p=>p[0]), ys=points.map(p=>p[1]);
-  return {west:Math.min(...xs),east:Math.max(...xs),south:Math.min(...ys),north:Math.max(...ys)};
-}
+import {recessOutline} from '../../../packages/contracts/entrances';
+import {sceneEntrances} from './entrance-mesh';
+import {bounds} from '../../../packages/contracts/roads';
+export {bounds};
 
 export function channelMasks(scene: CampusScene) {
   const channels=scene.land.filter(land=>land.channelDepth).flatMap(land=>land.polygons.map(([ring])=>{
@@ -15,6 +15,14 @@ export function channelMasks(scene: CampusScene) {
     return {points,box:bounds(points)};
   }));
   for (const path of scene.site?.walkways ?? []) for (const section of recessedSections(path,scene)) {
+    if(path.bankEdge) {
+      for(const face of section) {
+        const points=face.map(([x,y]):Point=>[x,y]).reverse();
+        if(Math.abs((points[1][0]-points[0][0])*(points[3][1]-points[0][1])-
+          (points[1][1]-points[0][1])*(points[3][0]-points[0][0]))>1e-6) channels.push({points,box:bounds(points)});
+      }
+      continue;
+    }
     const [west,north]=section[0], [,,east,south]=section[4];
     const points=[west,south,east,north].map(([x,y]):Point=>[x,y]);
     channels.push({points,box:bounds(points)});
@@ -28,6 +36,13 @@ export function channelMasks(scene: CampusScene) {
       const points=ccw ? [a,b,c] : [a,c,b];
       channels.push({points,box:bounds(points)});
     }
+  }
+  // The building supplies its own level floor here. On a hillside both
+  // soil and outdoor paving can otherwise climb through a deep recess.
+  for(const entry of sceneEntrances(scene)) {
+    if(!entry.portal || entry.portal.through || !entry.recess) continue;
+    const points=recessOutline(entry);
+    channels.push({points,box:bounds(points)});
   }
   return channels;
 }
@@ -96,20 +111,23 @@ const cache=new WeakMap<CampusScene,ReturnType<typeof masksFor>>();
 
 // Cut terrain-following finishes at fixed site floors. Open stairs and suspended
 // slabs keep their underlying surface for views and travel beneath them.
-export function siteGroundPainter(mesh:MeshBuilder,scene:CampusScene) {
-  const paint=groundPainter(mesh,scene.terrain);
+export function exposedPaving(scene:CampusScene,points:Point[]) {
   let masks=cache.get(scene);
   if (!masks) { masks=masksFor(scene); cache.set(scene,masks); }
-  const floors=masks;
+  const box=bounds(points);
+  let parts=[points];
+  for (const floor of masks) {
+    if (floor.box.west>=box.east || floor.box.east<=box.west ||
+        floor.box.south>=box.north || floor.box.north<=box.south) continue;
+    parts=parts.flatMap(part=>outside(part,floor.points));
+    if (!parts.length) break;
+  }
+  return parts;
+}
+
+export function siteGroundPainter(mesh:MeshBuilder,scene:CampusScene) {
+  const paint=groundPainter(mesh,scene.terrain);
   return (points:Point[],rise:number,tint:Color) => {
-    const box=bounds(points);
-    let parts=[points];
-    for (const floor of floors) {
-      if (floor.box.west>=box.east || floor.box.east<=box.west ||
-          floor.box.south>=box.north || floor.box.north<=box.south) continue;
-      parts=parts.flatMap(part=>outside(part,floor.points));
-      if (!parts.length) break;
-    }
-    for (const part of parts) paint(part,rise,tint);
+    for (const part of exposedPaving(scene,points)) paint(part,rise,tint);
   };
 }

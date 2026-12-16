@@ -960,12 +960,12 @@ try {
   assert.ok(!walk([297.8,-585.65]), 'Shore railing prevents walking into the water');
   const lakePath = id => scene.site.walkways.find(path=>path.id===id).points.map(([x,y])=>[x,y]);
   const upperSouthRoute = [
-    [312,-582],[311,-595],...lakePath('east-lake-south-plaza-link').slice(0,2),
+    [312,-582],[317,-592],[318,-607],
     ...lakePath('east-lake-south-upper'),...lakePath('east-lake-south-gate-link').slice(2),
     [214.8,-640.6],[214.8,-637],
   ];
   const lowerSouthRoute = [
-    [283.8,-661.08],...lakePath('east-lake-south-lower'),[226.5,-639.1],
+    ...lakePath('east-lake-south-walk'),...lakePath('east-lake-south-lower').slice(1),[226.5,-639.1],
     [222.25,-633.1],[221.25,-625.5],[220.1,-622.2],[216.75,-622.2],
   ];
   for (const route of [upperSouthRoute,lowerSouthRoute,lakePath('east-lake-south-brick-entry')]) {
@@ -1023,8 +1023,8 @@ try {
       'Both red dorm passages connect the sidewalk to the courtyard');
   }
   for (const [name,points] of [
-    ['Lake West Building frontage',[[17,-555],[18,-575],[23,-590],[22,-600],[26,-618]]],
-    ['West Sports Field north sidewalk',[[13,-326],[55,-322.1],[146,-310.5]]],
+    ['Lake West Building frontage',[[17,-555],[18,-575],[23,-590],[23.6,-600],[27.8,-618]]],
+    ['West Sports Field north sidewalk',[[13,-326],[21,-323.45],[31,-323],[55,-322.1],[146,-310.5]]],
     ['Power station steps',[[34.55,-311.12],[34.7,-308],[35.1,-305.3],[36,-300]]],
     ['Track east gate',[[67.5,86.4],[60.45,86.4],[50.1,86.4],[44.3,86.4],[38,86.4]]],
     ['Academy front door',[[191,-4],academy.approach]],

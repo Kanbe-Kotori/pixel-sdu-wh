@@ -1,6 +1,7 @@
 import {Color} from 'three';
 import {boxRing, modelScale, volumePolygons, type BuildingVolume, type FacadeBand, type FacadeOverride} from '../../../packages/contracts/architecture';
-import {entranceCoordinates, entrancePosition, type BuildingEntrance} from '../../../packages/contracts/entrances';
+import {outside} from './site-paving';
+import {entranceCoordinates, entrancePosition, recessOutline, type BuildingEntrance} from '../../../packages/contracts/entrances';
 import {groundHeight, insideRing, type Building, type CampusScene, type Point} from '../../../packages/contracts/scene';
 import {MeshBuilder, closeTo, color, interpolate, triangulate, vertex, type Vertex} from './mesh';
 import {drawFacadeEquipment} from './facade-equipment';
@@ -372,7 +373,7 @@ function drawRoofProfile(mesh: MeshBuilder, ring: Point[], base: number, top: nu
     solid(corners,inset(.78),base,top);
     return;
   }
-  if (profile === 'gable') {
+  if (profile === 'gable' || profile === 'sheet-gable') {
     const [a,b,c,d] = corners.map(p=>vertex(p,base));
     const front=vertex(interpolate(corners[0],corners[1],.5),top);
     const back=vertex(interpolate(corners[2],corners[3],.5),top);
@@ -381,6 +382,19 @@ function drawRoofProfile(mesh: MeshBuilder, ring: Point[], base: number, top: nu
     const start=mesh.count;
     mesh.quad(a,front,back,d,roof);
     mesh.quad(front,b,c,back,roof);
+    if (profile === 'sheet-gable') {
+      // Standing seams run from the ridge down both slopes.
+      const [p,q,r,s]=corners;
+      const count=Math.ceil(closeTo(p,s)/.72);
+      const seam = roof.clone().multiplyScalar(1.42);
+      const sheet = (u:number,v:number) => vertex(interpolate(interpolate(p,s,u),interpolate(q,r,u),v),
+        base+(top-base)*(1-Math.abs(2*v-1))+.018);
+      for(let j=0;j<count;j++) {
+        const l=(j+.45)/count,h=(j+.55)/count;
+        for(const v of [0,1]) mesh.quad(sheet(l,v),sheet(l,.5),sheet(h,.5),sheet(h,v),seam);
+      }
+      mesh.quad(sheet(0,.48),sheet(1,.48),sheet(1,.52),sheet(0,.52),seam);
+    }
     mesh.markRoof(start);
     return;
   }
@@ -473,6 +487,18 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, scene: C
   const scale = modelScale(building);
   const glass = new Color(model.glass);
   const portals = entrances.filter((entry) => entry.portal && entry.recess);
+  // Doorways can span two volumes. Cut both horizontal faces of the
+  // intermediate slab as well as the wall, keeping the threshold itself.
+  const slabs = (rings:Point[][],height:number,tint:Color) => {
+    const holes=portals.filter(e=>height>e.base+.001 && height<e.base+e.height-.001).map(recessOutline);
+    for(const triangle of triangulate(rings)) {
+      let pieces:Point[][]=[[...triangle]];
+      for(const hole of holes) pieces=pieces.flatMap(part=>outside(part,hole));
+      for(const [a,...rest] of pieces) {
+        for(let i=1;i<rest.length;i++) mesh.triangle(vertex(a,height),vertex(rest[i-1],height),vertex(rest[i],height),tint);
+      }
+    }
+  };
   for (const entry of portals) {
     // Keep the wall cut, but don't draw a second sloping lip through a level landing.
     const toe = entrancePosition(entry,0,.2);
@@ -530,7 +556,7 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, scene: C
           }
         }
       } else {
-        for (const [a,b,c] of triangulate(roofRings)) mesh.triangle(vertex(a,top),vertex(b,top),vertex(c,top),roof);
+        slabs(roofRings,top,roof);
       }
       if (!volume.walkableTop) mesh.markRoof(roofStart);
       if (volume.treadPaint && volume.box) {
@@ -565,7 +591,7 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, scene: C
       const suspended=!!volume.bottom && (volume.bottom>0 || !!volume.walkableTop);
       if (suspended) {
         const soffit=volume.soffit ? new Color(volume.soffit) : wall.clone().multiplyScalar(.62);
-        for (const [a,b,c] of triangulate(polygon)) mesh.triangle(vertex(a,base),vertex(b,base),vertex(c,base),soffit);
+        slabs(polygon,base,soffit);
         if (volume.box && volume.soffitTile && volume.soffitTile>0) {
           const joint=soffit.clone().multiplyScalar(.68);
           const [a,b,c,d]=shell;
@@ -586,6 +612,18 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, scene: C
           if (length < 0.03) continue;
           const ground = (point: Point) => suspended ? base : Math.min(base-0.15,groundHeight(terrain,...point)-0.25);
           const cuts = portals.flatMap((entry) => portalCut(a,b,entry) ?? []);
+          if (volume.ribbed && length>.4) {
+            const n=Math.ceil(length/.32), shade=wall.clone().multiplyScalar(1.4);
+            const offset:Point=[(b[1]-a[1])*.022/length,(a[0]-b[0])*.022/length];
+            const rib=(u:number):Point=>{
+              const [x,y]=interpolate(a,b,u);
+              return [x+offset[0],y+offset[1]];
+            };
+            for(let j=0;j<n;j++) {
+              const p=rib((j+.37)/n),q=rib((j+.63)/n);
+              mesh.quad(vertex(p,base),vertex(q,base),vertex(q,top),vertex(p,top),shade);
+            }
+          }
           const tint = wall;
           const gallery = volume.galleryEdges?.some(([p,q]) =>
             (samePoint(a,p)&&samePoint(b,q))||(samePoint(a,q)&&samePoint(b,p)));
@@ -609,7 +647,10 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, scene: C
             }
             mesh.quad(corner(cut.left,cut.high,0),corner(cut.right,cut.high,0),corner(cut.right,cut.high,d),corner(cut.left,cut.high,d),tint.clone().multiplyScalar(.61));
             if (!entry.portal?.through) {
-              mesh.quad(corner(cut.left,cut.low,0),corner(cut.right,cut.low,0),corner(cut.right,cut.low,d),corner(cut.left,cut.low,d),tint.clone().multiplyScalar(.85));
+              // A landing can extend under the sill. Keep the interior tile
+              // clear of the coincident exterior surface at that seam.
+              const sill=cut.low+.008;
+              mesh.quad(corner(cut.left,sill,0),corner(cut.right,sill,0),corner(cut.right,sill,d),corner(cut.left,sill,d),tint.clone().multiplyScalar(.85));
             }
           }
           const bounds={left:0,right:1,low:Math.min(ground(a),ground(b)),high:top};
@@ -646,9 +687,7 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, scene: C
             mesh.quad(vertex(a,top+.035),vertex(b,top+.035),vertex(shell[i],top+.035),vertex(shell[i-1],top+.035),cap);
           }
         }
-        for (const [a,b,c] of triangulate(roofRings)) {
-          mesh.triangle(vertex(a,top-0.42),vertex(b,top-0.42),vertex(c,top-0.42),roof.clone().multiplyScalar(0.69));
-        }
+        slabs(roofRings,top-.42,roof.clone().multiplyScalar(.69));
         for (let i = 1; i < ring.length; i++) {
           const a = ring[i-1], b = ring[i];
           mesh.quad(vertex(a,top-0.42),vertex(b,top-0.42),vertex(b,top),vertex(a,top),roof.clone().multiplyScalar(1.15));

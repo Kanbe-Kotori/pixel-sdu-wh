@@ -1,5 +1,5 @@
 import {modelScale, volumePolygons, type BuildingVolume} from './architecture.ts';
-import {createWalkable} from './navigation.ts';
+import {createWalkable,type WalkableVestibule} from './navigation.ts';
 import {groundHeight, insideRing, type Building, type CampusScene, type Point, type Polygon} from './scene.ts';
 
 export interface EntranceSpec {
@@ -23,6 +23,7 @@ interface EntrancePortal {
   doorHeight: number;
   leaves?: number;
   glazed?: boolean;
+  kickPlate?: boolean;
   /** Keep the clear opening free. The building's passage continues behind the jambs. */
   through?: boolean;
 }
@@ -46,6 +47,30 @@ export interface BuildingEntrance {
 
 export function entrancePosition({point:[x,y],normal:[nx,ny]}:BuildingEntrance,lateral:number,depth:number):Point {
   return [x-ny*lateral+nx*depth,y+nx*lateral+ny*depth];
+}
+
+/** Counterclockwise footprint, shared by terrain cuts and intermediate floor slabs. */
+export function recessOutline(entry:BuildingEntrance) {
+  const w=entry.width/2, d=-entry.recess!.depth;
+  return [entrancePosition(entry,-w,0),entrancePosition(entry,w,0),
+    entrancePosition(entry,w,d),entrancePosition(entry,-w,d)];
+}
+
+// A shallow recessed entrance has its own floor and a closed back.
+// Through passages instead use the continuous floor of the gallery.
+export function walkVestibules(entries:BuildingEntrance[]):WalkableVestibule[] {
+  return entries.flatMap(entry=>{
+    if(!entry.portal || entry.portal.through || !entry.recess) return [];
+    const depth=entry.recess.depth,half=entry.width/2;
+    const rectangle=(width:number,front:number,back:number)=>[
+      entrancePosition(entry,-width,back),entrancePosition(entry,width,back),
+      entrancePosition(entry,width,front),entrancePosition(entry,-width,front),
+    ];
+    return [{
+      buildingId:entry.building.id,height:entry.base,
+      floor:rectangle(half-.24,.15,-depth+.28),door:rectangle(half,-depth+.28,-depth-.42),
+    }];
+  });
 }
 
 export function entranceCoordinates({point:[x,y],normal:[nx,ny]}:BuildingEntrance,[px,py]:Point):Point {

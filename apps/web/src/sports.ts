@@ -1,3 +1,4 @@
+import {courtSurface} from '../../../packages/contracts/ground';
 import type {Color} from 'three';
 import {boxRing, type SportGround} from '../../../packages/contracts/architecture';
 import {groundHeight, type CampusScene, type Point, type Terrain} from '../../../packages/contracts/scene';
@@ -162,14 +163,11 @@ export function drawSportsGrounds(mesh: MeshBuilder, scene: CampusScene) {
   const paint = groundPainter(mesh,scene.terrain);
   for (const ground of scene.sportsGrounds ?? []) {
     if (ground.buildingId) continue;
-    const surface = ground.kind === 'surface', track = ground.kind === 'track';
-    const apron = ground.tone === 'rust' ? .97 : ground.tone === 'blue' ? .96 : .93;
-    const raise = surface && !ground.marked ? apron : track ? .98 : 1.015;
+    const {rise:raise,outline}=courtSurface(ground);
     const tint = color(0).set(palette[ground.tone]);
     const [,,w,h] = ground.plan;
     const project = toCampus(ground);
-    const ring = track || ground.shape === 'oval' ? oval(w,h) : rectangle(-w/2,-h/2,w/2,h/2);
-    paint(ring.slice(0,-1).map(project),raise,ground.kind === 'tennis' ? tint.clone().multiplyScalar(1.17) : tint);
+    paint(outline,raise,ground.kind === 'tennis' ? tint.clone().multiplyScalar(1.17) : tint);
     // The football rectangle supplies the grass. Both D-shaped ends inside
     // the running lanes are surfaced in red rubber.
     if (ground.kind === 'football' || ground.kind === 'practice') {

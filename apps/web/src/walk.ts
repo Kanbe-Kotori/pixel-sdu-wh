@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type {CampusScene, Point} from '../../../packages/contracts/scene';
 import {moveHeight, createWalkable, createWalkElevation} from '../../../packages/contracts/navigation';
-import {entranceCoordinates, entrancePosition, type BuildingEntrance} from '../../../packages/contracts/entrances';
+import {walkVestibules, type BuildingEntrance} from '../../../packages/contracts/entrances';
 import { TravelAvatar } from './travel-avatar';
 import type { Motion } from '../../../packages/contracts/community';
 import { canPlaceVehicle, directionFor, movementVector, travelModes, type Direction, type TravelMode } from '../../../packages/contracts/movement';
@@ -17,7 +17,6 @@ export class CampusWalker {
   readonly permits: ReturnType<typeof createWalkable>;
   private readonly elevation: ReturnType<typeof createWalkElevation>;
   private floor?: number;
-  private readonly vestibules: BuildingEntrance[];
   private point: Point;
   private active = false;
   private frame = 0;
@@ -38,17 +37,9 @@ export class CampusWalker {
       trace.reduce((sum, point) => sum + point[0], 0) / trace.length,
       trace.reduce((sum, point) => sum + point[1], 0) / trace.length,
     ] : [0, 0];
-    this.vestibules = entrances.filter((entry)=>entry.portal && !entry.portal.through && entry.recess);
-    this.permits = createWalkable(scene,this.vestibules.map((entry)=>{
-      const depth=entry.recess!.depth, half=entry.width/2;
-      const rectangle=(side:number,front:number,back:number)=>[
-        entrancePosition(entry,-side,back), entrancePosition(entry,side,back),
-        entrancePosition(entry,side,front), entrancePosition(entry,-side,front),
-      ];
-      return {buildingId:entry.building.id,floor:rectangle(half-.24,.15,-depth+.28),
-        door:rectangle(half,-depth+.28,-depth-.42)};
-    }),true);
-    this.elevation = createWalkElevation(scene);
+    const vestibules=walkVestibules(entrances);
+    this.permits = createWalkable(scene,vestibules,true);
+    this.elevation = createWalkElevation(scene,vestibules);
     this.outline = new THREE.Mesh(new THREE.RingGeometry(.78, .92, 16),
       new THREE.MeshBasicMaterial({ color: 0xf5e4b9, side: THREE.DoubleSide }));
     this.outline.rotation.x = -Math.PI / 2;
@@ -213,16 +204,10 @@ export class CampusWalker {
 
   private place(distance = 0) {
     const [x, y] = this.point;
-    const nearby = this.vestibules.find((entry)=>{
-      const [lateral,depth]=entranceCoordinates(entry,this.point);
-      return Math.abs(lateral)<entry.width/2 && depth> -entry.recess!.depth && depth<2;
-    });
-    const depth = nearby ? entranceCoordinates(nearby,this.point)[1] : 2;
-    const blend = THREE.MathUtils.clamp(depth/1.55,0,1);
     this.outline.visible=this.travel==='walk';
     this.rig.update(this.travel,this.motion.pose,performance.now()/1000,distance);
     const grade=this.floor ?? this.elevation(this.point);
-    this.avatar.position.set(x,nearby ? THREE.MathUtils.lerp(nearby.base,grade,blend) : grade,-y);
+    this.avatar.position.set(x,grade,-y);
     this.moveCamera(this.avatar.position);
   }
 }

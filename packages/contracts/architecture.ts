@@ -36,7 +36,7 @@ export interface BuildingVolume {
   top: number;
   floors?: number;
   facade?: Facade;
-  profile?: 'arcade' | 'splayed-piers' | 'hip' | 'gable' | 'roof-arch';
+  profile?: 'arcade' | 'splayed-piers' | 'hip' | 'sheet-gable' | 'gable' | 'roof-arch';
   spacing?: number;
   wall?: string;
   roof?: string;
@@ -56,6 +56,7 @@ export interface BuildingVolume {
   // A deck can be reached from its landing while the lower route stays usable.
   elevatedDeck?: boolean;
   blocksPassage?: boolean;
+  ribbed?: boolean;
   stonePanels?: boolean;
   facades?: FacadeOverride[];
   // Signed, one-based outer-edge numbers retain the direction of asymmetric window bays.
@@ -80,7 +81,7 @@ export interface CampusFixture {
   kind: 'sit-up-bench' | 'drying-rack' | 'granite' | 'motto' | 'hang' | 'map-board' | 'display' | 'bust' | 'tablet' | 'quotation'
     | 'glass-kiosk' | 'utility-room' | 'timber-hut' | 'figure' | 'seated-figure' | 'loop' | 'road-sign' | 'bleachers'
     | 'plaza-star' | 'plaza-compass' | 'flagpole' | 'streetlight' | 'plaza-light' | 'lantern-post' | 'bench' | 'pergola'
-    | 'pavilion' | 'stand-canopy' | 'stand-bench' | 'parcel-lockers' | 'gate-pier' | 'stone-bollard' | 'garden-lamp' | 'notice-case' | 'stone-seat'
+    | 'pavilion' | 'stand-canopy' | 'stand-bench' | 'parcel-lockers' | 'gate-pier' | 'stone-bollard' | 'steel-bollard' | 'garden-lamp' | 'notice-case' | 'stone-seat'
     | 'fitness-bars' | 'parallel-bars' | 'sorting-bins' | 'stone-book' | 'stone-disc' | 'pierced-stone' | 'silver-bud' | 'silver-ribbon'
     | 'vending-pair' | 'cycle-rails' | 'cycle-charge-shelter' | 'loading-canopy' | 'stair-shelter' | 'louvered-screen' | 'lifebuoy' | 'vine-arch' | 'inspection-cover';
   at: Point;

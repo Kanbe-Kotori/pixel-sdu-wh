@@ -126,7 +126,13 @@ export function shadeGround(scene:CampusScene,ground:THREE.Object3D[],sun:THREE.
             float exposure=dot(face*sign(face.y),sunDirection)-sunDirection.y;
             vec3 slope=mix(base,lawn,planted);
             slope*=1.+clamp(.64*exposure,-.32,.16);
-            diffuseColor.rgb=slope*(.95+grain*.10);
+            vec2 blade=floor(gradePoint.xz*9.);
+            vec3 seed=fract(blade.xyx*vec3(.1031,.1030,.0973));
+            seed+=dot(seed,seed.yzx+33.33);
+            float fleck=fract((seed.x+seed.y)*seed.z);
+            float nearView=1.-smoothstep(12.,47.,distance(cameraPosition,gradePoint));
+            float grass=planted*(1.-snow)*nearView;
+            diffuseColor.rgb=slope*(.95+grain*.10+grass*(.17*(fleck-.5)+.14*(grain-.5)));
           `);
         }
         shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',`

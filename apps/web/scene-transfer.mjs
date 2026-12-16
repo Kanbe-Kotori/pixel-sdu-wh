@@ -12,10 +12,53 @@ export function packTerrain(scene) {
   // separately so steep banks and the first column retain centimetre precision.
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
   const slopeCodes = slopeDeltasCm.map(delta => letters[delta+26] ?? delta+',').join('');
-  return {...scene, terrain: {...terrain, slopeCodes}};
+  // Consecutive points in rings and polylines are usually close together.
+  // Only encode complete runs that round-trip at centimetre precision.
+  function encode(value) {
+    if (!value || typeof value !== 'object') return value;
+    if (Array.isArray(value)) {
+      if (value.length >= 2 && value.every(p => Array.isArray(p) && p.length === 2 &&
+          p.every(x => Math.round(x * 100) / 100 === x && Number.isSafeInteger(Math.round(x * 100))))) {
+        const pointsCm = [];
+        let east = 0, north = 0;
+        for (const [x,y] of value) {
+          const e = Math.round(x * 100), n = Math.round(y * 100);
+          pointsCm.push(e - east, n - north);
+          east = e;
+          north = n;
+        }
+        return {pointsCm};
+      }
+      return value.map(encode);
+    }
+    if (Object.hasOwn(value,'pointsCm')) throw new Error('Reserved scene key pointsCm');
+    return Object.fromEntries(Object.entries(value).map(([key,v]) => [key,encode(v)]));
+  }
+  return {...encode({...scene,terrain: {...terrain, slopeCodes}}), deltaPaths: true};
 }
 
 export function unpackTerrain(scene) {
+  if (scene.deltaPaths) {
+    function decode(value) {
+      if (!value || typeof value !== 'object') return value;
+      if (Array.isArray(value)) return value.map(decode);
+      const {pointsCm} = value;
+      if (pointsCm) {
+        if (pointsCm.length % 2 || !pointsCm.every(Number.isSafeInteger)) throw new Error('Invalid path deltas');
+        const points = [];
+        let east = 0, north = 0;
+        for (let i=0; i<pointsCm.length; i+=2) {
+          east += pointsCm[i];
+          north += pointsCm[i+1];
+          points.push([east / 100, north / 100]);
+        }
+        return points;
+      }
+      return Object.fromEntries(Object.entries(value).map(([key,v]) => [key,decode(v)]));
+    }
+    const {deltaPaths, ...rest} = scene;
+    scene = decode(rest);
+  }
   if (scene.terrain?.slopeCodes !== undefined || scene.terrain?.slopeDeltasCm) {
     const {slopeDeltasCm, slopeCodes, ...terrain} = scene.terrain;
     const width = terrain.size[0];

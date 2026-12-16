@@ -402,6 +402,9 @@ def apply_campus_site(scene, curation):
             bank = path.get("bankRise")
             if bank is not None and (len(bank) != len(path["points"]) or any(h < 0 for h in bank)):
                 raise ValueError(f"Invalid retaining wall profile: {path['id']}")
+            edge = path.get("bankEdge")
+            if edge is not None and (bank is None or len(edge) != len(bank) or any(len(p) != 3 for p in edge)):
+                raise ValueError(f"Invalid upper bank edge: {path['id']}")
         scene["site"]["walkways"] = walkways
     scene["groundDetails"].extend(curation["paving"])
 

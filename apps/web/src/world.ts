@@ -19,9 +19,10 @@ import {drawSportsGrounds} from './sports';
 import {createSiteMesh} from './site';
 import {createFlowerBeds} from './flower-beds';
 import {createSwanHouse} from './swan-house';
+import {createGrass} from './grass';
 import {createSwans} from './swans';
-import {createSiteElevation} from '../../../packages/contracts/site';
-import {groundPainter, stroke} from './ground-painter';
+import {createSiteElevation,recessedSections} from '../../../packages/contracts/site';
+import {stroke} from './ground-painter';
 import {bounds,channelMasks,outside,siteGroundPainter} from './site-paving';
 import {drawChannel} from './channels';
 import {createRoads} from './roads';
@@ -30,7 +31,7 @@ import {createStreetDetails} from './street-details';
 import {drawPathFinish} from './path-finishes';
 import {shadeGround, type Canopy} from './ground-shadows';
 
-const courtyardRoadId = 'osm:way/970258577';
+import {courtyardId as courtyardRoadId, courtyardRise, finishedGround, groundFinishes, pathRise} from '../../../packages/contracts/ground';
 const trackId = 'osm:way/110498057';
 const soccerId = 'osm:way/970258572';
 
@@ -50,7 +51,8 @@ function groundCoverAt(cover: NonNullable<CampusScene['groundCover']>, x: number
 
 function createTerrain(scene: CampusScene) {
   const mesh = new MeshBuilder();
-  const [columns, rows] = scene.terrain.size;
+  const grade = finishedGround(scene);
+  const [columns, rows] = grade.size;
   const [west, south, east, north] = scene.terrain.bounds;
   const ground = color(0xb1aea3);
   const cover = scene.groundCover;
@@ -59,7 +61,7 @@ function createTerrain(scene: CampusScene) {
   const points: Vertex[] = [];
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < columns; x++) {
-      points.push(vertex([west + dx*x,north - dy*y],scene.terrain.heights[y*columns+x]));
+      points.push(vertex([west + dx*x,north - dy*y],grade.heights[y*columns+x]));
     }
   }
   for (let y = 0; y < rows - 1; y++) {
@@ -75,7 +77,7 @@ function createTerrain(scene: CampusScene) {
         let faces=[indices.map((i):Point=>[points[i][0],-points[i][2]])];
         for (const cut of cuts) faces=faces.flatMap(face=>outside(face,cut.points));
         for (const face of faces) {
-          const v=face.map(p=>vertex(p,groundHeight(scene.terrain,...p)));
+          const v=face.map(p=>vertex(p,groundHeight(grade,...p)));
           for (let i=2;i<v.length;i++) mesh.triangle(v[0],v[i-1],v[i],ground);
         }
       }
@@ -161,7 +163,7 @@ function createSurfaces(scene: CampusScene, seasonal:SeasonChange[]) {
   }
   const courtyard = scene.roads.find((road) => road.id === courtyardRoadId);
   if (courtyard && !hasPavedCourtyard(scene,courtyard.points)) {
-    for (const face of triangulate([courtyard.points])) paint([...face],.74,color(0xdac8a7));
+    for (const face of triangulate([courtyard.points])) paint([...face],courtyardRise,color(0xdac8a7));
   }
   for (const detail of scene.groundDetails ?? []) {
     if (detail.kind !== 'paving') continue;
@@ -206,7 +208,7 @@ function groundStripe(mesh: MeshBuilder, scene: CampusScene, a: Point, b: Point,
 
 function createGroundDetails(scene: CampusScene) {
   const mesh = new MeshBuilder();
-  const pedestrian=pedestrianPaint(scene,groundPainter(mesh,scene.terrain));
+  const pedestrian=pedestrianPaint(scene,siteGroundPainter(mesh,scene));
   drawSportsGrounds(mesh,scene);
   const stripe = color(0xead9a9);
   const track = !scene.sportsGrounds && scene.land.find((feature) => feature.id === trackId)?.polygons[0][0];
@@ -241,7 +243,7 @@ function createGroundDetails(scene: CampusScene) {
     for (let i = 1; i < points.length; i++) {
       const a = points[i-1], b = points[i];
       if (kind === 'path' || kind === 'plaza') {
-        if (closeTo(a,b)>.01) pedestrian(stroke(a,b,width),.73,color(kind === 'path' ? 0xcabb9a : 0xcac1a9));
+        if (closeTo(a,b)>.01) pedestrian(stroke(a,b,width),pathRise,color(kind === 'path' ? 0xcabb9a : 0xcac1a9));
         continue;
       }
       const length = closeTo(a,b);
@@ -390,8 +392,14 @@ function createTrees(scene: CampusScene, seasonal: SeasonChange[], canopies:Cano
   const pavedTerraces = (scene.site?.terraces ?? []).filter(terrace => terrace.paving !== 'turf');
   const plantedTerraces = (scene.site?.terraces ?? []).filter(terrace => terrace.paving === 'turf');
   const banks=channelMasks(scene);
+  const plantableBanks=(scene.site?.walkways ?? []).flatMap(path=>recessedSections(path,scene).map(section=>{
+    const points=section[0].map(([x,y]):Point=>[x,y]);
+    return {points,box:bounds(points)};
+  }));
   const cuts=(scene.site?.terraces ?? []).filter(t=>t.cut).map(t=>bounds(t.outline));
   const siteFloor=createSiteElevation(scene);
+  const soil=finishedGround(scene);
+  const finishes=groundFinishes(scene);
   const clearOfRoads = segmentClearance([
     ...scene.roads.map(({id,points,kind}) => ({points, radius:(scene.streets?.roads[id]?.width ?? roadWidth(kind)) / 2 + 3})),
     ...details.flatMap(detail => detail.kind === 'paving' ? [] : [{points:detail.points,radius:Math.abs(detail.width)/2+2.5}]),
@@ -417,16 +425,22 @@ function createTrees(scene: CampusScene, seasonal: SeasonChange[], canopies:Cano
   function canPlant(point: Point, type: Tree['type'], inPlanter = false) {
     const surface = surfaceAt(point);
     // A surveyed bed may overlap the rectangular court surround, never the playing area.
-    const bed = surface?.material==='planting';
+    const bank=plantableBanks.some(({box,points})=>point[0]>=box.west && point[0]<=box.east &&
+      point[1]>=box.south && point[1]<=box.north && insideRing(point,points));
+    const planted=plantedTerraces.some(t=>insideRing(point,t.outline));
+    // A surveyed upper bed or planted bank replaces the broad underlying
+    // plaza. Keep respecting walls, paths, stair flights and fixtures.
+    const bed = surface?.material==='planting' || planted;
+    const inBed=planted || bank;
     return !buildings.some(b => point[0] >= b.west && point[0] <= b.east && point[1] >= b.south && point[1] <= b.north && inPolygons(point,[b.polygon])) &&
       !noPlanting.some((land) => inPolygons(point, land.polygons)) &&
       !sports.some(({ring,kind}) => (!bed || kind!=='surface') && insideRing(point, ring)) &&
-      !(courtyard && insideRing(point, courtyard.points)) &&
+      clearOfPaths(point) && !fixtureBases.some(r => insideRing(point,r)) &&
+      (inBed || !(courtyard && insideRing(point, courtyard.points)) &&
       !pavedAreas.some(({points}) => insideRing(point, points)) &&
       (inPlanter || !surface || plantingSurface(surface)) &&
       !pavedTerraces.some(({outline}) => insideRing(point, outline)) &&
-      clearOfPaths(point) && !fixtureBases.some(r => insideRing(point,r)) &&
-      clearOfRoads(point, inPlanter ? 2.8 : bed ? 2 : type === 'street-tree' ? 1.5 : type === 'hedge' ? 1.3 : 0);
+      clearOfRoads(point, inPlanter ? 2.8 : bed ? 2 : type === 'street-tree' ? 1.5 : type === 'hedge' ? 1.3 : 0));
   }
   for (const row of scene.site?.treeRows ?? []) {
     const planter = row.points.length === 1 && Boolean(planterAt(row.points[0]));
@@ -529,12 +543,35 @@ function createTrees(scene: CampusScene, seasonal: SeasonChange[], canopies:Cano
       const [x,y] = point;
       const surface = surfaceAt(point);
       const planter = planterAt(point);
-      const rise = pit ? Math.max(surface?.rise ?? 1.026,pit==='grate' ? 1.105 : 0) + .02 : planter ? planter.base + planter.height : surface && plantingSurface(surface) ? surface.rise : 0;
+      const finish=finishes.at(point);
+      const curbTree=!pit && !planter && (form==='street-tree'||form==='winter-tree') &&
+        (!finish || finish.kind==='surface' || finish.kind==='walk') && siteFloor(point)===undefined &&
+        insideRing(point,scene.boundary);
+      const rise = pit ? Math.max(finish?.rise ?? 1.026,pit==='grate' ? 1.105 : 0) + .02 :
+        planter ? planter.base + planter.height : surface && plantingSurface(surface) ? surface.rise : 0;
       const terrace = plantedTerraces.find(t => insideRing(point,t.outline));
       // The retaining wall replaces the original terrain on both sides of a sunken path.
       const onBank=!pit && !planter && banks.some(({box,points})=>
         x>=box.west && x<=box.east && y>=box.south && y<=box.north && insideRing(point,points));
-      const base = terrace?.height ?? (onBank ? siteFloor(point) : undefined) ?? groundHeight(scene.terrain,x,y) + rise;
+      const base = terrace?.height ?? (onBank ? siteFloor(point) : undefined) ?? (rise ? groundHeight(scene.terrain,x,y)+rise : finishes.height(point,finish));
+      if(curbTree) {
+        // Small stone collars sit on the actual paving or tree strip. Don't
+        // extend a planter across the kerb or a lowered walkway.
+        const edge=.67;
+        const corners:Point[]=[[x-edge,y-edge],[x+edge,y-edge],[x+edge,y+edge],[x-edge,y+edge]];
+        if(corners.every(p=>finishes.at(p)===finish && siteFloor(p)===undefined)) {
+          const at=(p:Point,r:number,z:number)=>{
+            const q=interpolate(point,p,r);
+            return vertex(q,finishes.height(q)+z);
+          };
+          for(const [i,p] of corners.entries()){
+            const q=corners[(i+1)%4];
+            pits.quad(at(p,1,.038),at(q,1,.038),at(q,.8,.038),at(p,.8,.038),color(0xb8ad98));
+            pits.quad(at(p,1,.038),at(q,1,.038),at(q,1,-.06),at(p,1,-.06),color(0x8e8678));
+            pits.triangle(at(p,.8,.022),at(q,.8,.022),at(point,0,.022),color(0x75624d));
+          }
+        }
+      }
       if (pit) {
         for (const [half,z,tint] of [[.91,.008,0xada89c],[.77,.016,0x625b4b],[.61,.021,0x574d3d]]) {
           paintPit([[x-half,y-half],[x+half,y-half],[x+half,y+half],[x-half,y+half]],rise+z,color(tint));
@@ -558,7 +595,8 @@ function createTrees(scene: CampusScene, seasonal: SeasonChange[], canopies:Cano
       pose.updateMatrix();
       instances.setMatrixAt(i,pose.matrix);
       // Small contact shadows follow the slope. Keep shoreline shadows off lake water.
-      if (form === 'hedge' || !insideRing(point,scene.boundary)) return;
+      if (!insideRing(point,scene.boundary)) return;
+      if (form==='hedge') { canopies.push({point,size:size*.71,deciduous:false}); return; }
       canopies.push({point,size,deciduous});
       const shadow = (mesh: MeshBuilder, radius: number) => {
         const offset = radius * .27;
@@ -573,7 +611,7 @@ function createTrees(scene: CampusScene, seasonal: SeasonChange[], canopies:Cano
         }
         const shadePoint = (angle: number) => {
           const p: Point = [x+offset+Math.cos(angle)*radius,y+offset*.65+Math.sin(angle)*radius*.73];
-          return vertex(p,terrace ? base+.021 : ((onBank ? siteFloor(p) : undefined) ?? groundHeight(scene.terrain,...p)+rise)+.024);
+          return vertex(p,terrace ? base+.021 : ((onBank ? siteFloor(p) : undefined) ?? (rise ? groundHeight(scene.terrain,...p)+rise : groundHeight(soil,...p)))+.024);
         };
         const first = shadePoint(0);
         for (let j=1;j<6;j++) mesh.triangle(first,shadePoint(j*Math.PI*2/7),shadePoint((j+1)*Math.PI*2/7),shadowTint);
@@ -619,6 +657,13 @@ export function createWorld(model: CampusScene) {
   seasonal.push(shadeGround(model,ground,sunshine.position,canopies));
   scene.add(...ground,...groups.map(group=>group.mesh),doors.mesh,createFixtures(model),trees,
     createFlowerBeds(model,seasonal),createParkedVehicles(model));
+  const grass=createGrass(model,seasonal);
+  scene.add(grass.plants);
+  const prepareSky=scene.onBeforeRender;
+  scene.onBeforeRender=(...args)=>{
+    prepareSky.apply(scene,args);
+    grass.update(args[2]);
+  };
   const house=createSwanHouse(model);
   if (house) scene.add(house);
   const swans=createSwans(model);

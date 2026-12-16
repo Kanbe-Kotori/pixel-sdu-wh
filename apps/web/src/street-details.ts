@@ -72,7 +72,26 @@ function pavingMaterial(kind: Material, palette = kind) {
       context.fillStyle=tones[(1+y/cell)%4];
       context.fillRect(split+1,y,63-split,cell-1);
     }
-  } else if (kind === 'planting' || kind === 'ornamental-grass') {
+  } else if (palette==='turf' || kind==='planting' || kind==='dormant') {
+    // Tufts have a dark root, a pair of angled blades and a brighter tip.
+    // Modulate small patches together so distant turf reads as grass.
+    let seed=15679;
+    const random=()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+    for(let i=0;i<118;i++) {
+      const x=Math.floor(random()*64),y=Math.floor(random()*64);
+      context.fillStyle=tones[i%3];
+      context.fillRect(x,y,3+Math.floor(random()*6),2+Math.floor(random()*3));
+    }
+    for(let i=0;i<76;i++) {
+      const x=Math.floor(random()*64),y=Math.floor(random()*64);
+      context.fillStyle='rgba(27,48,18,.33)';
+      context.fillRect(x,y,3,1);
+      context.fillRect(x,y-1,1,1);
+      context.fillStyle='rgba(244,251,162,.30)';
+      context.fillRect(x+1,y-2,1,2);
+      context.fillRect(x+3,y-1,1,1);
+    }
+  } else if (kind === 'ornamental-grass') {
     for (let y=0;y<64;y+=8) {
       for (let x=0;x<64;x+=8) {
         const shift = (Math.imul(x+13,8831)^Math.imul(y+7,1531)) >>> 8;
@@ -80,13 +99,12 @@ function pavingMaterial(kind: Material, palette = kind) {
         context.fillRect(x+(shift%3),y+(shift%2),5+(shift%2),4);
       }
     }
-  } else if (kind === 'asphalt' || kind === 'turf' || kind === 'dormant' || kind === 'mulch' || kind === 'blue-rubber' || kind === 'red-rubber' || kind === 'gravel') {
+  } else if (kind === 'asphalt' || kind === 'mulch' || kind === 'blue-rubber' || kind === 'red-rubber' || kind === 'gravel') {
     for (let y = 0; y < 64; y++) {
       for (let x = 0; x < 64; x++) {
         const hash = Math.imul(x + 1, 15485863) ^ Math.imul(y + 7, 7297);
         const noise = ((hash >>> 5) ^ (hash >>> 14)) & 15;
-        const patch = kind === 'turf' && Math.sin(x * Math.PI / 16) + Math.cos((y * 2 + x) * Math.PI / 32) > 1;
-        context.fillStyle = tones[noise < 3 ? (noise + 1) : patch ? 1 : 0];
+        context.fillStyle = tones[noise < 3 ? noise+1 : 0];
         context.fillRect(x,y,1,1);
       }
     }
@@ -119,7 +137,7 @@ export function texturedPaving(mesh: MeshBuilder, kind: Material, seasonal?: Sea
     const base=new THREE.Color(finishes[kind==='dormant' ? 'turf' : kind].tones[0]);
     seasonal.push(season=>{
       const tint = season==='winter' ? 0xe3edf6 : season==='spring' ? 0x98c85b
-        : season==='autumn' ? 0xc6a45d : 0x78ae56;
+        : season==='autumn' ? 0xc6a45d : 0x7dad51;
       if (kind==='ornamental-grass' && season!=='winter') surface.material.color.setHex(0xffffff);
       else {
         const c=surface.material.color.setHex(tint);
@@ -164,6 +182,8 @@ export function addCurb(mesh: MeshBuilder, scene: CampusScene, a: Point, b: Poin
     const heightAt = (t: number) => typeof height === 'number' ? height : THREE.MathUtils.lerp(...height,t);
     const top = corners.map((point,i) => vertex(point, levels[i] + heightAt((index+(i===1||i===2?1:0))/segments)));
     mesh.quad(top[0],top[1],top[2],top[3],topColor);
+    if (!index) faces.quad(vertex(corners[3],levels[3]),vertex(corners[0],levels[0]),top[0],top[3],faceColor);
+    if (index===segments-1) faces.quad(vertex(corners[1],levels[1]),vertex(corners[2],levels[2]),top[2],top[1],faceColor);
     for (const [left,right] of [[0,1],[2,3]]) {
       faces.quad(vertex(corners[left],levels[left]),vertex(corners[right],levels[right]),top[right],top[left],faceColor);
     }
