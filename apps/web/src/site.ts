@@ -1,15 +1,16 @@
 import type {SeasonChange} from './environment/seasons';
 import {Color, DoubleSide, Float32BufferAttribute, MeshBasicMaterial} from 'three';
 import {groundHeight, insideRing, type CampusScene, type Point, type WalkwayPoint} from '../../../packages/contracts/scene';
-import {createPavedElevation,recessedSections,shoreRailings,stairPlan,walkwaySections} from '../../../packages/contracts/site';
+import {createPavedElevation,recessedSections,shoreRailings,stairPlan,terraceHeight,walkwaySections} from '../../../packages/contracts/site';
 import {perimeterFenceSegments} from '../../../packages/contracts/perimeter';
 import {color, interpolate, MeshBuilder, triangulate, vertex} from './mesh';
-import {stroke} from './ground-painter';
+import {pathJoins,stroke} from './ground-painter';
 import {texturedPaving} from './street-details';
 
 export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
   const mesh = new MeshBuilder();
   const courts = new MeshBuilder();
+  const retainingWalls = new MeshBuilder();
   const courtUV:number[] = [];
   const finishes = {stone:new MeshBuilder(),turf:new MeshBuilder(),timber:new MeshBuilder(),brick:new MeshBuilder()};
   const elevation=createPavedElevation(scene);
@@ -35,9 +36,10 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
   }
   for (const terrace of scene.site?.terraces ?? []) {
     const ring = [...terrace.outline, terrace.outline[0]];
+    const joins = terrace.cut && pathJoins(ring);
     const paving = new Color(terrace.color), wall = paving.clone().multiplyScalar(.68);
     for (const triangle of triangulate([ring])) {
-      const [a,b,c] = triangle.map(point => vertex(point, terrace.height));
+      const [a,b,c] = triangle.map(point => vertex(point, terraceHeight(terrace,point)));
       if (terrace.radial) {
         courts.triangle(a,b,c,paving);
         for (const [x,y] of triangle) courtUV.push(x-terrace.radial[0],y-terrace.radial[1]);
@@ -54,13 +56,40 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
       const ink = new Color(band.tint);
       for (let j=1;j<band.points.length;j++) {
         const [a,b,c,d]=stroke(band.points[j-1],band.points[j],band.width);
-        const level=terrace.height+.012;
-        mesh.quad(vertex(a,level),vertex(b,level),vertex(c,level),vertex(d,level),ink);
+        const paint=(p:Point)=>vertex(p,terraceHeight(terrace,p)+.012);
+        mesh.quad(paint(a),paint(b),paint(c),paint(d),ink);
       }
     }
     for (let i = 1; i < ring.length; i++) {
       const a=ring[i-1], b=ring[i];
-      if (terrace.stoneBase) {
+      if (joins && terrace.cut?.retainedEdges.includes(i-1)) {
+        const n=ring.length-1;
+        const {rimHeight}=terrace.cut;
+        const start=terrace.cut.retainedEdges.includes((i+n-2)%n);
+        const end=terrace.cut.retainedEdges.includes(i%n);
+        const offset=(p:Point,j:number,d:number):Point=>[p[0]+joins[j][0]*d,p[1]+joins[j][1]*d];
+        const count=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.75);
+        for (let j=0;j<count;j++) {
+          const p=interpolate(a,b,j/count), q=interpolate(a,b,(j+1)/count);
+          const low=(p:Point)=>terraceHeight(terrace,p)-.035;
+          const high=(p:Point)=>rimHeight ?? Math.max(low(p)+.19,groundHeight(scene.terrain,...p)+1.12);
+          let [u,v,w,z]=stroke(p,q,.32);
+          if (!j && start) {u=offset(p,i-1,-.16); z=offset(p,i-1,.16);}
+          if (j===count-1 && end) {v=offset(q,i,-.16); w=offset(q,i,.16);}
+          const h=high(p), k=high(q);
+          for (const [s,t] of [[u,v],[z,w]]) {
+            retainingWalls.quad(vertex(s,low(p)),vertex(t,low(q)),vertex(t,k),vertex(s,h),color(0xffffff));
+            mesh.quad(vertex(s,h),vertex(t,k),vertex(t,k+.12),vertex(s,h+.12),color(0xb9ae99));
+          }
+          mesh.quad(vertex(u,h+.12),vertex(v,k+.12),vertex(w,k+.12),vertex(z,h+.12),color(0xd5ccb8));
+          if (!j && !start) mesh.quad(vertex(z,low(p)),vertex(u,low(p)),vertex(u,h+.12),vertex(z,h+.12),wall);
+          if (j===count-1 && !end) mesh.quad(vertex(v,low(q)),vertex(w,low(q)),vertex(w,k+.12),vertex(v,k+.12),wall);
+        }
+      } else if (terrace.cut?.northSlope) {
+        // The low end meets a level landing. A constant-height skirt here
+        // would close off the foot of the slope.
+        continue;
+      } else if (terrace.stoneBase) {
         const edge=terrace.height-.27;
         skirt(a,b,edge,color(0xaaa59c));
         beam(stroke(a,b,.16),edge-.08,edge+.04,color(0xd9d4c5));
@@ -86,8 +115,9 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
     const [a,b,c,d] = stroke(ramp.from,ramp.to,ramp.width);
     const high = [vertex(a,ramp.startHeight),vertex(b,ramp.endHeight),
       vertex(c,ramp.endHeight),vertex(d,ramp.startHeight)] as const;
-    const stone = color(0xbdb5a7), sides = color(0x8e8578);
-    finishes.stone.quad(...high,stone);
+    const sides = color(0x8e8578);
+    if (ramp.tint) mesh.quad(...high,new Color(ramp.tint));
+    else finishes.stone.quad(...high,color(0xbdb5a7));
     for (const [i,j] of [[0,1],[1,2],[2,3],[3,0]]) {
       const points = [a,b,c,d];
       mesh.quad(vertex(points[i],Math.min(groundHeight(scene.terrain,...points[i]),high[i][1])),
@@ -134,8 +164,10 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
     const plan = stairPlan(stairs);
     const tread = stairs.tint ? new Color(stairs.tint) : color(0xb9b1a4);
     const riser = tread.clone().multiplyScalar(.74);
-    const stripe = stairs.edgeStripe ? new Color(stairs.edgeStripe) : undefined;
+    const stripes = stairs.edgeStripe ? [stairs.edgeStripe].flat().map(ink=>new Color(ink)) : [];
     const seat = stairs.seating ? new Color(stairs.seating) : null;
+    const lip = seat?.clone().multiplyScalar(1.24);
+    const seatBase = seat?.clone().multiplyScalar(.56);
     const handrail = stairs.handrail;
     if (handrail) {
       const timber = typeof handrail === 'string';
@@ -171,11 +203,22 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
       }
     }
     for (let index = 0; index < stairs.steps; index++) {
+      const stripe = stripes.length ? stripes[index%stripes.length] : undefined;
       const from = index / stairs.steps, to = (index + 1) / stairs.steps;
       const top = plan.stepHeight(index + 1), below = plan.stepHeight(index);
       for (const [section,{at}] of plan.sections.entries()) {
         const a = at(from,0), b = at(from,1), c = at(to,1), d = at(to,0);
-        if (stripe) {
+        if (seat && lip && seatBase) {
+          // The same paint continues around each nosing. Darken the inner
+          // corner and keep the highlight continuous across sector boundaries.
+          const edge=from+(to-from)*.092;
+          const left=vertex(at(edge,0),top), right=vertex(at(edge,1),top);
+          mesh.quad(vertex(a,top),vertex(b,top),right,left,stripe ?? lip);
+          mesh.triangle(left,right,vertex(c,top),tread,tread,seatBase);
+          mesh.triangle(left,vertex(c,top),vertex(d,top),tread,seatBase,seatBase);
+          mesh.triangle(vertex(a,below),vertex(b,below),vertex(b,top),seatBase,seatBase,seat);
+          mesh.triangle(vertex(a,below),vertex(b,top),vertex(a,top),seatBase,seat,seat);
+        } else if (stripe) {
           const edge = from + (to-from)*.16;
           const innerA = vertex(at(edge,0),top), innerB = vertex(at(edge,1),top);
           mesh.quad(vertex(a,top),vertex(b,top),innerB,innerA,stripe);
@@ -183,7 +226,8 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
         } else {
           mesh.quad(vertex(a,top),vertex(b,top),vertex(c,top),vertex(d,top),tread);
         }
-        mesh.quad(vertex(a,below),vertex(b,below),vertex(b,top),vertex(a,top),seat ?? riser);
+        if (!seat) mesh.quad(vertex(a,below),vertex(b,below),vertex(b,top),vertex(a,top),riser);
+        if (seatBase && !index && !stairs.open) skirt(a,b,below,seatBase);
         if (stairs.open) {
           mesh.quad(vertex(d,top-.24),vertex(a,below-.24),vertex(b,below-.24),vertex(c,top-.24),riser);
           if (!section) mesh.quad(vertex(a,below-.24),vertex(d,top-.24),vertex(d,top),vertex(a,top),riser);
@@ -191,11 +235,6 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
         } else {
           if (!section) skirt(a,d,top,riser);
           if (section === plan.sections.length-1) skirt(b,c,top,riser);
-        }
-        if (seat) {
-          const line = from+(to-from)*.68;
-          mesh.quad(vertex(at(line,.02),top+.014),vertex(at(line,.98),top+.014),
-            vertex(at(to,.98),top+.014),vertex(at(to,.02),top+.014),seat);
         }
       }
     }
@@ -328,6 +367,7 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
     }
   }
   const group = mesh.chunked();
+  if (retainingWalls.count) group.add(texturedPaving(retainingWalls,'masonry',seasonal));
   if (courts.count) {
     const material=new MeshBasicMaterial({side:DoubleSide});
     material.name='radial-stone';

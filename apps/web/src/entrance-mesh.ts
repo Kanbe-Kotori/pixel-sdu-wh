@@ -15,29 +15,48 @@ export function createEntranceMesh(scene: CampusScene) {
       if (right <= left || top <= bottom) return;
       const depth = recess ? -recess.depth+offset-.24 : offset;
       geometry.quad(at(left,bottom,depth),at(right,bottom,depth),at(right,top,depth),at(left,top,depth),tint);
+      if (portal?.through) {
+        const back = depth - 2*(offset-.28);
+        geometry.quad(at(right,bottom,back),at(left,bottom,back),at(left,top,back),at(right,top,back),tint);
+      }
     };
     const half = width/2;
     const doorHalf = Math.min(half,(portal?.doorWidth ?? width)/2);
     const doorTop = Math.min(height,portal?.doorHeight ?? height);
     const border = Math.min(.16,doorHalf*.16);
     if (portal) {
-      panel(-half,half,0,height,.28,frame);
+      if (portal.through) {
+        panel(-half,-doorHalf,0,doorTop,.28,frame);
+        panel(doorHalf,half,0,doorTop,.28,frame);
+        panel(-half,half,doorTop,height,.28,frame);
+      } else {
+        panel(-half,half,0,height,.28,frame);
+      }
       if (portal.glazed) {
         panel(-half+.10,-doorHalf-.06,.22,height-.12,.31,glass);
         panel(doorHalf+.06,half-.10,.22,height-.12,.31,glass);
         panel(-doorHalf+.10,doorHalf-.10,doorTop+.08,height-.12,.31,glass);
       }
     }
-    panel(-doorHalf,doorHalf,0,doorTop,.33,frame);
-    const leaves = portal?.leaves ?? 2;
-    const leafWidth = 2*doorHalf/leaves;
-    for (let i=0;i<leaves;i++) {
-      const left = -doorHalf+i*leafWidth+border*.56;
-      const right = left+leafWidth-border*1.12;
-      panel(left,right,border,doorTop-border,.36,glass);
-      panel(left,right,doorTop*.24,doorTop*.24+.06,.39,mullion);
-      const grip = i%2 ? left+.16 : right-.16;
-      panel(grip-.025,grip+.025,doorTop*.39,doorTop*.52,.41,handle);
+    if (portal?.through) {
+      // Park the glass leaves at the sides, leaving a sight line down the corridor.
+      for (const side of [-1,1]) {
+        const u=side*(doorHalf+.13);
+        panel(u-.024,u+.024,.83,1.36,.39,handle);
+        panel(u-.045,u+.045,.52,.57,.39,mullion);
+      }
+    } else {
+      panel(-doorHalf,doorHalf,0,doorTop,.33,frame);
+      const leaves = portal?.leaves ?? 2;
+      const leafWidth = 2*doorHalf/leaves;
+      for (let i=0;i<leaves;i++) {
+        const left = -doorHalf+i*leafWidth+border*.56;
+        const right = left+leafWidth-border*1.12;
+        panel(left,right,border,doorTop-border,.36,glass);
+        panel(left,right,doorTop*.24,doorTop*.24+.06,.39,mullion);
+        const grip = i%2 ? left+.16 : right-.16;
+        panel(grip-.025,grip+.025,doorTop*.39,doorTop*.52,.41,handle);
+      }
     }
     if (canopy) {
       const glazed=typeof canopy==='object';

@@ -36,9 +36,12 @@ export function createWalkable(scene: CampusScene, vestibules: WalkableVestibule
       const water = 'kind' in feature && feature.kind === 'water';
       const supports = 'campus' in feature
         ? (feature.model?.volumes ?? []).filter(({blocksPassage}) => blocksPassage)
-          .flatMap(volume => volumePolygons(feature,volume))
+          .flatMap(volume => volumePolygons(feature,volume).map(polygon=>({
+            polygon, top:feature.base+volume.top*modelScale(feature),
+            bottom:volume.bottom ? feature.base+volume.bottom*modelScale(feature) : -Infinity,
+          })))
         : [];
-      const outer = [...polygons,...supports].flatMap(polygon => polygon[0]);
+      const outer = [...polygons,...supports.map(s=>s.polygon)].flatMap(polygon => polygon[0]);
       const x = outer.map(([value]) => value), y = outer.map(([, value]) => value);
       return {polygons,passages,supports,water,bounds:[Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)]};
     });
@@ -47,6 +50,9 @@ export function createWalkable(scene: CampusScene, vestibules: WalkableVestibule
     ...(scene.site?.railings ?? []).flatMap(({points,floor,floors,endFloor,courtScreen}) =>
       points.slice(1).map((b,i) => [points[i],b,courtScreen ? undefined : floors?.[i] ?? floor,
         courtScreen ? undefined : floors?.[i+1] ?? (i===points.length-2 ? endFloor : undefined) ?? floor] as const))];
+  for (const {outline,cut} of scene.site?.terraces ?? []) {
+    for (const i of cut?.retainedEdges ?? []) guards.push([outline[i],outline[(i+1)%outline.length]]);
+  }
   for (const curb of scene.streets?.curbs ?? []) {
     if (curb.masonry) guards.push(...curb.points.slice(1).map((p,i) => [curb.points[i],p] as const));
   }
@@ -70,6 +76,26 @@ export function createWalkable(scene: CampusScene, vestibules: WalkableVestibule
       const scale=kind==='timber-hut' ? 1 : 1.06;
       return boxRing([...at,width*scale,depth*scale,bearing]);
     });
+  for (const {kind,at:[x,y],width,depth,bearing=0} of scene.fixtures ?? []) {
+    if (kind==='stand-canopy') {
+      const a=bearing*Math.PI/180;
+      const obstruction=(u:number,v:number,w:number,d:number)=>boxRing([
+        x+u*Math.cos(a)-v*Math.sin(a),y+u*Math.sin(a)+v*Math.cos(a),w,d,bearing,
+      ]);
+      // The rear screen is continuous. Leave the front bays open between posts.
+      plinths.push(obstruction(0,depth*.4775,width+.36,depth*.045+.36));
+      for (let i=0;i<=3;i++) plinths.push(obstruction(width*(i/3-.5),-depth/2+.12,.51,.51));
+    }
+    if (kind==='sit-up-bench' || kind==='parallel-bars') {
+      plinths.push(boxRing([x,y,width+.32,depth+.32,bearing]));
+    }
+    if (kind==='drying-rack' || kind==='fitness-bars') {
+      const a=bearing*Math.PI/180;
+      for (const u of kind==='fitness-bars' ? [-.5,0,.5] : [-.5,.5]) {
+        plinths.push(boxRing([x+u*width*Math.cos(a),y+u*width*Math.sin(a),.51,.51,bearing]));
+      }
+    }
+  }
   const siteHeight=createSiteElevation(scene);
   const raisedBeds=(scene.streets?.planters ?? []).filter(bed=>bed.height>.2);
   const inRaisedBed=([x,y]:Point,feet?:number) => raisedBeds.some(({at,radius,square,base,height}) => {
@@ -100,7 +126,11 @@ export function createWalkable(scene: CampusScene, vestibules: WalkableVestibule
     !vestibules.some(({door})=>insideRing(point,door)) &&
     !barriers.some(({ bounds: [west, south, east, north], polygons, passages, supports, water }) =>
       point[0] >= west && point[0] <= east && point[1] >= south && point[1] <= north &&
-      (supports.some(polygon => inside(point,polygon)) ||
+      (supports.some(({polygon,bottom,top}) => {
+        if (!inside(point,polygon)) return false;
+        const feet=floor ?? siteHeight(point) ?? groundHeight(scene.terrain,...point)+.96;
+        return feet<top && feet+1.65>bottom;
+      }) ||
        polygons.some((polygon) => inside(point, polygon)) && !passages.some((ring) => insideRing(point,ring))) &&
       !(water && decks.some(({outline}) => insideRing(point,outline))));
   return Object.assign((point:Point)=>atHeight(point),{atHeight});

@@ -73,6 +73,10 @@ export interface Terrace {
   id: string;
   height: number;
   outline: Point[];
+  /** Excavated paving. Edge numbers start at zero, the grade starts at outline[0]. */
+  // Retaining edges start at the indexed vertices. Other edges meet a
+  // foundation, a landing or an adjoining passage. Slopes start at vertex 0.
+  cut?: {retainedEdges: number[]; northSlope?: number; rimHeight?: number};
   color: string;
   paving?: 'stone' | 'turf' | 'timber' | 'brick';
   /** Centre of concentric stone courses in campus coordinates. */
@@ -93,14 +97,17 @@ export interface SiteStairs {
   steps: number;
   seating?: string;
   stoneSides?: boolean;
-  edgeStripe?: string;
+  edgeStripe?: string | [string,string];
   lowerEdge?: Point[];
+  /** Paired with lowerEdge for tiers that fan out around a bend. */
+  upperEdge?: Point[];
   tint?: string;
   open?: boolean;
   handrail?: boolean | string;
 }
 
 export interface SiteRamp {
+  tint?: string;
   from: Point;
   to: Point;
   width: number;
@@ -130,7 +137,7 @@ export interface StreetDetails {
     concreteSections?: number[];
   }>;
   coveredRoads: string[];
-  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting' | 'ornamental-grass' | 'mulch' | 'dormant' | 'clinker' | 'blue-rubber' | 'red-rubber' | 'gravel' | 'concrete' | 'white-pavers' | 'blue-pavers' | 'grass-pavers' | 'granite'; rise: number; hedgeHeight?: number; walkable?: boolean; flowerBed?: FlowerBed}[];
+  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'timber' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting' | 'ornamental-grass' | 'mulch' | 'dormant' | 'clinker' | 'blue-rubber' | 'red-rubber' | 'rubber-tiles' | 'gravel' | 'concrete' | 'white-pavers' | 'blue-pavers' | 'grass-pavers' | 'granite'; rise: number; hedgeHeight?: number; walkable?: boolean; flowerBed?: FlowerBed}[];
   curbs: {points: Point[]; width: number; height: number; base: number; masonry?: boolean; taper?: number}[];
   crossings: {from: Point; to: Point; width: number; rise?: number}[];
   diamondLines: {from: Point; to: Point; size: number; rise: number}[];

@@ -38,7 +38,7 @@ export class CampusWalker {
       trace.reduce((sum, point) => sum + point[0], 0) / trace.length,
       trace.reduce((sum, point) => sum + point[1], 0) / trace.length,
     ] : [0, 0];
-    this.vestibules = entrances.filter((entry)=>entry.portal && entry.recess);
+    this.vestibules = entrances.filter((entry)=>entry.portal && !entry.portal.through && entry.recess);
     this.permits = createWalkable(scene,this.vestibules.map((entry)=>{
       const depth=entry.recess!.depth, half=entry.width/2;
       const rectangle=(side:number,front:number,back:number)=>[

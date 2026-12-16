@@ -647,31 +647,139 @@
     ]
   },
   {
-    "area":"学8西侧石雕小园、学1天桥东侧林带",
-    "photos":"168、169、239、240、247–250；步行录像二 01:24–02:27；石雕小园按学8西侧园路、学1南侧道路与北行天桥路口估位",
-    "surfaces":[
+    "area": "学8西侧石雕小园、学1天桥东侧林带",
+    "photos": "278、279、288–291、310、311 及 247、248。木平台四角白树池，蓝道环台，红蓝双道折向南侧林下和北侧马路。保留原学8西侧小园。 289、290、292、310 可见临墙的低路、石砌侧壁和朝向月洞门的三阶。 大活东门见 165、166、296，连廊内看向东为 312。",
+    "surfaces": [
+      {"material":"concrete","rise":1.008,"outline":[[-110.67,-192.8],[-87.2,-189.7],[-83.4,-189.12],[-83.4,-180],[-111.3,-180]],"walkable":true},
       {"material":"brick","rise":1.036,"outline":[[-118.5,-246.2],[-116.8,-243.7],[-118.1,-238.4],[-120.9,-236.2],[-123,-237.2],[-120.4,-240.4]]},
       {"material":"dormant","rise":0.981,"outline":[[-111.15,-218.45],[-109.95,-200.4],[-96.5,-198],[-86.05,-200.28],[-80.25,-207.9],[-80.85,-216.6],[-97.8,-219.2]]},
       {"material":"mosaic","rise":1.054,"outline":[[-127.2,-236.9],[-123.35,-239.0],[-119.4,-237.2],[-116.85,-234.0],[-118.15,-229.25],[-121.7,-227.6],[-126.95,-230.45]]},
       {"material":"gravel","rise":1.064,"outline":[[-118.6,-236.6],[-114.25,-236.45],[-110.5,-234.6],[-108.55,-232.3],[-106.5,-232.65],[-107.4,-235.5],[-111.0,-237.55],[-115.66,-238.6],[-119.7,-237.9]]},
       {"material":"turf","rise":1.035,"outline":[[-120.4,-228.65],[-116.2,-230.6],[-112.05,-231.88],[-107.9,-230.12],[-105.55,-227.2],[-108.15,-224.8],[-113.15,-225.25],[-117.75,-226.55]]},
       {"material":"brick","rise":1.049,"outline":[[-128.25,-241.9],[-125.3,-242.8],[-121.65,-240.3],[-118.6,-237.9],[-120.15,-236.83],[-123.2,-238.15],[-125.4,-240.05],[-128.7,-240.34]]},
-      {"material":"blue-rubber","rise":1.069,"outline":[[-116.4,-170.95],[-128.3,-169.65],[-135.1,-170.2],[-134.8,-172.25],[-128.7,-171.5],[-116.4,-172.95]]}
+      {"material":"turf","rise":1.016,"outline":[[-110.6,-179.8],[-84,-179.8],[-84,-188.7],[-73.6,-188.7],[-73,-138],[-82.5,-134],[-115.7,-137.1]]},
+      {"material":"brick","rise":1.05,"outline":[[-74.3,-178.02],[-71.29,-178.02],[-71.29,-175.9],[-74.3,-175.9]],"walkable":true},
+      {"material":"timber","rise":1.087,"outline":[[-97.6,-162.38],[-81.17999999999999,-162.38],[-79.82,-161.01999999999998],[-79.82,-151.12],[-81.17999999999999,-149.76],[-97.6,-149.76],[-98.96,-151.12],[-98.96,-161.01999999999998]],"walkable":true},
+      {"material":"red-rubber","rise":1.067,"outline":[[-85.5,-138.6],[-74.9,-138.6],[-73.5,-137.2],[-73.5,-131.95000000000002],[-74.9,-130.55],[-85.5,-130.55],[-86.9,-131.95000000000002],[-86.9,-137.2]],"walkable":true},
+      {"material":"timber","rise":1.175,"outline":[[-84.3,-134.68],[-76.95,-134.68],[-75.65,-133.38],[-75.65,-132.55],[-76.95,-131.25],[-84.3,-131.25],[-85.6,-132.55],[-85.6,-133.38]],"walkable":true},
+      {"material":"stone","rise":1.045,"outline":[[-68.7,-184.65],[-65.28,-184.65],[-65.28,-166.4],[-68.7,-166.4]],"walkable":true},
+      {"material":"brick","rise":1.05,"outline":[[-65.28,-184.4],[-38.4,-184.4],[-38.4,-165.54],[-65.28,-165.54]],"walkable":true},
+      {"material":"planting","rise":1.031,"outline":[[-107,-170],[-94,-170],[-94,-169.1],[-107,-169.1]],"hedgeHeight":0.56},
+      {"material":"planting","rise":1.031,"outline":[[-87,-170.3],[-78,-169.9],[-78,-169.1],[-87,-169.5]],"hedgeHeight":0.56},
+      {"material":"planting","rise":1.031,"outline":[[-76.3,-184],[-75.6,-184],[-75.6,-160.1],[-76.3,-160.1]],"hedgeHeight":0.56},
+      {"material":"planting","rise":1.031,"outline":[[-76.3,-157],[-75.6,-157],[-75.6,-150],[-76.3,-150]],"hedgeHeight":0.56},
+      {"material":"mulch","rise":1.071,"outline":[[-49.62,-172.8],[-37,-172.8],[-37,-165.95],[-49.62,-165.95]]},
+      {"material":"asphalt","rise":1.054,"outline":[[-23,-145.7],[-18.9,-145.7],[-18.9,-139.9],[-23,-139.9]],"walkable":true},
+      {"material":"mulch","rise":1.026,"outline":[[-44.18,-139.35],[-32,-139.35],[-32,-128],[-44.18,-128]]},
+      {"material":"mulch","rise":1.026,"outline":[[-62,-137.6],[-49.47,-137.6],[-49.47,-127.7],[-62,-127.7]]},
+      {"material":"brick","rise":1.067,"outline":[[-29.6,-231.9],[-22.1,-236.68],[-12.01,-217.12],[-16.65,-216.04]],"walkable":true},
+      {"material":"planting","rise":1.044,"outline":[[-75.18,-186],[-69.86,-184.9],[-69.86,-166.22],[-70.85,-139.56],[-70.85,-136.62],[-62,-135.8],[-62,-129],[-76,-129],[-76.1,-140.7],[-75.38,-146.9],[-75.38,-158.5]],"walkable":true},
+      {"material":"mulch","rise":1.027,"outline":[[-73.5,-130.55],[-70.85,-139.56],[-49.46,-138],[-49.46,-126.62],[-72.38,-128.88]],"walkable":true},
+      {"material":"stone","rise":1.041,"outline":[[-19,-179.12],[-15.7,-179.12],[-16.61,-171.92],[-19,-171.92]],"walkable":true},
+      {"material":"planting","rise":1.027,"outline":[[-24.86,-171.92],[-18.95,-171.92],[-19.92,-163.06],[-25.88,-163.06]],"walkable":true},
+      {"material":"planting","rise":1.027,"outline":[[-19.16,-197.9],[-16.98,-197.9],[-18.95,-179.12],[-24.8,-179.12],[-24.8,-181.74],[-20.4,-181.4]],"walkable":true}
     ],
-    "curbs":[
+    "curbs": [
       {"points":[[-126.9,-230.5],[-121.7,-227.6],[-118.15,-229.25]],"width":0.28,"base":1.023,"height":0.18},
-      {"points":[[-116.1,-238.55],[-112.4,-237.85],[-108.5,-236.4],[-106.55,-233.55]],"width":0.22,"base":1.005,"height":0.15}
+      {"points":[[-116.1,-238.55],[-112.4,-237.85],[-108.5,-236.4],[-106.55,-233.55]],"width":0.22,"base":1.005,"height":0.15},
+      {"points":[[-48.5,-166.5],[-48.5,-172.4],[-39,-172.4]],"height":0.36,"width":0.3,"base":0.995},
+      {"points":[[-44.75,-139.68],[-39.75,-139.68],[-34.41,-139.52]],"height":2.26,"width":0.47,"base":0.07,"masonry":true},
+      {"points":[[-11.6,-122.2],[-5.85,-166.5],[-2.93,-188.1]],"height":2.04,"width":0.45,"base":0.05,"masonry":true},
+      {"points":[[-21.35,-179.21],[-19.08,-179.21],[-17.03,-197.96]],"width":0.26,"height":1.38,"base":0.22,"masonry":true},
+      {"points":[[-21.35,-171.82],[-19.08,-171.82],[-20.02,-163.15]],"width":0.26,"height":1.38,"base":0.22,"masonry":true}
     ],
-    "fixtures":[
+    "fixtures": [
       {"kind":"bust","at":[-123.7,-231.6],"width":0.92,"depth":0.64,"height":1.24,"bearing":72,"rise":1.067,"tint":"#b5b2a5"},
       {"kind":"granite","at":[-121.65,-234.95],"width":1.09,"depth":0.76,"height":1.02,"bearing":25,"rise":1.067,"tint":"#c5beb1"},
       {"kind":"granite","at":[-125.62,-234.9],"width":0.68,"depth":0.62,"height":1.15,"bearing":-10,"rise":1.067,"tint":"#b7b3a8"},
       {"kind":"stone-seat","at":[-124.15,-229.15],"width":1.65,"depth":0.45,"height":0.47,"bearing":29,"rise":1.063,"tint":"#c2bbb0"},
-      {"kind":"stone-seat","at":[-121.5,-237.6],"width":1.62,"depth":0.48,"height":0.48,"bearing":28,"rise":1.063,"tint":"#c2bbb0"}
+      {"kind":"stone-seat","at":[-121.5,-237.6],"width":1.62,"depth":0.48,"height":0.48,"bearing":28,"rise":1.063,"tint":"#c2bbb0"},
+      {"kind":"garden-lamp","at":[-106.6,-161.9],"width":0.54,"depth":0.54,"height":3.6,"bearing":0,"rise":1.053},
+      {"kind":"garden-lamp","at":[-86,-146],"width":0.54,"depth":0.54,"height":3.6,"bearing":0,"rise":1.053},
+      {"kind":"garden-lamp","at":[-76.4,-162],"width":0.54,"depth":0.54,"height":3.6,"bearing":0,"rise":1.053},
+      {"kind":"garden-lamp","at":[-75,-174.4],"width":0.54,"depth":0.54,"height":3.6,"bearing":0,"rise":1.053},
+      {"kind":"garden-lamp","at":[-80.8,-193],"width":0.54,"depth":0.54,"height":3.6,"bearing":0,"rise":1.053},
+      {"kind":"garden-lamp","at":[-100.75,-176],"width":0.54,"depth":0.54,"height":3.6,"bearing":0,"rise":1.053},
+      {"kind":"garden-lamp","at":[-74,-136],"width":0.54,"depth":0.54,"height":3.6,"bearing":0,"rise":1.053},
+      {"kind":"garden-lamp","at":[-94,-137],"width":0.54,"depth":0.54,"height":3.6,"bearing":0,"rise":1.053},
+      {"kind":"pierced-stone","at":[-24.6,-232],"width":4.25,"depth":2.16,"height":4.38,"bearing":-44,"rise":1.053,"tint":"#d4cebf"},
+      {"kind":"garden-lamp","at":[-70.74,-174.84],"width":0.51,"depth":0.51,"height":3.45,"bearing":0,"rise":1.053},
+      {"kind":"garden-lamp","at":[-61.74,-134.55],"width":0.49,"depth":0.49,"height":3.32,"bearing":0,"rise":1.053}
     ],
-    "treeRows":[
+    "treeRows": [
       {"type":"topiary","points":[[-114.1,-237.2],[-108.6,-235.1],[-106.7,-232.2]],"spacing":2.1,"size":0.68},
-      {"type":"deciduous","points":[[-108,-206],[-92.75,-201.4],[-84.7,-204.25]],"spacing":6.3,"size":2.55}
+      {"type":"deciduous","points":[[-108,-206],[-92.75,-201.4],[-84.7,-204.25]],"spacing":6.3,"size":2.55},
+      {"type":"deciduous","points":[[-95.43,-159.65]],"spacing":5,"size":2.15},
+      {"type":"deciduous","points":[[-95.43,-152.35]],"spacing":5,"size":2.15},
+      {"type":"deciduous","points":[[-84.1,-159.65]],"spacing":5,"size":2.15},
+      {"type":"deciduous","points":[[-84.1,-152.35]],"spacing":5,"size":2.15},
+      {"type":"deciduous","points":[[-81.4,-133]],"spacing":5,"size":2.6},
+      {"type":"street-tree","points":[[-104,-168.8]],"spacing":5,"size":4.35},
+      {"type":"deciduous","points":[[-98.8,-174.15]],"spacing":5,"size":3.9},
+      {"type":"deciduous","points":[[-83,-168.4]],"spacing":5,"size":4.2},
+      {"type":"pine","points":[[-102.5,-144.8]],"spacing":5,"size":4.2},
+      {"type":"pine","points":[[-107,-148.9]],"spacing":5,"size":4.6},
+      {"type":"deciduous","points":[[-94.85,-141.6]],"spacing":5,"size":3.1},
+      {"type":"pine","points":[[-103,-159.6]],"spacing":5,"size":3.15},
+      {"type":"deciduous","points":[[-87.1,-173.3]],"spacing":5,"size":3.2},
+      {"type":"deciduous","points":[[-95,-168]],"spacing":5,"size":3.35},
+      {"type":"pine","points":[[-113,-136],[-111,-158]],"spacing":4.3,"size":3.8},
+      {"type":"pine","points":[[-115,-143],[-96,-141]],"spacing":4.7,"size":3.8},
+      {"type":"topiary","points":[[-103,-167.7],[-94,-168.7]],"spacing":1.75,"size":0.98},
+      {"type":"topiary","points":[[-106,-145],[-90,-145]],"spacing":2.22,"size":1.15},
+      {"type":"topiary","points":[[-86,-167],[-76,-166]],"spacing":2,"size":1},
+      {"type":"street-tree","points":[[-45.5,-169.6]],"spacing":5,"size":3.6},
+      {"type":"street-tree","points":[[-40,-170]],"spacing":5,"size":3.05},
+      {"type":"street-tree","points":[[-61.36,-181]],"spacing":5,"size":3.3},
+      {"type":"street-tree","points":[[-59,-174]],"spacing":5,"size":3.2},
+      {"type":"pine","points":[[-51,-134]],"spacing":5,"size":4.4},
+      {"type":"pine","points":[[-55,-132]],"spacing":5,"size":4.18},
+      {"type":"pine","points":[[-60,-134.4]],"spacing":5,"size":4.7},
+      {"type":"pine","points":[[-42.75,-135.26]],"spacing":5,"size":4.2},
+      {"type":"pine","points":[[-36.2,-134.9]],"spacing":5,"size":4.87},
+      {"type":"pine","points":[[-33.08,-138.2]],"spacing":5,"size":4.21},
+      {"type":"pine","points":[[-78.1,-171.6]],"spacing":5,"size":4.16},
+      {"type":"pine","points":[[-77.86,-176.7]],"spacing":5,"size":4.71},
+      {"type":"pine","points":[[-8.7,-120.9],[-2.9,-168.7]],"spacing":4.64,"size":4.3},
+      {"type":"pine","points":[[-0.8,-123],[5,-168.36]],"spacing":4.49,"size":4.4},
+      {"type":"topiary","points":[[-32.7,-229],[-21,-217.8]],"spacing":2.33,"size":1.16},
+      {"type":"topiary","points":[[-19.33,-235],[-12,-222]],"spacing":1.72,"size":1.38},
+      {"type":"pine","points":[[-42,-224],[-36,-238]],"spacing":4.1,"size":4.9},
+      {"type":"pine","points":[[-70.96,-181.18]],"spacing":5,"size":4.45},
+      {"type":"pine","points":[[-70.97,-172.14]],"spacing":5,"size":4.36},
+      {"type":"pine","points":[[-71.02,-167.77]],"spacing":5,"size":3.61},
+      {"type":"pine","points":[[-71.27,-163.19]],"spacing":5,"size":4.24},
+      {"type":"pine","points":[[-71.39,-155.65]],"spacing":5,"size":3.9},
+      {"type":"pine","points":[[-71.95,-142.5]],"spacing":5,"size":3.89},
+      {"type":"pine","points":[[-68.35,-134.91]],"spacing":5,"size":4.24},
+      {"type":"pine","points":[[-63.74,-133.19]],"spacing":5,"size":4.01},
+      {"type":"pine","points":[[-21.35,-180.58]],"spacing":5,"size":4.4},
+      {"type":"pine","points":[[-21.1,-170.19]],"spacing":5,"size":4.64},
+      {"type":"pine","points":[[-21.76,-165.13]],"spacing":5,"size":4.14}
+    ],
+    "groundDetails": [
+      {"kind":"garden-path","points":[[-110.15,-167.05],[-108.3,-165.4],[-105,-164],[-100.4,-163.6],[-81.2,-163.6],[-79.8,-163],[-78.6,-161.4],[-78.6,-151.8],[-79.6,-149.75],[-81.1,-148.5],[-98,-148.5],[-99.5,-149.4],[-100.25,-151],[-100.25,-162.2],[-101.25,-163.35]],"width":2.67,"rise":1.089,"lanes":"blue"},
+      {"kind":"garden-path","points":[[-90,-148.6],[-90.2,-141.3],[-90.65,-137],[-91,-122.4],[-91.5,-118.26]],"width":2.75,"rise":1.112,"lanes":"red-blue"},
+      {"kind":"garden-path","points":[[-90.4,-137],[-80,-137],[-76.1,-139],[-74.48,-142],[-73.8,-147],[-73.8,-159],[-73.6,-164],[-73.4,-174],[-73.4,-185.8],[-74.2,-189],[-77,-191.7],[-84.5,-196],[-94,-199.6],[-98,-202.8],[-98.1,-214.3],[-98.46,-217.24]],"width":2.83,"rise":1.089,"lanes":"red-blue"},
+      {"kind":"garden-path","points":[[-95.45,-200.06],[-92.6,-192],[-90.8,-188.7],[-90.8,-179.2],[-91.1,-172],[-89.7,-166],[-89.7,-163.5]],"width":2.1,"rise":1.106,"lanes":"blue"},
+      {"kind":"garden-path","points":[[-78.8,-158.5],[-73.66,-158.5]],"width":2.2,"rise":1.103,"lanes":"blue"},
+      {"kind":"garden-path","points":[[-100.1,-155],[-104.8,-155.3],[-109,-158.9],[-111,-163.7],[-110,-167],[-108,-171],[-109.19,-181.56],[-109.19,-187.51],[-106.73,-190.46],[-103,-191.9],[-94,-193],[-92.6,-192]],"width":2.65,"rise":1.074,"lanes":"red-blue"},
+      {"kind":"garden-path","points":[[-72.96,-176.96],[-69.72,-176.96]],"width":1.94,"rise":1.106,"tint":"#ac6057"},
+      {"kind":"utility-cover","points":[[-107.5,-166.6]],"width":0.68,"rise":1.051},
+      {"kind":"utility-cover","points":[[-106,-166.75]],"width":0.68,"rise":1.051},
+      {"kind":"utility-cover","points":[[-67.28,-174.25]],"width":0.67,"rise":0.022,"floor":12.99},
+      {"kind":"drain","points":[[-69.5,-175.42],[-69.5,-166.3]],"width":0.29,"rise":0.022,"floor":12.99}
+    ],
+    "planters": [
+      {"at":[-95.43,-159.65],"radius":1.84,"base":1.03,"height":0.54,"rim":"#e5e0cd","square":true},
+      {"at":[-95.43,-152.35],"radius":1.84,"base":1.03,"height":0.54,"rim":"#e5e0cd","square":true},
+      {"at":[-84.1,-159.65],"radius":1.84,"base":1.03,"height":0.54,"rim":"#e5e0cd","square":true},
+      {"at":[-84.1,-152.35],"radius":1.84,"base":1.03,"height":0.54,"rim":"#e5e0cd","square":true},
+      {"at":[-81.4,-133],"radius":1.05,"base":1.06,"height":0.52,"rim":"#82614c"}
+    ],
+    "crossings": [
+      {"roadId":"osm:way/110497601","at":[-20.05,-211.72],"width":3.64,"span":6.1},
+      {"roadId":"osm:way/110497605","at":[-5.45,-222.2],"width":3.2}
     ]
   },
   {
@@ -731,19 +839,25 @@
     "treeRows":[{"type":"cypress","points":[[-166.42,166.05],[-166.42,176.4]],"size":1.03,"spacing":1.19},{"type":"cypress","points":[[-166.34,182.35],[-166.34,208.2]],"size":1.04,"spacing":1.16},{"type":"cypress","points":[[-163.9,205.52],[-121,205.68],[-75.6,205.74]],"size":1.18,"spacing":1.24}]
   },
   {
-    "area":"田径场看台与体育馆高台排水",
-    "photos":"下午录像 11:16–12:24、13:22–16:50；投稿 90、91、92、126；卫星核对图",
-    "surfaces":[
-      {"material":"concrete","rise":1.073,"outline":[[-63.0,80.6],[-57.8,81.0],[-57.75,89.3],[-63.1,89.45]]},
+    "area": "田径场看台与体育馆高台排水",
+    "photos": "下午录像 11:16–12:24、13:22–16:50；投稿 90、91、92、126；卫星核对图",
+    "surfaces": [
+      {"material":"concrete","rise":1.073,"outline":[[-63.0,80.6],[-57.8,81.0],[-57.75,89.3],[-63.1,89.45]],"walkable":true},
       {"material":"red-rubber","rise":1.031,"outline":[[73.48,91.7],[71.58,126],[69.47,164],[67.38,174],[69.18,174.4],[71.32,164],[73.43,126],[75.33,91.7]]},
       {"material":"dormant","rise":1.007,"outline":[[75.33,91.7],[73.43,126],[71.32,164],[69.18,174.4],[74.5,175.5],[77.2,164],[80.8,91.7]]},
       {"material":"concrete","rise":0.982,"walkable":true,"outline":[[-137.0,79.3],[-137.0,64.6],[-139.77,64.6],[-140.19,69.86],[-149.14,79.3]]}
     ],
-    "curbs":[
+    "curbs": [
       {"points":[[75.33,91.7],[73.43,126],[71.32,164],[69.18,174.4]],"width":0.14,"base":1.01,"height":0.105},
       {"points":[[73.48,91.7],[71.58,126],[69.47,164],[67.38,174]],"width":0.16,"base":1.01,"height":0.128}
     ],
-    "groundDetails":[{"kind":"drain","points":[[-136,76.55],[-74.2,76.55]],"width":0.29,"rise":0.018,"floor":25.75},{"kind":"drain","points":[[-121,76.55],[-121,72.8]],"width":0.17,"rise":0.018,"floor":25.75},{"kind":"drain","points":[[-98,76.55],[-98,72.8]],"width":0.17,"rise":0.018,"floor":25.75},{"kind":"drain","points":[[-80,76.55],[-80,72.8]],"width":0.17,"rise":0.018,"floor":25.75}]
+    "groundDetails": [
+      {"kind":"drain","points":[[-136,76.55],[-74.2,76.55]],"width":0.29,"rise":0.018,"floor":25.75},
+      {"kind":"drain","points":[[-121,76.55],[-121,72.8]],"width":0.17,"rise":0.018,"floor":25.75},
+      {"kind":"drain","points":[[-98,76.55],[-98,72.8]],"width":0.17,"rise":0.018,"floor":25.75},
+      {"kind":"drain","points":[[-80,76.55],[-80,72.8]],"width":0.17,"rise":0.018,"floor":25.75},
+      {"kind":"paving","points":[[-60.3,153],[-57.78,157.25],[-51.26,163.63],[-43.304,169.183],[-33.269,175.131],[-22.199,178.811],[-10.6,180.057],[0.999,178.811],[12.069,175.131],[22.104,169.183],[20.7,166],[-10.6,175],[-40,166],[-53,152]],"rise":0.923,"tint":"#659591"}
+    ]
   },
   {
     "area":"北衡楼前场弧形坐沿与塔楼内院石板小径",
@@ -776,7 +890,11 @@
   {
     "area":"闻天楼东门、海阳路与网球场墙根",
     "photos":"119–121；下午录像 06:26–07:46。柱廊外草砖和路边转向箭头据近照，井盖位置按沿墙行进方向估计。",
+    "railings": [
+      {"points":[[-70.27,231],[-70.04,250],[-70.41,261],[-70.72,268.62],[-72.98,268.62]],"pickets":"#384643"}
+    ],
     "surfaces":[
+      {"material":"mulch","rise":1.0,"outline":[[-70.6,230],[-70.15,230],[-69.9,251],[-70.58,268.75],[-73,268.75],[-73,260.7],[-73.65,260.7],[-73.65,248.9],[-71.8,248.9],[-71.8,239.5],[-70.6,239.5]]},
       {"material":"grass-pavers","rise":1.003,"outline":[[-84.15,268.8],[-73,268.8],[-70.62,270.18],[-70.48,294],[-69.98,297.88],[-74.5,297.88],[-74.5,281],[-84.15,280.97]]}
     ],
     "groundDetails":[
@@ -858,18 +976,29 @@
     ]
   },
   {
-    "area":"学1、学2裙房蓝色步道入口和学8西侧园路转角",
-    "photos":"步行录像二 01:22、03:01–03:36；78、79、81",
-    "surfaces":[
-      {"material":"turf","rise":1.041,"outline":[[-120,-170.18],[-127.8,-169.35],[-132.5,-169.7],[-132.5,-166.72],[-126.3,-166.1],[-120.2,-167.1]]},
-      {"material":"planting","rise":1.065,"outline":[[-105.3,-255.6],[-110,-251.2],[-113.9,-244.9],[-115,-245.4],[-111.1,-252.1],[-106.4,-256.5]],"hedgeHeight":0.57}
+    "area": "学1、学2裙房蓝色步道入口和学8西侧园路转角",
+    "photos": "步行录像二 01:22、03:01–03:36；78、79、81",
+    "surfaces": [
+      {"material":"planting","rise":1.065,"outline":[[-105.3,-255.6],[-110,-251.2],[-113.9,-244.9],[-115,-245.4],[-111.1,-252.1],[-106.4,-256.5]],"hedgeHeight":0.57},
+      {"material":"stone","rise":1.034,"outline":[[-169.3,-179.05],[-121,-179.05],[-121,-164.05],[-169.3,-164.05]],"walkable":true},
+      {"material":"blue-rubber","rise":1.064,"outline":[[-170,-171.7],[-120.8,-171.7],[-120.8,-167.15],[-170,-167.15]],"walkable":true},
+      {"material":"blue-rubber","rise":1.063,"outline":[[-137.1,-181],[-120.85,-181],[-120.85,-171.7],[-137.1,-171.7]],"walkable":true}
     ],
-    "treeRows":[
-      {"type":"topiary","points":[[-122,-168.3],[-125.2,-168],[-130.8,-168.2]],"spacing":2.55,"size":0.77}
+    "treeRows": [
+      {"type":"street-tree","points":[[-122.28,-166.7]],"spacing":5,"size":4.25,"pit":true},
+      {"type":"street-tree","points":[[-122.28,-181.35]],"spacing":5,"size":4.25,"pit":true}
     ],
-    "markings":[
-      {"from":[-116.45,-172.8],"to":[-128.7,-171.35],"width":0.12,"rise":1.088,"tint":"#e0e0d2"},
-      {"from":[-128.7,-171.35],"to":[-134.8,-172.1],"width":0.12,"rise":1.088,"tint":"#e0e0d2"}
+    "markings": [
+      {"from":[-169,-171.59],"to":[-120.8,-171.59],"width":0.095,"rise":1.084,"tint":"#e8e6db"}
+    ],
+    "fixtures": [
+      {"kind":"cycle-rails","at":[-123.38,-168.96],"width":3.2,"depth":0.48,"height":0.87,"bearing":90,"rise":1.053},
+      {"kind":"cycle-rails","at":[-123.21,-174.3],"width":2.9,"depth":0.48,"height":0.83,"bearing":90,"rise":1.053},
+      {"kind":"garden-lamp","at":[-128,-164.8],"width":0.56,"depth":0.56,"height":3.1,"bearing":0,"rise":1.053,"floor":21.33},
+      {"kind":"garden-lamp","at":[-137.95,-171.45],"width":0.56,"depth":0.56,"height":3.1,"bearing":0,"rise":1.053,"floor":21.33},
+      {"kind":"garden-lamp","at":[-138.05,-181.94],"width":0.56,"depth":0.56,"height":3.1,"bearing":0,"rise":1.053,"floor":21.33},
+      {"kind":"garden-lamp","at":[-127.28,-190.8],"width":0.56,"depth":0.56,"height":3.1,"bearing":0,"rise":1.053,"floor":21.33},
+      {"kind":"garden-lamp","at":[-125.36,-172],"width":0.56,"depth":0.56,"height":3.55,"bearing":0,"rise":1.053}
     ]
   },
   {
@@ -891,38 +1020,152 @@
     ]
   },
   {
-    "area":"羽毛球馆南平台和田径场南球场",
-    "surfaces":[
-      {"material":"stone","rise":1.053,"outline":[[-73,-8],[-65,-8],[-62,-17],[-62,-25],[-72,-25],[-75,-20]]},
-      {"material":"mulch","rise":1.026,"outline":[[-81,-10],[-75,-10],[-74,-23],[-81,-23]]}
+    "area": "羽毛球馆南平台和田径场南球场",
+    "surfaces": [
+      {"material":"stone","rise":0.986,"outline":[[-73.5,16],[-63,16],[-63,10.1],[-44.6,10.1],[-50.9,16],[-57.7,24],[-62.9,33],[-65.7,43],[-66.2,45],[-73.5,45]],"walkable":true},
+      {"material":"planting","rise":1.014,"outline":[[-63,6.75],[-44.6,6.75],[-44.6,10.1],[-63,10.1]]},
+      {"material":"stone","rise":1.053,"outline":[[-73.5,-8],[-63,-8],[-63,-16],[-61.86,-16],[-61.86,-25],[-74,-25],[-74,-7.2],[-73.5,-7.2]],"walkable":true},
+      {"material":"stone","rise":1.053,"outline":[[-119.2,-25],[-74,-25],[-74,-19.6],[-119.2,-19.6]],"walkable":true},
+      {"material":"stone","rise":1.053,"outline":[[-118.5,-7.2],[-73.5,-7.2],[-73.5,-2.5],[-118.5,-2.5]],"walkable":true},
+      {"material":"mulch","rise":1.026,"outline":[[-118.5,-19.6],[-80.2,-19.6],[-80.2,-7.2],[-118.5,-7.2]],"walkable":true},
+      {"material":"planting","rise":1.016,"outline":[[-65.1,-3],[-63,-3],[-63,10.1],[-65.1,10.1]]},
+      {"material":"rubber-tiles","rise":1.053,"outline":[[-111.8,-44.65],[-71.55,-44.65],[-71.55,-25.12],[-111.8,-25.12]],"walkable":true},
+      {"material":"mulch","rise":1.024,"outline":[[-119.2,-44.65],[-111.8,-44.65],[-111.8,-25.12],[-119.2,-25.12]],"walkable":true},
+      {"material":"mulch","rise":1.024,"outline":[[-71.55,-44.65],[-63.05,-44.65],[-63.05,-25.12],[-71.55,-25.12]],"walkable":true},
+      {"material":"mulch","rise":1.024,"outline":[[-119.2,-55.2],[-63.12,-55.2],[-63.12,-44.65],[-119.2,-44.65]],"walkable":true},
+      {"material":"turf","rise":1.013,"outline":[[-119.2,-67.9],[-63.12,-67.9],[-63.12,-55.2],[-119.2,-55.2]]},
+      {"material":"stone","rise":1.05,"outline":[[-112.3,-19.6],[-110,-19.6],[-110,-7.2],[-112.3,-7.2]],"walkable":true},
+      {"material":"stone","rise":1.056,"outline":[[-85.38,-25.15],[-82.64,-25.15],[-82.64,-24.99],[-85.38,-24.99]],"walkable":true}
     ],
-    "railings":[
-      {"points":[[-63,-16],[-63,-3],[-34,-3]],"courtScreen":true},
-      {"points":[[-63,-25],[-63,-63],[-25,-63]],"courtScreen":true},
-      {"points":[[-18,-63],[29,-63],[29,-3],[-25,-3]],"courtScreen":true}
+    "railings": [
+      {"points":[[-63,-17],[-63,-3],[29,-3]],"courtScreen":true},
+      {"points":[[-63,-24.1],[-63,-63],[-25,-63]],"courtScreen":true},
+      {"points":[[-18,-63],[29,-63],[29,-3]],"courtScreen":true},
+      {"points":[[-63.2,-2.94],[-63.2,10.06],[-56.9,10.06]],"pickets":"#544c43"},
+      {"points":[[-56.9,10.1],[-61,15]],"courtScreen":true},
+      {"points":[[-63,20.6],[-65.65,33.2],[-66.2,45]],"courtScreen":true}
     ],
-    "fixtures":[
-      {"kind":"pergola","at":[-77.5,-16],"tint":"#695547","width":3.9,"depth":11,"height":2.6,"bearing":0,"rise":1.05},
-      {"kind":"bench","at":[-77.6,-16],"width":3.4,"depth":0.5,"height":0.8,"bearing":90,"rise":1.05},
-      {"kind":"vending-pair","at":[-65.7,-15.4],"width":2.6,"depth":0.94,"height":2.04,"bearing":-32,"rise":1.05}
+    "fixtures": [
+      {"kind":"garden-lamp","at":[-64.58,2.27],"width":0.53,"depth":0.53,"height":3.55,"bearing":0,"rise":1.053},
+      {"kind":"garden-lamp","at":[-74.47,-7.66],"width":0.53,"depth":0.53,"height":3.45,"bearing":0,"rise":1.053},
+      {"kind":"pergola","at":[-77.3,-13.4],"width":5.45,"depth":11.5,"height":2.74,"bearing":0,"rise":1.053,"tint":"#67513f"},
+      {"kind":"bench","at":[-74.96,-12.89],"width":4.72,"depth":0.48,"height":0.78,"bearing":90,"rise":1.053},
+      {"kind":"bench","at":[-79.62,-12.89],"width":4.72,"depth":0.48,"height":0.78,"bearing":-90,"rise":1.053},
+      {"kind":"bench","at":[-77.3,-18.33],"width":4.56,"depth":0.48,"height":0.78,"bearing":180,"rise":1.053},
+      {"kind":"vending-pair","at":[-68.3,-25.72],"width":2.65,"depth":0.94,"height":2.04,"bearing":180,"rise":1.053},
+      {"kind":"fitness-bars","at":[-76.3,-27.56],"width":3.48,"depth":0.2,"height":2.44,"bearing":0,"rise":1.053,"tint":"#19755e"},
+      {"kind":"fitness-bars","at":[-80.76,-27.56],"width":3.48,"depth":0.2,"height":2.28,"bearing":0,"rise":1.053,"tint":"#19755e"},
+      {"kind":"fitness-bars","at":[-85.22,-27.56],"width":3.48,"depth":0.2,"height":2.44,"bearing":0,"rise":1.053,"tint":"#19755e"},
+      {"kind":"fitness-bars","at":[-89.68,-27.56],"width":3.48,"depth":0.2,"height":2.28,"bearing":0,"rise":1.053,"tint":"#19755e"},
+      {"kind":"fitness-bars","at":[-94.14,-27.56],"width":3.48,"depth":0.2,"height":2.44,"bearing":0,"rise":1.053,"tint":"#19755e"},
+      {"kind":"fitness-bars","at":[-98.6,-27.56],"width":3.48,"depth":0.2,"height":2.28,"bearing":0,"rise":1.053,"tint":"#19755e"},
+      {"kind":"fitness-bars","at":[-103.06,-27.56],"width":3.48,"depth":0.2,"height":2.44,"bearing":0,"rise":1.053,"tint":"#19755e"},
+      {"kind":"fitness-bars","at":[-107.52,-27.56],"width":3.48,"depth":0.2,"height":2.28,"bearing":0,"rise":1.053,"tint":"#19755e"},
+      {"kind":"fitness-bars","at":[-109.18,-32.64],"width":3.52,"depth":0.2,"height":2.39,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"fitness-bars","at":[-109.18,-37.12],"width":3.52,"depth":0.2,"height":2.39,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"fitness-bars","at":[-109.18,-41.6],"width":3.52,"depth":0.2,"height":2.39,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"fitness-bars","at":[-104.66,-32.64],"width":3.52,"depth":0.2,"height":2.39,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"fitness-bars","at":[-104.66,-37.12],"width":3.52,"depth":0.2,"height":2.39,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"fitness-bars","at":[-104.66,-41.6],"width":3.52,"depth":0.2,"height":2.39,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"fitness-bars","at":[-100.14,-32.64],"width":3.52,"depth":0.2,"height":2.39,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"fitness-bars","at":[-100.14,-37.12],"width":3.52,"depth":0.2,"height":2.39,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"fitness-bars","at":[-100.14,-41.6],"width":3.52,"depth":0.2,"height":2.39,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"parallel-bars","at":[-95.3,-33.45],"width":2.86,"depth":0.59,"height":1.38,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"parallel-bars","at":[-92.28,-33.45],"width":2.86,"depth":0.59,"height":1.38,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"parallel-bars","at":[-89.26,-33.45],"width":2.86,"depth":0.59,"height":1.38,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"parallel-bars","at":[-86.24,-33.45],"width":2.86,"depth":0.59,"height":1.38,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"parallel-bars","at":[-95.3,-40.1],"width":2.86,"depth":0.59,"height":1.19,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"parallel-bars","at":[-92.28,-40.1],"width":2.86,"depth":0.59,"height":1.19,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"parallel-bars","at":[-89.26,-40.1],"width":2.86,"depth":0.59,"height":1.19,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"parallel-bars","at":[-86.24,-40.1],"width":2.86,"depth":0.59,"height":1.19,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"sit-up-bench","at":[-74.54,-32.13],"width":2.03,"depth":0.52,"height":0.704,"bearing":90,"rise":1.053,"tint":"#48aa8d"},
+      {"kind":"sit-up-bench","at":[-76.58,-32.13],"width":2.03,"depth":0.52,"height":0.704,"bearing":90,"rise":1.053,"tint":"#48aa8d"},
+      {"kind":"sit-up-bench","at":[-78.62,-32.13],"width":2.03,"depth":0.52,"height":0.704,"bearing":90,"rise":1.053,"tint":"#48aa8d"},
+      {"kind":"sit-up-bench","at":[-80.66,-32.13],"width":2.03,"depth":0.52,"height":0.704,"bearing":90,"rise":1.053,"tint":"#48aa8d"},
+      {"kind":"sit-up-bench","at":[-82.7,-32.13],"width":2.03,"depth":0.52,"height":0.704,"bearing":90,"rise":1.053,"tint":"#48aa8d"},
+      {"kind":"sit-up-bench","at":[-74.54,-36.06],"width":2.03,"depth":0.52,"height":0.704,"bearing":90,"rise":1.053,"tint":"#48aa8d"},
+      {"kind":"sit-up-bench","at":[-76.58,-36.06],"width":2.03,"depth":0.52,"height":0.704,"bearing":90,"rise":1.053,"tint":"#48aa8d"},
+      {"kind":"sit-up-bench","at":[-78.62,-36.06],"width":2.03,"depth":0.52,"height":0.704,"bearing":90,"rise":1.053,"tint":"#48aa8d"},
+      {"kind":"sit-up-bench","at":[-80.66,-36.06],"width":2.03,"depth":0.52,"height":0.704,"bearing":90,"rise":1.053,"tint":"#48aa8d"},
+      {"kind":"sit-up-bench","at":[-82.7,-36.06],"width":2.03,"depth":0.52,"height":0.704,"bearing":90,"rise":1.053,"tint":"#48aa8d"},
+      {"kind":"parallel-bars","at":[-74.95,-41.19],"width":2.73,"depth":0.62,"height":1.32,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"parallel-bars","at":[-77.5,-41.19],"width":2.73,"depth":0.62,"height":1.32,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"parallel-bars","at":[-80.05,-41.19],"width":2.73,"depth":0.62,"height":1.32,"bearing":90,"rise":1.053,"tint":"#19755e"},
+      {"kind":"parallel-bars","at":[-82.6,-41.19],"width":2.73,"depth":0.62,"height":1.32,"bearing":90,"rise":1.053,"tint":"#19755e"}
     ],
-    "groundDetails":[
-      {"kind":"drain","points":[[-70.6,-9],[-65.4,-9]],"width":0.24,"rise":1.075},
+    "groundDetails": [
+      {"kind":"drain","points":[[-60.62,15.3],[-63.08,21.17]],"width":0.39,"rise":1.02},
+      {"kind":"drain","points":[[-73.42,-4.14],[-63.49,-4.14]],"floor":17.98,"width":0.32,"rise":0.022},
       {"kind":"utility-cover","points":[[-69,-21]],"width":0.62,"rise":1.075}
+    ],
+    "photos": "照片 301、302、303、307，录像 C 17:25。石板路北侧为木廊和成排小树。路南橡胶砖上是单杠、绿色仰卧板和双杠，向南接松林。器械纵深及后排组数估算。 125、304、306，录像 C 13:26–16:12。西直道接西北角及北弯道，彩色座席与石阶共边，主席台与看台顶相接。",
+    "treeRows": [
+      {"type":"street-tree","points":[[-64,4.2]],"spacing":5,"size":3.5},
+      {"type":"deciduous","points":[[-108,-10.4],[-82,-10.4]],"spacing":5.2,"size":2.48},
+      {"type":"deciduous","points":[[-108,-16.85],[-82,-16.85]],"spacing":5.2,"size":2.48},
+      {"type":"street-tree","points":[[-115.1,-14]],"spacing":5,"size":3.7},
+      {"type":"street-tree","points":[[-72.57,-25.8]],"spacing":5,"size":4.44,"pit":true},
+      {"type":"street-tree","points":[[-82.36,-25.8]],"spacing":5,"size":4.44,"pit":true},
+      {"type":"street-tree","points":[[-92.16,-25.8]],"spacing":5,"size":4.44,"pit":true},
+      {"type":"street-tree","points":[[-101.96,-25.8]],"spacing":5,"size":4.44,"pit":true},
+      {"type":"street-tree","points":[[-111.21,-25.8]],"spacing":5,"size":4.44,"pit":true},
+      {"type":"pine","points":[[-117,-47],[-66,-46]],"spacing":5.77,"size":4.12},
+      {"type":"pine","points":[[-117,-53.4],[-66,-52.4]],"spacing":5.77,"size":4.12},
+      {"type":"pine","points":[[-117,-61.2],[-66,-60.2]],"spacing":5.77,"size":4.12},
+      {"type":"pine","points":[[-116,-25.6],[-116,-44.6]],"spacing":5.24,"size":4.37},
+      {"type":"pine","points":[[-66,-25.6],[-66,-44.6]],"spacing":5.24,"size":4.37}
+    ],
+    "markings": [
+      {"from":[-65,-8.04],"to":[-65,-15.93],"width":0.099,"rise":1.082,"tint":"#efe9d5"},
+      {"from":[-109.8,-20.88],"to":[-87.5,-20.88],"width":0.1,"rise":1.092,"tint":"#eee8d7"}
+    ],
+    "curbs": [
+      {"points":[[-69.05,153],[-64.15,161.62],[-56.23,168.67],[-46.767,173.794],[-35.669,180.372],[-23.427,184.442],[-10.6,185.82],[2.227,184.442],[14.469,180.372],[25.567,173.794]],"height":4.39,"width":0.43,"base":0.69,"masonry":true},
+      {"points":[[-119.2,-25.07],[-85.38,-25.07]],"width":0.19,"height":0.182,"base":0.99},
+      {"points":[[-82.64,-25.07],[-71.55,-25.07],[-63.08,-25.07]],"width":0.19,"height":0.182,"base":0.99},
+      {"points":[[-109.93,-19.64],[-80.03,-19.64]],"width":0.2,"height":0.18,"base":0.99},
+      {"points":[[-111.88,-25.1],[-111.88,-44.73],[-85.38,-44.73]],"width":0.14,"height":0.149,"base":0.99},
+      {"points":[[-82.64,-44.73],[-71.48,-44.73],[-71.48,-25.1]],"width":0.14,"height":0.149,"base":0.99}
     ]
   },
   {
-    "area":"球场南门至学10东侧停车路",
-    "surfaces":[
-      {"material":"concrete","rise":1.032,"outline":[[-24.8,-62.8],[-18,-62.8],[-17,-76],[-24,-76]]},
-      {"material":"asphalt","rise":1.033,"outline":[[-32,-77],[-11,-76],[-11,-96],[-30,-100]]}
+    "area": "球场南门至学10东侧停车路",
+    "surfaces": [
+      {"material":"asphalt","rise":1.035,"outline":[[-62,-113.6],[-28,-109.9],[-15,-108],[-11,-77],[-41,-76.1],[-60.5,-85.2]],"walkable":true},
+      {"material":"stone","rise":1.041,"outline":[[-25,-77],[-18,-77],[-18,-63],[-25,-63]],"walkable":true},
+      {"material":"planting","rise":1.015,"outline":[[-61,-85.3],[-41,-76.1],[-25,-76.1],[-25,-64],[-62,-64]]},
+      {"material":"planting","rise":1.012,"outline":[[-17.9,-76.8],[9,-76.8],[9,-63.1],[-17.9,-63.1]]},
+      {"material":"turf","rise":1.019,"outline":[[-117,-98.7],[-101,-97.3],[-85,-94],[-82,-88.9],[-64,-85.6],[-62.5,-69],[-118,-72]]}
     ],
-    "groundDetails":[
-      {"kind":"parking","points":[[-31,-79],[-30,-96]],"width":-4.65,"rise":1.063,"tint":"#dedccd"},
-      {"kind":"parking","points":[[-11.8,-78],[-11.8,-93]],"width":4.65,"rise":1.063,"tint":"#dedccd"}
+    "groundDetails": [
+      {"kind":"parking","points":[[-59,-100.67],[-32,-98.32]],"width":-5.4,"rise":1.084,"tint":"#e1dfd3"},
+      {"kind":"parking","points":[[-58,-112.91],[-47.16,-111.79]],"width":-5.1,"rise":1.084,"tint":"#e1dfd3"},
+      {"kind":"parking","points":[[-43.06,-111.33],[-35.85,-110.51]],"width":-5.1,"rise":1.084,"tint":"#e1dfd3"},
+      {"kind":"parking","points":[[-38,-88],[-38,-77.6]],"width":5.25,"rise":1.084,"tint":"#e1dfd3"},
+      {"kind":"parking","points":[[-13,-79],[-13,-100]],"width":5.18,"rise":1.084,"tint":"#e1dfd3"}
     ],
-    "curbs":[
-      {"points":[[-25,-64],[-24.7,-75],[-31,-77]],"width":0.28,"height":0.22,"base":0.98}
+    "curbs": [
+      {"points":[[-62,-85.2],[-41,-76.1],[-25,-76.1],[-25,-65.91]],"height":0.45,"width":0.3,"base":0.995},
+      {"points":[[-18,-65.91],[-18,-77],[-11.5,-77]],"height":0.45,"width":0.3,"base":0.995}
+    ],
+    "photos": "293、294、299、300。学10东侧停车区从马路到球场南门，中间平台将宽台阶分为两段，垂直车位和树池沿路排列。",
+    "treeRows": [
+      {"type":"street-tree","points":[[-60,-109.78]],"spacing":5,"size":4.27,"pit":true},
+      {"type":"street-tree","points":[[-45,-108.2]],"spacing":5,"size":4.27,"pit":true},
+      {"type":"street-tree","points":[[-30,-106.62]],"spacing":5,"size":4.27,"pit":true},
+      {"type":"cypress","points":[[-61,-74],[-26,-72]],"spacing":5.15,"size":3.3},
+      {"type":"cypress","points":[[-16,-72],[8,-71]],"spacing":4.1,"size":3.85},
+      {"type":"deciduous","points":[[-116,-92],[-85,-90]],"spacing":5.6,"size":3.65},
+      {"type":"pine","points":[[-98,-84],[-65,-80]],"spacing":5.6,"size":4.25}
+    ],
+    "fixtures": [
+      {"kind":"garden-lamp","at":[-26.1,-73.2],"width":0.54,"depth":0.54,"height":3.6,"bearing":0,"rise":1.053},
+      {"kind":"garden-lamp","at":[-16.5,-73.2],"width":0.54,"depth":0.54,"height":3.6,"bearing":0,"rise":1.053}
+    ],
+    "crossings": [
+      {"roadId":"osm:way/110497604","at":[-32.97,-113.25],"width":3.3,"span":5.4},
+      {"roadId":"osm:way/110497605","at":[-19.05,-118.2],"width":3.5},
+      {"roadId":"osm:way/110497603","at":[-123.76,-116.35],"width":3.35}
     ]
   },
   {
@@ -946,36 +1189,80 @@
     ]
   },
   {
-    "area":"学8南侧院面和学1架空步道",
-    "groundDetails":[
+    "area": "学8南侧院面和学1架空步道",
+    "groundDetails": [
       {"kind":"drain","points":[[-79.5,-251.6],[-75,-251.1]],"width":0.21,"rise":1.075}
     ],
-    "fixtures":[
-      {"kind":"cycle-rails","at":[-123.1,-170.56],"width":3.0,"depth":0.58,"height":0.83,"bearing":7,"rise":1.05}
-    ],
-    "surfaces":[
+    "surfaces": [
       {"material":"stone","rise":1.067,"outline":[[-96,-256.6],[-90.8,-253.5],[-63,-250],[-63.3,-247.3],[-91.3,-250.1],[-97.3,-253.7]]}
     ]
   },
   {
-    "area":"学4南侧器械场与学5西侧林径",
-    "surfaces":[
-      {"material":"concrete","outline":[[-231,-164],[-232,-156],[-197,-152],[-195,-160]],"rise":1.045}
+    "area": "学4南侧器械场与学5西侧林径",
+    "surfaces": [
+      {"material":"concrete","rise":1.055,"outline":[[-231.778,-164.395],[-183.066,-158.634],[-184.041,-150.391],[-232.752,-156.152]],"walkable":true},
+      {"material":"planting","rise":1.029,"outline":[[-229.704,-155.792],[-189.831,-151.076],[-190.392,-146.329],[-209.936,-148.64],[-209.648,-151.073],[-229.977,-153.478]]},
+      {"material":"mulch","rise":1.022,"outline":[[-227.511,-170.929],[-182.642,-165.623],[-183.463,-158.681],[-228.331,-163.987]]},
+      {"material":"stone","rise":1.052,"outline":[[-183.066,-158.634],[-181.75,-158.47],[-182.83,-150.13],[-184.041,-150.391]],"walkable":true},
+      {"material":"mulch","rise":1.022,"outline":[[-239.156,-165.267],[-231.778,-164.395],[-233.697,-148.168],[-241.075,-149.04]]},
+      {"material":"mulch","rise":1.022,"outline":[[-189.781,-151.07],[-185.61,-150.577],[-186.883,-139.812],[-191.054,-140.305]]}
     ],
-    "fixtures":[
-      {"kind":"fitness-bars","at":[-225,-161.0],"width":3.2,"depth":0.18,"height":2.18,"bearing":6,"rise":1.05,"tint":"#40866b"},
-      {"kind":"fitness-bars","at":[-219,-160.334],"width":3.2,"depth":0.18,"height":2.18,"bearing":6,"rise":1.05,"tint":"#40866b"},
-      {"kind":"fitness-bars","at":[-213,-159.668],"width":3.2,"depth":0.18,"height":2.18,"bearing":6,"rise":1.05,"tint":"#40866b"},
-      {"kind":"sorting-bins","at":[-235.6,-222.5],"width":4,"depth":0.75,"height":1.05,"bearing":6,"rise":1.05}
+    "fixtures": [
+      {"kind":"sorting-bins","at":[-235.6,-222.5],"width":4,"depth":0.75,"height":1.05,"bearing":6,"rise":1.05},
+      {"kind":"fitness-bars","at":[-224.184,-162.439],"width":3.43,"depth":0.19,"height":2.26,"bearing":6.746,"rise":1.053,"tint":"#12705e"},
+      {"kind":"fitness-bars","at":[-220.053,-161.951],"width":3.43,"depth":0.19,"height":2.38,"bearing":6.746,"rise":1.053,"tint":"#12705e"},
+      {"kind":"fitness-bars","at":[-215.922,-161.462],"width":3.43,"depth":0.19,"height":2.26,"bearing":6.746,"rise":1.053,"tint":"#12705e"},
+      {"kind":"fitness-bars","at":[-211.791,-160.974],"width":3.43,"depth":0.19,"height":2.38,"bearing":6.746,"rise":1.053,"tint":"#12705e"},
+      {"kind":"fitness-bars","at":[-207.659,-160.485],"width":3.43,"depth":0.19,"height":2.26,"bearing":6.746,"rise":1.053,"tint":"#12705e"},
+      {"kind":"fitness-bars","at":[-203.528,-159.997],"width":3.43,"depth":0.19,"height":2.38,"bearing":6.746,"rise":1.053,"tint":"#12705e"},
+      {"kind":"fitness-bars","at":[-199.397,-159.508],"width":3.43,"depth":0.19,"height":2.26,"bearing":6.746,"rise":1.053,"tint":"#12705e"},
+      {"kind":"fitness-bars","at":[-195.265,-159.019],"width":3.43,"depth":0.19,"height":2.38,"bearing":6.746,"rise":1.053,"tint":"#12705e"},
+      {"kind":"fitness-bars","at":[-191.134,-158.531],"width":3.43,"depth":0.19,"height":2.26,"bearing":6.746,"rise":1.053,"tint":"#12705e"},
+      {"kind":"drying-rack","at":[-226.104,-156.423],"width":5.95,"depth":0.091,"height":1.82,"bearing":6.746,"rise":1.053,"tint":"#949b9b"},
+      {"kind":"drying-rack","at":[-219.649,-155.66],"width":5.95,"depth":0.091,"height":1.82,"bearing":6.746,"rise":1.053,"tint":"#949b9b"},
+      {"kind":"drying-rack","at":[-213.194,-154.896],"width":5.95,"depth":0.091,"height":1.82,"bearing":6.746,"rise":1.053,"tint":"#949b9b"},
+      {"kind":"drying-rack","at":[-206.739,-154.133],"width":5.95,"depth":0.091,"height":1.82,"bearing":6.746,"rise":1.053,"tint":"#949b9b"},
+      {"kind":"drying-rack","at":[-200.284,-153.369],"width":5.95,"depth":0.091,"height":1.82,"bearing":6.746,"rise":1.053,"tint":"#949b9b"},
+      {"kind":"drying-rack","at":[-193.829,-152.606],"width":5.95,"depth":0.091,"height":1.82,"bearing":6.746,"rise":1.053,"tint":"#949b9b"},
+      {"kind":"sorting-bins","at":[-186.218,-159.994],"width":1.87,"depth":0.63,"height":1.26,"bearing":6.746,"rise":1.053},
+      {"kind":"cycle-rails","at":[-186.623,-151.804],"width":3.1,"depth":0.45,"height":0.77,"bearing":6.746,"rise":1.053}
     ],
-    "markings":[
-      {"from":[-229,-158],"to":[-197,-154.5],"width":0.12,"tint":"#efece3","rise":1.068},
-      {"from":[-229,-162.8],"to":[-197,-159.3],"width":0.12,"tint":"#efece3","rise":1.068},
-      {"from":[-227,-162.6],"to":[-227.55,-158],"width":0.12,"tint":"#efece3","rise":1.068}
+    "markings": [
+      {"from":[-229.302,-157.909],"to":[-186.629,-152.862],"rise":1.081,"width":0.104,"tint":"#f5f2e2"},
+      {"from":[-229.067,-159.895],"to":[-186.394,-154.848],"rise":1.081,"width":0.104,"tint":"#f5f2e2"},
+      {"from":[-228.832,-161.881],"to":[-186.159,-156.835],"rise":1.081,"width":0.104,"tint":"#f5f2e2"},
+      {"from":[-228.626,-163.629],"to":[-229.508,-156.171],"rise":1.081,"width":0.104,"tint":"#f5f2e2"}
     ],
-    "groundDetails":[
+    "groundDetails": [
       {"kind":"parking","points":[[-240.1,-230.35],[-233.6,-229.56]],"width":-2.0,"rise":1.085},
-      {"kind":"flagstones","points":[[-229,-166],[-232,-181],[-236,-195],[-236,-214]],"width":2.45,"rise":1.075}
+      {"kind":"flagstones","points":[[-230.062,-164.172],[-232,-181],[-236,-195],[-236,-214]],"width":2.45,"rise":1.075},
+      {"kind":"cycle-symbol","points":[[-227.093,-160.669],[-188.828,-156.143]],"bearing":-83.254,"width":1.29,"rise":1.089},
+      {"kind":"cycle-symbol","points":[[-227.328,-158.683],[-189.063,-154.157]],"bearing":96.746,"width":1.29,"rise":1.089},
+      {"kind":"utility-cover","points":[[-228.383,-158.697]],"width":0.59,"rise":1.087}
+    ],
+    "photos": "242、284、录像 D 00:31–01:15。沿楼一侧是灌木和细灰杆，松林一侧是绿色单杠。双向白线通至林缘横线再折向学5西侧。灰杆用途按晾晒架推定。",
+    "treeRows": [
+      {"type":"topiary","points":[[-226.676,-154.145]],"spacing":5,"size":1.24},
+      {"type":"topiary","points":[[-224.193,-153.851]],"spacing":5,"size":1.24},
+      {"type":"topiary","points":[[-219.724,-153.322]],"spacing":5,"size":1.24},
+      {"type":"topiary","points":[[-217.242,-153.029]],"spacing":5,"size":1.24},
+      {"type":"topiary","points":[[-212.773,-152.5]],"spacing":5,"size":1.24},
+      {"type":"topiary","points":[[-210.588,-152.242]],"spacing":5,"size":1.24},
+      {"type":"topiary","points":[[-205.722,-151.666]],"spacing":5,"size":1.24},
+      {"type":"topiary","points":[[-203.239,-151.373]],"spacing":5,"size":1.24},
+      {"type":"topiary","points":[[-199.862,-150.973]],"spacing":5,"size":1.24},
+      {"type":"topiary","points":[[-197.38,-150.68]],"spacing":5,"size":1.24},
+      {"type":"topiary","points":[[-194.003,-150.28]],"spacing":5,"size":1.24},
+      {"type":"topiary","points":[[-191.52,-149.987]],"spacing":5,"size":1.24},
+      {"type":"pine","points":[[-228.006,-165.892],[-184.855,-160.789]],"spacing":4.95,"size":3.69},
+      {"type":"pine","points":[[-225.898,-169.238],[-183.989,-164.282]],"spacing":4.94,"size":4.39},
+      {"type":"pine","points":[[-233.599,-166.282],[-235.478,-150.392]],"spacing":3.68,"size":4.36},
+      {"type":"street-tree","points":[[-188.012,-147.296]],"spacing":5,"size":2.75}
+    ],
+    "curbs": [
+      {"points":[[-229.6,-155.819],[-189.776,-151.11],[-190.725,-143.086]],"width":0.21,"height":0.17,"base":0.99},
+      {"points":[[-228.314,-163.965],[-183.446,-158.659]],"width":0.2,"height":0.164,"base":0.99},
+      {"points":[[-231.752,-164.352],[-232.718,-156.188]],"width":0.2,"height":0.168,"base":0.99}
     ]
   },
   {
@@ -1148,18 +1435,22 @@
       {"points":[[-131.25,-97.3]],"type":"winter-tree","size":2.17,"spacing":1,"pit":true},
       {"points":[[-119.3,-106.75]],"type":"street-tree","size":3.5,"spacing":1,"pit":true},
       {"points":[[-120.4,-95.6]],"type":"street-tree","size":3.85,"spacing":1,"pit":true},
-      {"points":[[-110,-99.05]],"type":"street-tree","size":3.25,"spacing":1,"pit":true}
+      {"points":[[-110,-99.05]],"type":"street-tree","size":3.25,"spacing":1,"pit":true},
+      {"type":"street-tree","points":[[-129.6,-115.25]],"spacing":5,"size":4.55,"pit":true},
+      {"type":"street-tree","points":[[-129.1,-106.3]],"spacing":5,"size":4.25,"pit":true}
     ],
     "fixtures": [
       {"kind":"cycle-rails","at":[-157,-109.01],"width":3.1,"depth":0.43,"height":0.72,"bearing":5},
       {"kind":"cycle-rails","at":[-148,-108.27],"width":3.1,"depth":0.43,"height":0.72,"bearing":5},
-      {"kind":"cycle-rails","at":[-136,-107.29],"width":3.1,"depth":0.43,"height":0.72,"bearing":5}
+      {"kind":"cycle-rails","at":[-136,-107.29],"width":3.1,"depth":0.43,"height":0.72,"bearing":5},
+      {"kind":"tablet","at":[-133.1,-112.56],"width":4.16,"depth":0.95,"height":2.15,"bearing":90,"rise":1.053,"tint":"#98664d"}
     ],
     "groundDetails": [
       {"kind":"drain","points":[[-120.4,-116.2],[-118.3,-116.0]],"width":0.25,"rise":1.084},
       {"kind":"parking","points":[[-161,-107.04],[-136,-104.99]],"width":2.3,"unmarkedCycles":true},
       {"kind":"parking","points":[[-120.9,-98.75],[-121.8,-89.1]],"width":1.8,"unmarkedCycles":true},
       {"kind":"parking","points":[[-119.3,-115.3],[-119.95,-108.9]],"width":1.8,"unmarkedCycles":true}
-    ]
+    ],
+    "photos": "309。学2和学24之间院面略高于道路，台阶旁有芳华景墙。"
   }
 ]

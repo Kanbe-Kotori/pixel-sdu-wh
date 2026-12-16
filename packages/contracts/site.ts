@@ -1,4 +1,4 @@
-import {groundHeight, insideRing, type CampusScene, type Point, type SiteStairs, type SiteWalkway, type WalkwayPoint} from './scene.ts';
+import {groundHeight, insideRing, type CampusScene, type Point, type SiteStairs, type SiteWalkway, type Terrace, type WalkwayPoint} from './scene.ts';
 
 export function walkwaySections({points,width}: SiteWalkway) {
   const normals = points.slice(1).map(([x,y],i):Point => {
@@ -70,27 +70,59 @@ export function stairPlan(stairs: SiteStairs) {
   const edge = stairs.lowerEdge ?? [point(0,-.5),point(0,.5)];
   const sections = edge.slice(1).map((b,i) => {
     const a = edge[i];
+    if (stairs.upperEdge) {
+      const c = stairs.upperEdge[i], d = stairs.upperEdge[i+1];
+      const at = (along:number, across:number):Point=>{
+        const x=a[0]+(c[0]-a[0])*along, y=a[1]+(c[1]-a[1])*along;
+        return [x+(b[0]+(d[0]-b[0])*along-x)*across,y+(b[1]+(d[1]-b[1])*along-y)*across];
+      };
+      // The front and back need not be parallel. Test the same radial
+      // sides and tread edges used by the mesh, including shared seams.
+      const side = ([x,y]:Point,[u,v]:Point) =>
+        ([px,py]:Point)=>(u-x)*(py-y)-(v-y)*(px-x);
+      const sign = Math.sign(side(a,b)(c));
+      const left=side(c,a),right=side(b,d);
+      const lines=Array.from({length:stairs.steps+1},(_,j)=>side(at(j/stairs.steps,0),at(j/stairs.steps,1)));
+      return {at, stepAt:(p:Point)=>{
+        if (sign*left(p)<-1e-7 || sign*right(p)<-1e-7 ||
+            sign*lines[0](p)<-1e-7 || sign*lines[stairs.steps](p)>1e-7) return 0;
+        for (let j=1;j<stairs.steps;j++) if (sign*lines[j](p)<-1e-7) return j;
+        return stairs.steps;
+      }};
+    }
     const sx = b[0]-a[0], sy = b[1]-a[1], determinant = dx*sy-dy*sx;
     return {
       at: (along: number, across: number): Point => [a[0]+along*dx+across*sx,a[1]+along*dy+across*sy],
-      fraction: ([x,y]: Point) => {
+      stepAt: ([x,y]: Point) => {
         const u = x-a[0], v = y-a[1];
         const across = (dx*v-dy*u)/determinant;
-        return across >= 0 && across <= 1 ? (u*sy-v*sx)/determinant : -1;
+        if (across<0 || across>1) return 0;
+        const along = (u*sy-v*sx)/determinant;
+        // A shared riser belongs to the higher tread, even when a decimal
+        // position projects a few floating-point units short of the edge.
+        return along>=-1e-10 && along<=1+1e-10
+          ? Math.min(stairs.steps,1+Math.floor(Math.max(0,along)*stairs.steps+1e-8)) : 0;
       },
     };
   });
   return {
-    point, sections,
+    point: stairs.upperEdge && sections.length===1
+      ? (along:number, across:number)=>sections[0].at(along,across+.5)
+      : point,
+    sections,
     stepHeight: (index: number) => stairs.bottom + (stairs.top - stairs.bottom) * index / stairs.steps,
     stepAt: (position: Point) => {
       for (const section of sections) {
-        const along = section.fraction(position);
-        if (along >= 0 && along <= 1) return Math.min(stairs.steps, 1 + Math.floor(along * stairs.steps));
+        const step = section.stepAt(position);
+        if (step) return step;
       }
       return 0;
     },
   };
+}
+
+export function terraceHeight(terrace: Terrace, point: Point) {
+  return terrace.height + (terrace.cut?.northSlope ?? 0) * (point[1] - terrace.outline[0][1]);
 }
 
 export function createSiteElevation(scene: CampusScene) {
@@ -125,7 +157,7 @@ export function createSiteElevation(scene: CampusScene) {
       if (height !== undefined) return height;
     }
     const terrace = terraces.find(({outline}) => insideRing(point, outline));
-    return terrace?.height;
+    return terrace && terraceHeight(terrace,point);
   };
 }
 

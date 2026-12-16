@@ -23,6 +23,8 @@ interface EntrancePortal {
   doorHeight: number;
   leaves?: number;
   glazed?: boolean;
+  /** Keep the clear opening free. The building's passage continues behind the jambs. */
+  through?: boolean;
 }
 
 export interface BuildingEntrance {

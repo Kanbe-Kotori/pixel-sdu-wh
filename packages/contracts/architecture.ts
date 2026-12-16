@@ -77,7 +77,7 @@ export interface BuildingModel {
 }
 
 export interface CampusFixture {
-  kind: 'granite' | 'motto' | 'hang' | 'map-board' | 'display' | 'bust' | 'tablet' | 'quotation'
+  kind: 'sit-up-bench' | 'drying-rack' | 'granite' | 'motto' | 'hang' | 'map-board' | 'display' | 'bust' | 'tablet' | 'quotation'
     | 'glass-kiosk' | 'utility-room' | 'timber-hut' | 'figure' | 'seated-figure' | 'loop' | 'road-sign' | 'bleachers'
     | 'plaza-star' | 'plaza-compass' | 'flagpole' | 'streetlight' | 'plaza-light' | 'lantern-post' | 'bench' | 'pergola'
     | 'pavilion' | 'stand-canopy' | 'stand-bench' | 'parcel-lockers' | 'gate-pier' | 'stone-bollard' | 'garden-lamp' | 'notice-case' | 'stone-seat'
@@ -91,6 +91,8 @@ export interface CampusFixture {
   tint?: string;
   landmarkId?: string;
   rise?: number;
+  /** Absolute mounting level for fixtures on suspended building decks. */
+  floor?: number;
   plinthHeight?: number;
   lanterns?: boolean;
   floodlights?: boolean;
@@ -102,8 +104,9 @@ export type CampusGroundDetail =
   | {kind:'brick-inlay'; points:Point[]; width:number; rise:number; panelSpacing?:number}
   | {kind:'drain'; points:Point[]; width:number; rise:number; floor?:number}
   | {kind:'utility-cover'; points:Point[]; width:number; rise:number; floor?:number}
+  | {kind:'cycle-symbol'; points:Point[]; bearing:number; width:number; rise:number}
   | {kind:'path' | 'steps' | 'plaza'; points:Point[]; width:number}
-  | {kind:'garden-path'; points:Point[]; width:number; rise:number; tint?:string}
+  | {kind:'garden-path'; points:Point[]; width:number; rise:number; tint?:string; lanes?:'blue'|'red-blue'}
   | {kind:'parking'; points:Point[]; width:number; tint?:string; rise?:number; floor?:number; parallel?:boolean; unmarkedCycles?:boolean; markingsOnly?:boolean}
   | {kind:'paving'; points:Point[]; tint:string; rise?:number; hedgeHeight?:number};
 

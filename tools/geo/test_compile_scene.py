@@ -154,9 +154,30 @@ class RebuildTest(unittest.TestCase):
             self.assertLess(max(turf) - min(turf), 0.35)
             site = scene["site"]
             platform = next(terrace for terrace in site["terraces"] if terrace["id"] == "gym-forecourt")
-            stands = [stairs for stairs in site["stairs"] if "seating" in stairs]
-            self.assertEqual(len(stands), 5)
-            self.assertTrue(all(stand["top"] == platform["height"] for stand in stands))
+            # The dorm courtyard also has seating steps, outside the athletics grounds.
+            seating = [s for s in site["stairs"] if "seating" in s and s["lower"][1] > 0]
+            stands = [s for s in seating if "upperEdge" not in s]
+            bend = [s for s in seating if "upperEdge" in s]
+            pad = next(t for t in site["terraces"] if t["id"] == "track-bend")
+            self.assertTrue(all(s["top"] == platform["height"] == pad["height"] for s in seating))
+            self.assertGreaterEqual(len(bend), 6)
+            for i, sector in enumerate(bend):
+                self.assertEqual(sector["upperEdge"], pad["outline"][i:i+2])
+                self.assertEqual(len(sector["lowerEdge"]), 2)
+                if i:
+                    self.assertEqual(bend[i-1]["lowerEdge"][1], sector["lowerEdge"][0])
+                    for attr in ("steps", "bottom", "top"):
+                        self.assertEqual(bend[i-1][attr], sector[attr])
+            # Surveyed stone stairs and the rostrum fill the intervals between colours.
+            runs = [(s["lower"][1]-s["width"]/2, s["lower"][1]+s["width"]/2)
+                    for s in site["stairs"] if s["upper"][0] == -66.2]
+            stage = next(t for t in site["terraces"] if t["id"] == "gym-stage")
+            runs.append((stage["outline"][0][1], stage["outline"][2][1]))
+            runs.sort()
+            self.assertAlmostEqual(runs[0][0], 45.15)
+            for a, b in zip(runs, runs[1:]):
+                self.assertAlmostEqual(a[1], b[0])
+            self.assertEqual(runs[-1][1], bend[0]["lowerEdge"][0][1])
             track = next(ground["plan"] for ground in courts if ground["kind"] == "track")
             cx, cy, width, _, bearing = track
             angle = math.radians(bearing)
@@ -185,8 +206,12 @@ class RebuildTest(unittest.TestCase):
             self.assertLess(min(p[0] for p in lower["ring"]), min(p[0] for p in upper["ring"]))
             hall_south = min(point[1] for point in lower["ring"])
             self.assertTrue(all(volume["box"][1] >= hall_south for volume in volumes if "box" in volume))
-            self.assertTrue(any(f["kind"] == "parallel-bars" and -120 < f["at"][0] < -73
-                                and hall_south - 20 < f["at"][1] < hall_south for f in scene["fixtures"]))
+            equipment = [f for f in scene["fixtures"] if -120 < f["at"][0] < -63
+                         and -65 < f["at"][1] < hall_south
+                         and f["kind"] in ("parallel-bars", "fitness-bars", "sit-up-bench")]
+            self.assertEqual({f["kind"] for f in equipment}, {"parallel-bars", "fitness-bars", "sit-up-bench"})
+            self.assertTrue(all(f["at"][1] < -25 for f in equipment))
+            self.assertGreater(max(f["at"][1] for f in equipment) - min(f["at"][1] for f in equipment), 10)
             hill_levels = [sample_height(scene["terrain"], -126, north) for north in (193, 218, 250, 290)]
             self.assertTrue(all(a + 2 < b for a, b in zip(hill_levels, hill_levels[1:])))
             streets = scene["streets"]
@@ -224,7 +249,8 @@ class RebuildTest(unittest.TestCase):
                                 for rail in site["railings"]))
             waterfront = next(terrace for terrace in site["terraces"] if terrace.get("overWater"))
             self.assertGreater(waterfront["height"], scene["waterLevels"]["osm:way/110497597"])
-            plaza_steps = [flight for flight in site["stairs"] if "lowerEdge" in flight and flight["lower"][1] > -205]
+            plaza_steps = [flight for flight in site["stairs"] if "lowerEdge" in flight
+                           and "upperEdge" not in flight and flight["lower"][1] > -205]
             self.assertEqual(len(plaza_steps), 2)
             self.assertEqual(plaza_steps[0]["top"], plaza_steps[1]["bottom"])
             self.assertTrue(all(len(flight["lowerEdge"]) > 4 for flight in plaza_steps))
@@ -236,13 +262,46 @@ class RebuildTest(unittest.TestCase):
             self.assertEqual(len(beds), 16)
             self.assertTrue(all(contains(point, outline) for bed, outline in beds for point in bed))
             courts = {terrace["id"]: terrace for terrace in site["terraces"]}
+            wall_edges = {frozenset((tuple(start), tuple(end)))
+                          for building in buildings for ring, *_ in building["polygons"]
+                          for start, end in zip(ring, ring[1:])}
+            def edge_key(a, b):
+                return frozenset((tuple(a), tuple(b)))
+
+            # A second cut or a landing can share a boundary with a lower passage.
+            landing_edges = {}
             for terrace in courts.values():
                 outline = terrace["outline"]
-                for a, b in zip(outline, outline[1:] + outline[:1]):
+                for i, (a, b) in enumerate(zip(outline, outline[1:] + outline[:1])):
+                    key = edge_key(a, b)
+                    if i in terrace.get("cut", {}).get("retainedEdges", []):
+                        wall_edges.add(key)
+                    if not terrace.get("slab") and not terrace.get("cut"):
+                        landing_edges[key] = terrace["height"]
+            for terrace in courts.values():
+                outline = terrace["outline"]
+                cut = terrace.get("cut", {})
+                retained = cut.get("retainedEdges", [])
+                self.assertTrue(all(0 <= k < len(outline) for k in retained))
+                for edge, (a, b) in enumerate(zip(outline, outline[1:] + outline[:1])):
                     samples = max(1, round(max(abs(a[0]-b[0]), abs(a[1]-b[1]))))
                     for i in range(samples):
                         x, y = (u + (v-u)*i/samples for u, v in zip(a, b))
-                        self.assertLessEqual(sample_height(scene["terrain"], x, y), terrace["height"]+.01, terrace["id"])
+                        surface = terrace["height"] + cut.get("northSlope", 0) * (y - outline[0][1])
+                        terrain = sample_height(scene["terrain"], x, y)
+                        if edge in retained:
+                            # At an excavated boundary the clipped terrain ends at the
+                            # outside of the wall. Its cap must stand above the passage.
+                            rim = cut.get("rimHeight", terrain + 1.12)
+                            self.assertGreater(rim, surface, terrace["id"])
+                            self.assertGreater(rim, terrain, terrace["id"])
+                        elif cut and terrain > surface+.01:
+                            key = edge_key(a, b)
+                            if key not in wall_edges:
+                                self.assertIn(key, landing_edges, terrace["id"])
+                                self.assertGreaterEqual(landing_edges[key], terrain, terrace["id"])
+                        else:
+                            self.assertLessEqual(terrain, surface+.01, terrace["id"])
             self.assertLess(courts["xuesi-court-stair-turn"]["height"],courts["xuesi-court-landing"]["height"])
             self.assertLess(courts["wentian-lower-court"]["height"],courts["wentian-upper-court"]["height"])
             self.assertTrue(any(road["id"] == "haiyang-campus-road" for road in scene["roads"]))

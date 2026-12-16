@@ -19,13 +19,23 @@ export function channelMasks(scene: CampusScene) {
     const points=[west,south,east,north].map(([x,y]):Point=>[x,y]);
     channels.push({points,box:bounds(points)});
   }
+  // Excavate the terrain itself as well as the path finishes. A courtyard
+  // may turn around a building, so clip one convex triangle at a time.
+  for (const {outline,cut} of scene.site?.terraces ?? []) {
+    if (!cut) continue;
+    for (const [a,b,c] of triangulate([[...outline,outline[0]]])) {
+      const ccw=(b[0]-a[0])*(c[1]-a[1])>(b[1]-a[1])*(c[0]-a[0]);
+      const points=ccw ? [a,b,c] : [a,c,b];
+      channels.push({points,box:bounds(points)});
+    }
+  }
   return channels;
 }
 
 function masksFor(scene:CampusScene) {
   const masks:Point[][]=[];
   for (const terrace of scene.site?.terraces ?? []) {
-    if (!terrace.slab) for (const [a,b,c] of triangulate([[...terrace.outline,terrace.outline[0]]])) masks.push([a,b,c]);
+    if (!terrace.slab && !terrace.cut) for (const [a,b,c] of triangulate([[...terrace.outline,terrace.outline[0]]])) masks.push([a,b,c]);
   }
   for (const stair of scene.site?.stairs ?? []) {
     if (!stair.open) for (const {at} of stairPlan(stair).sections) masks.push([at(0,0),at(1,0),at(1,1),at(0,1)]);

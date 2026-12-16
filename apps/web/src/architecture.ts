@@ -608,7 +608,9 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, scene: C
               mesh.quad(corner(end,cut.low,0),corner(end,cut.low,d),corner(end,cut.high,d),corner(end,cut.high,0),tint.clone().multiplyScalar(.69));
             }
             mesh.quad(corner(cut.left,cut.high,0),corner(cut.right,cut.high,0),corner(cut.right,cut.high,d),corner(cut.left,cut.high,d),tint.clone().multiplyScalar(.61));
-            mesh.quad(corner(cut.left,cut.low,0),corner(cut.right,cut.low,0),corner(cut.right,cut.low,d),corner(cut.left,cut.low,d),tint.clone().multiplyScalar(.85));
+            if (!entry.portal?.through) {
+              mesh.quad(corner(cut.left,cut.low,0),corner(cut.right,cut.low,0),corner(cut.right,cut.low,d),corner(cut.left,cut.low,d),tint.clone().multiplyScalar(.85));
+            }
           }
           const bounds={left:0,right:1,low:Math.min(ground(a),ground(b)),high:top};
           const authored=facadeOverride(volume,a,b,ring===shell ? i : 0);

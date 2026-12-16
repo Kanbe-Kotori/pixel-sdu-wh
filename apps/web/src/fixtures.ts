@@ -13,7 +13,7 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
   const [x,y] = prop.at;
   const axisMonument = scene.streets && (prop.landmarkId === 'hang-sculpture' || prop.landmarkId === 'motto-stone');
   const floor = scene.site?.terraces.find(({outline}) => insideRing(prop.at,outline))?.height;
-  const base=elevation(prop.at,axisMonument || prop.kind==='pergola' ? .99 : .12,prop.rise)
+  const base=prop.floor ?? elevation(prop.at,axisMonument || prop.kind==='pergola' ? .99 : .12,prop.rise)
     - (floor!==undefined && prop.kind==='flagpole' ? .82 : 0);
   const angle = (prop.bearing ?? 0)*Math.PI/180;
   const c = Math.cos(angle), s = Math.sin(angle);
@@ -207,8 +207,43 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
     }
     return;
   }
+  if (prop.kind === 'sit-up-bench') {
+    // Curved front legs, inclined steel board and two short foot rests.
+    const tube = tint.clone().multiplyScalar(.68), edge=tint.clone().multiplyScalar(.83);
+    const z=(u:number)=>h*(.84+.16*u/w);
+    const board=(v:number,V:number,offset:number,thickness:number,tone:Color)=>{
+      const corners=[[-w,v],[w,v],[w,V],[-w,V]];
+      const face=(i:number,rise:number)=>at(corners[i][0],corners[i][1],z(corners[i][0])+offset+rise);
+      mesh.quad(face(0,0),face(1,0),face(2,0),face(3,0),tone);
+      for (let i=0;i<4;i++) {
+        const j=(i+1)%4;
+        mesh.quad(face(i,-thickness),face(j,-thickness),face(j,0),face(i,0),edge);
+      }
+    };
+    board(-d,d,0,.065,tint);
+    for (const side of [-1,1]) {
+      const v=side*(d-.04);
+      board(v-.028,v+.028,.021,.04,edge);
+      for (const u of [-w+.12,w-.12]) {
+        block(u-.036,u+.036,-.055,z(u)-.04,v-.035,v+.035,tube);
+        block(u-.085,u+.085,-.02,.034,v-.06,v+.06,tube);
+      }
+      block(w-.14,w+.2,h*.52,h*.6,v-.03,v+.03,tube);
+    }
+    block(w+.13,w+.2,h*.51,h*.61,-d-.07,d+.07,tint);
+    return;
+  }
+  if (prop.kind === 'drying-rack') {
+    const steel=color(0x92999a);
+    for (const u of [-w,w]) {
+      block(u-.038,u+.038,-.11,h,-.04,.04,steel);
+      block(u-.06,u+.06,h-.05,h+.04,-.055,.055,color(0xc3c6c2));
+    }
+    block(-w,w,h-.076,h-.036,-.019,.019,steel);
+    return;
+  }
   if (prop.kind === 'parallel-bars') {
-    const post = color(0x516d77), bar = color(0xbac5c1);
+    const post = prop.tint ? tint : color(0x516d77), bar = color(0xbac5c1);
     for (const v of [-d,d]) {
       for (const u of [-w+.16,w-.16]) {
         block(u-.05,u+.05,-.2,h,v-.05,v+.05,post);
@@ -221,8 +256,9 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
     const post = prop.tint ? new Color(prop.tint) : color(0x675276);
     const bar = prop.tint ? color(0xb5c0b4) : color(0xc3aa69);
     for (const u of [-w,0,w]) {
-      block(u-.06,u+.06,0,h,-.06,.06,post);
-      block(u-.08,u+.08,h-.04,h+.025,-.08,.08,bar);
+      block(u-.054,u+.054,-.075,h,-.054,.054,post);
+      block(u-.073,u+.073,h-.064,h+.012,-.073,.073,bar);
+      block(u-.084,u+.084,-.03,.081,-.084,.084,post);
     }
     block(-w,0,h*.78,h*.78+.055,-.035,.035,bar);
     block(0,w,h*.96,h*.96+.055,-.035,.035,bar);

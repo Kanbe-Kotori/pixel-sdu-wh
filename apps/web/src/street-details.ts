@@ -30,6 +30,7 @@ const finishes: Record<Material, {tones: string[]; seam: string; cell: number; p
   planting: {tones: ['#687b4e','#798854','#86965e','#5d7147'], seam: '#687b4e', cell: 8, period: 4.2},
   'ornamental-grass': {tones: ['#b57e84','#c38d94','#a6747b','#85745a'], seam: '#997e71', cell: 8, period: 3.1},
   asphalt: {tones: ['#515956','#535b58','#555c59','#4f5754'], seam: '#535b58', cell: 4, period: 3.6},
+  'rubber-tiles': {tones:['#384d49','#40544c','#384e48','#3e514c'], seam:'#263532', cell:16, period:3.2},
   relief: {tones: ['#b5a07d','#bca884','#c4af8b','#baa481'], seam: '#9c886a', cell: 16, period: 17},
 };
 
@@ -52,6 +53,11 @@ function pavingMaterial(kind: Material, palette = kind) {
         context.fillStyle = tones[2];
         context.fillRect(x, y + sway + 1, 1, 1);
       }
+    }
+  } else if (kind === 'rubber-tiles') {
+    for (let y=0;y<64;y+=cell) for (let x=0;x<64;x+=cell) {
+      context.fillStyle=tones[(x/cell+3*y/cell)%4];
+      context.fillRect(x,y,cell-1,cell-1);
     }
   } else if (kind === 'grass-pavers') {
     for (let y=0;y<64;y+=cell) for (let x=0;x<64;x+=cell) {

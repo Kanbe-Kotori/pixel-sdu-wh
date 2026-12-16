@@ -7,6 +7,7 @@ import {campusEntrances,entrancePosition} from '../../packages/contracts/entranc
 import {boxRing,modelScale} from '../../packages/contracts/architecture.ts';
 import {insideRing} from '../../packages/contracts/scene.ts';
 import {swanPose} from '../../apps/web/src/swan-motion.ts';
+import {packTerrain,unpackTerrain} from '../../apps/web/scene-transfer.mjs';
 
 const model=JSON.parse(readFileSync(new URL('../../data/generated/scene.json',import.meta.url)));
 const surfaces=createSurfaceQuery(model), floor=createWalkElevation(model), allowed=createWalkable(model);
@@ -19,6 +20,16 @@ function walkBothWays(points) {
     assert.notEqual(z,undefined,`blocked between ${trip[i-1]} and ${trip[i]}`);
   }
 }
+
+test('centimetre terrain round-trips across row boundaries and still reads older exports',()=>{
+  const terrain={size:[3,2],heights:[1.11,1.05,1.24,-.21,.04,0]};
+  assert.deepEqual(unpackTerrain(packTerrain({terrain})),{terrain});
+  const cliff={size:[8,1], heights:[-.27,-.53,-.54,-.54,-.29,-.03,45,-8]};
+  assert.deepEqual(unpackTerrain(packTerrain({terrain:cliff})).terrain,cliff);
+  assert.deepEqual(unpackTerrain({terrain:{size:[3,2],slopeDeltasCm:[111,-6,19,-132,31,-23]}}),{terrain});
+  assert.deepEqual(unpackTerrain({terrain:{size:[3,2],heightDeltasCm:[111,-6,19,-145,25,-4]}}),{terrain});
+  assert.deepEqual(unpackTerrain(packTerrain(model)).terrain,model.terrain);
+});
 
 test('the swimming routes stay on the west lake and clear both the raft and each other',()=>{
   const {lakeId,at,bearing,swans}=model.site.swanHouse;
@@ -70,10 +81,10 @@ test('the inscribed cover sits in the walkable tree strip opposite Huiyuan',()=>
 
 test('short dorm wings have no bedroom grids and one southwest pane has a standee',()=>{
   const dorms=[
-    ['b-w221407444',[1,4,7,8,9,10,11]],
+    ['b-w221407444',[1,5,9,10,11,12,13]],
     ['b-w221407440',[2,6,10,11,12,13,14]],
     ['b-w221407442',[1,5,9]],
-    ['b-w424023183',[2,5,8]],
+    ['b-w424023183',[3,7,11]],
   ];
   for(const [id,ends] of dorms) {
     const facades=model.buildings.find(b=>b.id===id).model.volumes[1].indexedFacades;
@@ -90,6 +101,19 @@ test('short dorm wings have no bedroom grids and one southwest pane has a stande
       assert.deepEqual(edges,[2]);
       assert.ok(b.rows===1 && b.bays===1 && b.bottom<.1 && b.to<.21);
       assert.equal(b.recess,undefined,'glass stays flush with the rest of the row');
+    }
+  }
+});
+
+test('the central roofs of dorms 5 and 9 fit inside the three chamfered junctions',()=>{
+  for (const name of ['学5','学9']) {
+    const building=model.buildings.find(b=>b.name===name && b.model);
+    const outline=building.polygons[0][0], roof=building.model.volumes.at(-1).ring;
+    assert.equal(roof.length,7);
+    assert.deepEqual(roof[0],roof.at(-1));
+    for(const [i,p] of roof.slice(0,-1).entries()) {
+      const q=roof[i+1];
+      assert.ok(insideRing(p,outline) && insideRing([(p[0]+q[0])/2,(p[1]+q[1])/2],outline));
     }
   }
 });
@@ -218,7 +242,32 @@ test('dorm bridge keeps two independent floors, including on return',()=>{
   assert.equal(floor(p),layers[0].height);
   assert.equal(floor(p,21.33),layers[1].height);
   assert.equal(floor(p,15),layers[0].height);
-  assert.equal(surfaces([-75,-183.06]).length,1,'the landing and deck meet at one level');
+  assert.equal(surfaces([-81.5,-183.06]).length,1,'the landing and deck meet at one level');
+  const stair=[-85,-184.65];
+  assert.ok(floor(stair)>16.92 && floor(stair)<21.33);
+  assert.ok(!surfaces(stair).some(s=>s.kind==='deck'),'the upper stair opens to the sky');
+  for (const y of [-187.51,-181.79]) {
+    const pier=[-82.12,y], deck=floor(pier,21.33);
+    assert.ok(Math.abs(deck-21.33)<.01,'a suspended walkway on each side');
+    assert.ok(!allowed.atHeight(pier,floor(pier)) && allowed.atHeight(pier,deck),
+      'the supporting column stops below the walkway');
+  }
+});
+
+test('Wentian east wing has a single covered passage at the upper court',()=>{
+  for (const y of [252,255,258]) assert.ok(!allowed([-80,y]),'solid east wing at '+y);
+  walkBothWays([[-91,276.75],[-66,276.75]]);
+});
+
+test('the two flights beside the pool meet a flat landing at the service door',()=>{
+  const landing=floor([-73,2.7]);
+  for (const x of [-73,-69.3,-65.5]) {
+    assert.equal(floor([x,2]),landing);
+    assert.equal(floor([x,5.25]),landing);
+    assert.ok(floor([x,11])>landing+2 && floor([x,-5])<landing-2);
+    walkBothWays([[x,17],[x,3.2],[x,-12],[x,-23]]);
+  }
+  walkBothWays([[-60.5,23],[-60.7,18],[-64,16.6],[-69,14.3],[-70.8,10.35]]);
 });
 
 test('dorm arcade allows walking beside the blue strip, clear of the glass and piers',()=>{
@@ -231,6 +280,146 @@ test('dorm arcade allows walking beside the blue strip, clear of the glass and p
   const from=[-145,-190.1],to=[-164,-190.1];
   assert.equal(moveHeight(from,to,'walk',0,allowed,floor,floor(from)),floor(to));
   assert.equal(moveHeight(to,from,'walk',0,allowed,floor,floor(to)),floor(from));
+});
+
+test('dorms 1 and 2 have separate blue ground passage, upper galleries and rooms',()=>{
+  const lobby=campusEntrances(model).find(e=>e.building.id==='b-w286743132' && e.id==='main');
+  assert.ok(lobby?.portal && lobby.recess && lobby.normal[1]<-.99,'dorm 2 must keep its south lobby below the deck');
+  assert.ok(Math.abs(lobby.point[1]+164.095)<.1);
+  walkBothWays([[-148.1,-170],lobby.approach]);
+  const below=[-154,-170];
+  assert.ok(allowed.atHeight(below,floor(below)));
+  assert.ok(!allowed.atHeight(below,21.33));
+  walkBothWays([[-172,-170],[-120,-170]]);
+  const approach=[-122,-178.45];
+  const route=[[-140,-178.45],[-140,-166.4],[-167.3,-166.4],[-167.3,-186.3],[-141,-186.3],[-114,-184.96]];
+  let p=approach,z=floor(p);
+  for(const q of [...route,...route.slice(0,-1).reverse(),approach]) {
+    z=moveHeight(p,q,'walk',0,allowed,floor,z);
+    assert.ok(Math.abs(z-(q===approach ? floor(q) : 21.33))<.01,'wrong level at '+q);
+    p=q;
+  }
+});
+
+test('garden paths pass the four tree beds and the moon gate leads through the student centre',()=>{
+  walkBothWays([[-100.25,-155],[-100.25,-161],[-98,-163.6],[-81.3,-163.6],[-78.6,-161],
+    [-78.6,-151.8],[-81.1,-148.5],[-98,-148.5],[-100.25,-151],[-100.25,-155]]);
+  for(const x of [-95.43,-84.1]) for(const y of [-159.65,-152.35]) assert.ok(!allowed([x,y]));
+  walkBothWays([[-73,-176.96],[-60,-176.96],[-56,-175.52],[-20,-175.52]]);
+  assert.ok(!allowed([-65.6,-173]));
+  walkBothWays([[-20,-142.8],[-46.82,-142.8],[-46.82,-134]]);
+});
+
+test('the gym walk is clear and the entire exercise area is south of it',()=>{
+  const pad=model.streets.surfaces.find(t=>t.material==='rubber-tiles' && insideRing([-84,-30],t.outline));
+  assert.ok(pad?.walkable);
+  const kinds=['fitness-bars','parallel-bars','sit-up-bench'];
+  const equipment=model.fixtures.filter(({at:[x,y],kind})=>
+    x>-120 && x<-63 && y>-46 && y<-6 && kinds.includes(kind));
+  const pits=model.site.treeRows.filter(t=>t.pit).flatMap(t=>t.points);
+  for(const kind of kinds){
+    const ys=equipment.filter(item=>item.kind===kind).map(item=>item.at[1]);
+    assert.ok(Math.max(...ys)-Math.min(...ys)>3,kind+' should extend beyond the first row');
+  }
+  for(const {at,width,depth,bearing,kind} of equipment){
+    const footprint=boxRing([...at,width,depth,bearing]);
+    assert.ok(footprint.every(p=>insideRing(p,pad.outline)),kind+' outside pad at '+at);
+    assert.ok(!allowed(at),'missing post or base at '+at);
+    const clearance=boxRing([...at,width+1.82,depth+1.82,bearing]);
+    assert.ok(!pits.some(p=>insideRing(p,clearance)),'overlapping tree pit at '+at);
+  }
+  walkBothWays([[-60,-22],[-120,-22]]);
+  walkBothWays([[-84,-22],[-84,-46]]);
+  walkBothWays([[-110.5,-44],[-72,-44],[-72,-30],[-72,-22]]);
+});
+
+test('both marked lanes at dorm 4 clear the racks and the turn towards dorm 5',()=>{
+  const door=campusEntrances(model).find(e=>e.building.id==='b-w658166201' && e.id==='main');
+  assert.ok(door && door.normal[0]>.95 && allowed(door.approach));
+  const south=(x,y)=>[-210+x*.9931-y*.11745,-150.4+x*.11745+y*.9931];
+  const marks=model.groundDetails.filter(t=>t.kind==='cycle-symbol').flatMap(t=>t.points);
+  for(const y of [-6.19,-8.19]){
+    const [x0,y0]=south(-18.18,y);
+    assert.ok(marks.some(([x,y])=>Math.hypot(x-x0,y-y0)<.5),'missing west lane symbol at '+y);
+    walkBothWays([[-179,-154],south(24,y),south(-21.6,y),[-229,-173.8]]);
+  }
+  assert.ok(!allowed(south(-15.5,-10.29)),'first high bar has a centre post');
+  assert.ok(!allowed(south(-16.7-5.95/2,-4.09)),'end of the drying rack');
+  assert.ok(allowed(south(-16.7,-4.09)),'the space under the clothes rail stays open');
+});
+
+test('the lower passage follows the walls of Queyuan independently of the garden',()=>{
+  const passage=[[-67.57,-176.96],[-67.57,-166.22],[-69.3,-140.2],[-69.3,-138.1],
+    [-49.51,-136.42],[-49.38,-142],[-46.82,-142],[-46.82,-134]];
+  walkBothWays([[-73,-176.96],...passage]);
+  walkBothWays([[-73,-185],[-73,-169],[-73.8,-155],[-73.8,-147],[-74.48,-142],[-76.1,-139],[-80,-137]]);
+  assert.ok(floor([-73.4,-184.5])-floor([-68.5,-184.5])>.35,'garden dipped below the southern end of the passage');
+  for(const y of [-169,-157,-152,-143]){
+    const high=[-73.8,y],low=[-68.5,y];
+    assert.ok(floor(high)-floor(low)>.5,'missing drop at '+y);
+    assert.equal(moveHeight(high,low,'walk',0,allowed,floor,floor(high)),undefined,'walked through the wall at '+y);
+  }
+  assert.equal(floor(passage[0]),12.99);
+  assert.equal(floor(passage[3]),14.52);
+  assert.equal(floor([-46.82,-138.2]),14.52,'flat lane below north stairs');
+  for (const x of [-48.8,-44.85]) assert.ok(!allowed([x,-138.2]),'missing stone side at '+x);
+});
+
+test('the sole east door of the student centre opens straight into the courtyard gallery',()=>{
+  const id='b-w286742670';
+  const doors=campusEntrances(model).filter(e=>e.building.id===id && e.normal[0]>.9);
+  assert.equal(doors.length,1);
+  const [door]=doors;
+  assert.ok(door.portal?.through && door.recess);
+  assert.ok(Math.abs(door.point[1]+175.52)<.03);
+  for(const lateral of [-.85,0,.85]){
+    const p=entrancePosition(door,lateral,-door.recess.depth/2);
+    assert.equal(floor(p),door.base);
+    walkBothWays([[-13,p[1]],p,[-50,p[1]]]);
+  }
+  for(const lateral of [-1.48,1.48]){
+    assert.ok(!allowed(entrancePosition(door,lateral,-.45)),'walked through the door frame');
+  }
+  assert.ok(!allowed([-21,-185]),'the projecting south wall must stay closed');
+  const east=model.site.stairs.find(s=>s.top===door.base && s.lower[0]>door.point[0]);
+  const stairs=stairPlan(east);
+  for(let j=1;j<east.steps;j++){
+    assert.equal(floor(stairs.point(j/east.steps-1e-13,0)),stairs.stepHeight(j+1));
+  }
+  walkBothWays([[-12,-175.52],[-56,-175.52],[-60,-176.96],[-73,-176.96]]);
+});
+
+test('the west straight, northwest corner and north arc meet on every tier',()=>{
+  const sectors=model.site.stairs.filter(s=>s.upperEdge && s.seating);
+  assert.ok(sectors.length>0);
+  const plans=sectors.map(stairPlan);
+  for(let i=0;i<sectors[0].steps;i++){
+    const t=(i+.5)/sectors[0].steps, level=plans[0].stepHeight(i+1);
+    const straightX=-60.3-5.9*t;
+    const row=[[straightX,111],[straightX,125],[straightX,139.5],[straightX,153]];
+    for (const plan of plans){
+      const section=plan.sections[0], start=section.at(t,0);
+      const [x,y]=row.at(-1);
+      assert.ok(Math.hypot(start[0]-x,start[1]-y)<.001,'open joint at '+start);
+      row.push(section.at(t,.5),section.at(t,1));
+    }
+    for(const p of row)assert.ok(Math.abs(floor(p)-level)<.001,'tier height at '+p);
+    walkBothWays(row);
+    // Stop short of the two stone stair handrails.
+    walkBothWays([[straightX,47.85],[straightX,64.5],[straightX,81.6]]);
+  }
+  walkBothWays([[-59,46.2],[-68,46.2],[-68,152.5]]);
+  assert.ok(!allowed([-65.85,99.45]),'the stage backdrop must be solid');
+  walkBothWays([[-59,85.2],[-67.5,85.2],[-67.5,90],[-63.5,90],[-63.5,109]]);
+});
+
+test('south court stairs lead down to parking and the steep track bank has no crossing',()=>{
+  walkBothWays([[-21,-91],[-21,-65],[-21,-59]]);
+  for(const x of [-60,-22,21]) {
+    assert.ok(floor([x,1])-floor([x,-5])>4);
+    assert.equal(moveHeight([x,-5],[x,1],'walk',0,allowed,floor),undefined);
+  }
+  assert.equal(moveHeight([-10.6,183],[-10.6,187],'walk',0,allowed,floor),undefined);
 });
 
 test('the recessed academy entry meets its landing and the auditorium stays enclosed',()=>{
@@ -280,7 +469,7 @@ test('the playable areas of both tennis terraces are level, including the outer 
 
 test('continuous walks return via the same level, including the switchback above the stairs',()=>{
   for (const path of [
-    [[-103,-184.65],[-73.7,-184.65],[-73.7,-182.91],[-90.8,-182.91],[-96.9,-184.98],[-114,-184.96]],
+    ...[-182.2,-187.1].map(y=>[[-103,-184.65],[-80,-184.65],[-80,y],[-93.8,y],[-96.9,-184.98],[-114,-184.96]]),
     [[-114,-192],[-114,-184.96],[-114,-179]],
     [[192.5,-201],[192.5,-81.65]],
     [[-127,221.7],[-127,226]],

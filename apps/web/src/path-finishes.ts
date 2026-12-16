@@ -6,6 +6,25 @@ import {groundPainter,pathJoins,stroke} from './ground-painter';
 
 export function drawPathFinish(mesh:MeshBuilder,terrain:Terrain,detail:CampusGroundDetail,pedestrian:ReturnType<typeof groundPainter>) {
   const {kind,points}=detail;
+  if (kind==='cycle-symbol') {
+    // Rotate a single stencil to match the direction of each lane.
+    const angle=detail.bearing*Math.PI/180, ink=color(0xf5f2e2);
+    const scale=detail.width/1.46, c=Math.cos(angle)*scale, s=Math.sin(angle)*scale;
+    for (const [x,y] of points) {
+      const at=([u,v]:Point):Point=>[x+u*c-v*s,y+u*s+v*c];
+      const line=(path:Point[])=>{
+        for(let i=1;i<path.length;i++) pedestrian(stroke(at(path[i-1]),at(path[i]),.062*scale),detail.rise,ink);
+      };
+      for (const u of [-.49,.49]) {
+        line(Array.from({length:13},(_,i)=>[u+.24*Math.cos(i*Math.PI/6),-.16+.24*Math.sin(i*Math.PI/6)]));
+      }
+      line([[-.49,-.16],[-.18,.19],[-.035,-.16],[-.49,-.16]]);
+      line([[-.035,-.16],[.26,.19],[-.18,.19]]);
+      line([[.49,-.16],[.22,.32],[.39,.32]]);
+      line([[-.33,.25],[-.09,.25]]);
+    }
+    return true;
+  }
   if (kind==='utility-cover') {
     const paint=groundPainter(mesh,terrain);
     for (const [x,y] of points) {
@@ -49,7 +68,17 @@ export function drawPathFinish(mesh:MeshBuilder,terrain:Terrain,detail:CampusGro
       } else paint(corners,z,tint);
     };
     const half=width/2;
-    if(kind==='garden-path') {
+    if(kind==='garden-path' && detail.lanes) {
+      const white=color(0xe8e5d7), line=.075;
+      patch(0,len,-half,-half+line,rise,white);
+      patch(0,len,half-line,half,rise,white);
+      const split=width*.115;
+      patch(0,len,-half+line,detail.lanes==='blue'?half-line:split,rise,color(0x427ea9));
+      if(detail.lanes==='red-blue') {
+        patch(0,len,split,split+line,rise,white);
+        patch(0,len,split+line,half-line,rise,color(0xb96356));
+      }
+    } else if(kind==='garden-path') {
       const edge=Math.min(.15,half*.2);
       patch(0,len,-half,-half+edge,rise,pathRim);
       patch(0,len,-half+edge,half-edge,rise,pathTint);

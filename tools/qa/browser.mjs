@@ -867,8 +867,8 @@ try {
   assert.ok(canMoveBetween([-93.74,218],[-93.74,248],'walk',0,walk,walkElevation),
     '闻天楼南门廊中线由阶前贯通到内院');
   // Climb both flights, turn on the landing and return across the deck above the lower flight.
-  const dormBridge=[[-103,-184.65],[-89.5,-184.65],[-86.9,-184.65],[-73.7,-184.65],
-    [-73.7,-182.91],[-90.8,-182.91],[-96.9,-184.98],[-114,-184.96]];
+  const dormBridge=[[-103,-184.65],[-89.5,-184.65],[-86.9,-184.65],[-80,-184.65],
+    [-80,-182.2],[-93.8,-182.2],[-96.9,-184.98],[-114,-184.96]];
   let deckFloor=walkElevation(dormBridge[0]);
   for (let i=1;i<dormBridge.length;i++) {
     deckFloor=moveHeight(dormBridge[i-1],dormBridge[i],'walk',0,walk,walkElevation,deckFloor);
@@ -1223,13 +1223,15 @@ try {
       assert.ok(canMoveBetween(points[i],to,'walk',0,walk,walkElevation),id+' remains open');
     }
   }
-  const courtExit = [[-68,-1],[-68,-8],[-67,-12],[-66,-19],[-58,-23],[-48,-39],
+  const trackLanding = [-68,11], poolLanding = [-68,3.5], stairFoot = [-68,-5];
+  const courtExit = [trackLanding,poolLanding,[-68,-1],stairFoot,[-68,-8],[-67,-12],[-66,-19],[-58,-23],[-48,-39],
     [-33,-50],[-22,-62],[-21,-75],[-21,-91]];
   for (const [i,to] of courtExit.slice(1).entries()) {
     assert.ok(canMoveBetween(courtExit[i],to,'walk',0,walk,walkElevation),'Court gates and southern steps connect');
   }
-  assert.ok(walkElevation(courtExit[0])-walkElevation(courtExit[1])>1.5);
-  assert.ok(walkElevation(courtExit[7])-walkElevation(courtExit.at(-1))>1);
+  assert.ok(walkElevation(trackLanding)-walkElevation(poolLanding)>2);
+  assert.ok(walkElevation(poolLanding)-walkElevation(stairFoot)>2);
+  assert.ok(walkElevation(courtExit.at(-3))-walkElevation(courtExit.at(-1))>1);
   const lakeGalleryDoor = doors.find(door=>door.building.id==='b-w286743148' && door.id==='east-gallery');
   assert.ok(lakeGalleryDoor && Math.abs(walkElevation(lakeGalleryDoor.approach)-lakeGalleryDoor.base)<.25,'Lake gallery entry meets its landing');
   const expected = {

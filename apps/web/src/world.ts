@@ -22,7 +22,7 @@ import {createSwanHouse} from './swan-house';
 import {createSwans} from './swans';
 import {createSiteElevation} from '../../../packages/contracts/site';
 import {groundPainter, stroke} from './ground-painter';
-import {channelMasks,outside,siteGroundPainter} from './site-paving';
+import {bounds,channelMasks,outside,siteGroundPainter} from './site-paving';
 import {drawChannel} from './channels';
 import {createRoads} from './roads';
 import {pedestrianPaint,roadWidth} from './road-layout';
@@ -390,6 +390,7 @@ function createTrees(scene: CampusScene, seasonal: SeasonChange[], canopies:Cano
   const pavedTerraces = (scene.site?.terraces ?? []).filter(terrace => terrace.paving !== 'turf');
   const plantedTerraces = (scene.site?.terraces ?? []).filter(terrace => terrace.paving === 'turf');
   const banks=channelMasks(scene);
+  const cuts=(scene.site?.terraces ?? []).filter(t=>t.cut).map(t=>bounds(t.outline));
   const siteFloor=createSiteElevation(scene);
   const clearOfRoads = segmentClearance([
     ...scene.roads.map(({id,points,kind}) => ({points, radius:(scene.streets?.roads[id]?.width ?? roadWidth(kind)) / 2 + 3})),
@@ -502,7 +503,7 @@ function createTrees(scene: CampusScene, seasonal: SeasonChange[], canopies:Cano
   const summerShadows = new MeshBuilder();
   const winterShadows = new MeshBuilder();
   const pits = new MeshBuilder();
-  const paintPit = groundPainter(pits,scene.terrain);
+  const paintPit = siteGroundPainter(pits,scene);
   const shadowTint = color(0x324137);
   for (const tile of tiles.values()) {
     const form = tile[0].type;
@@ -561,6 +562,15 @@ function createTrees(scene: CampusScene, seasonal: SeasonChange[], canopies:Cano
       canopies.push({point,size,deciduous});
       const shadow = (mesh: MeshBuilder, radius: number) => {
         const offset = radius * .27;
+        // A contact shadow on the garden rim must stop at the retaining wall.
+        const reach=radius+offset;
+        if (cuts.some(b=>x+reach>b.west && x-reach<b.east && y+reach>b.south && y-reach<b.north)) {
+          const ring=Array.from({length:7},(_,i):Point=>[
+            x+offset+Math.cos(i*Math.PI*2/7)*radius,y+offset*.65+Math.sin(i*Math.PI*2/7)*radius*.73,
+          ]);
+          siteGroundPainter(mesh,scene)(ring,rise+.024,shadowTint);
+          return;
+        }
         const shadePoint = (angle: number) => {
           const p: Point = [x+offset+Math.cos(angle)*radius,y+offset*.65+Math.sin(angle)*radius*.73];
           return vertex(p,terrace ? base+.021 : ((onBank ? siteFloor(p) : undefined) ?? groundHeight(scene.terrain,...p)+rise)+.024);
