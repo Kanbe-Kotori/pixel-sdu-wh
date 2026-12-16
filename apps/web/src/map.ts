@@ -736,6 +736,28 @@ export class CampusMap {
     });
   }
 
+  private swimFrame=0;
+  private lastSceneDraw=0;
+
+  // Idle animation only redraws WebGL while the west lake is in view. Normal
+  // camera frames also advance the birds and take priority over idle frames.
+  private readonly redrawWater=(now:number)=>{
+    this.swimFrame=0;
+    if (this.framePending || this.flat) return;
+    if (now-this.lastSceneDraw>=1000/24) this.drawScene(now);
+    else this.swimFrame=requestAnimationFrame(this.redrawWater);
+  };
+
+  private drawScene(now:number) {
+    this.lastSceneDraw=now;
+    const swans=this.world.swans;
+    if (!this.flat && swans?.inView(this.camera)) {
+      swans.swim(now*.001);
+      if (!this.swimFrame) this.swimFrame=requestAnimationFrame(this.redrawWater);
+    }
+    this.renderer.render(this.flat ? this.imagery ?? this.world.scene : this.world.scene,this.camera);
+  }
+
   private drawFrame() {
     this.updateCamera();
     const width=this.host.clientWidth, height=this.host.clientHeight;
@@ -747,7 +769,7 @@ export class CampusMap {
     this.walker.avatar.visible=!this.flat && this.mode!=='first-person' && people;
     if (this.remoteAvatars) this.remoteAvatars.visible=people;
     if (this.drone) this.drone.model.visible=this.drone.deployed && this.photo?.drone!==false;
-    this.renderer.render(this.flat ? this.imagery ?? this.world.scene : this.world.scene,this.camera);
+    this.drawScene(performance.now());
     this.drawPlayerLabels();
     this.drawPhotoArrow(width,height);
     this.afterDraw();
@@ -874,17 +896,29 @@ export class CampusMap {
       event.preventDefault();
       this.zoom(Math.exp(THREE.MathUtils.clamp(event.deltaY, -150, 150) * 0.0028), [event.clientX, event.clientY]);
     }, { passive: false });
-    this.canvas.addEventListener('pointerdown', (event) => {
-      if (!pointers.size) dragged = event.button !== 0;
+    const labels=document.getElementById('map-labels')!;
+    const beginGesture = (event:PointerEvent) => {
+      dragged = pointers.size > 0 || event.button !== 0;
       pointers.set(event.pointerId, [event.clientX, event.clientY]);
-      this.canvas.setPointerCapture(event.pointerId);
+      // Keep native taps on labels. Transfer capture to the canvas once
+      // the finger starts dragging, or a second finger starts a pinch.
+      if (dragged) {
+        for (const id of pointers.keys()) this.canvas.setPointerCapture(id);
+      } else if (event.currentTarget===this.canvas) this.canvas.setPointerCapture(event.pointerId);
       this.canvas.classList.add('dragging');
+    };
+    this.canvas.addEventListener('pointerdown', beginGesture);
+    labels.addEventListener('pointerdown', event=>{
+      if (this.mode==='first-person' && event.pointerType==='touch') beginGesture(event);
     });
-    this.canvas.addEventListener('pointermove', (event) => {
+    const moveGesture = (event:PointerEvent) => {
       const previous = pointers.get(event.pointerId);
       if (!previous) return;
       const next: Point = [event.clientX, event.clientY];
       const [dx, dy] = [next[0] - previous[0], next[1] - previous[1]];
+      const touchLook = this.mode==='first-person' && event.pointerType==='touch';
+      // Measure the initial tap tolerance from contact, even on high refresh rate screens.
+      if (touchLook && !dragged && Math.abs(dx)+Math.abs(dy)<=2) return;
       pointers.set(event.pointerId, next);
       const other = [...pointers].find(([id]) => id !== event.pointerId)?.[1];
       if (other) {
@@ -896,18 +930,27 @@ export class CampusMap {
       } else if (dragged || Math.abs(dx) + Math.abs(dy) > 2) {
         dragged = true;
         if (this.mode!=='default' || event.pointerType==='touch' || (event.buttons & 2) || event.shiftKey) {
-          this.rotate(dx * 0.011);
-          this.tilt(-dy * 0.008);
+          // Looking around with a thumb turns the gaze towards the swipe.
+          // Orbit controls drag the scene in the opposite direction.
+          const direction = touchLook ? -1 : 1;
+          this.rotate(direction * dx * 0.011);
+          this.tilt(-direction * dy * 0.008);
         } else this.pan(dx, dy);
       }
-    });
+      if (dragged && event.currentTarget===labels) this.canvas.setPointerCapture(event.pointerId);
+    };
     const finish = (event: PointerEvent) => {
       const wasDown = pointers.delete(event.pointerId);
       if (!pointers.size) this.canvas.classList.remove('dragging');
-      if (wasDown && !dragged && event.type === 'pointerup' && !this.movementLocks.size) this.pick(event.clientX, event.clientY);
+      if (wasDown && !dragged && event.currentTarget===this.canvas && event.type==='pointerup' && !this.movementLocks.size) {
+        this.pick(event.clientX,event.clientY);
+      }
     };
-    this.canvas.addEventListener('pointerup', finish);
-    this.canvas.addEventListener('pointercancel', finish);
+    for (const layer of [this.canvas,labels]) {
+      layer.addEventListener('pointermove',moveGesture);
+      layer.addEventListener('pointerup',finish);
+      layer.addEventListener('pointercancel',finish);
+    }
     this.canvas.addEventListener('lostpointercapture', finish);
     window.addEventListener('keydown', (event) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey ||

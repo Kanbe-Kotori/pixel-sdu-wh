@@ -8,6 +8,7 @@ export const color = (hex: number) => new THREE.Color(hex);
 export class MeshBuilder {
   coordinates: number[] = [];
   colors: number[] = [];
+  readonly buildingDetails: THREE.Object3D[] = [];
 
   // Only architecture batches need the extra attribute. Plain walls use 0,
   // windows use 1 with local pane coordinates, exposed roof surfaces use 2.
@@ -31,7 +32,9 @@ export class MeshBuilder {
     this.padFinish(this.count);
     const geometry=this.geometry();
     geometry.setAttribute('finish',new THREE.Float32BufferAttribute(this.finishes,3));
-    return new THREE.Mesh(geometry,material);
+    const building=new THREE.Mesh(geometry,material);
+    for (const detail of this.buildingDetails) building.add(detail);
+    return building;
   }
 
   get count() {

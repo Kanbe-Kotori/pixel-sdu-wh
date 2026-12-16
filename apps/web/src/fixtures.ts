@@ -4,6 +4,7 @@ import {groundHeight, insideRing, type CampusScene, type Point} from '../../../p
 import {MeshBuilder, color, interpolate, vertex, type Vertex} from './mesh';
 import {avatarParts} from './avatar';
 import {makeMinimap} from './minimap';
+import {inscribedCover} from './inspection-cover';
 import {groundPainter, stroke} from './ground-painter';
 import {createPavedElevation} from '../../../packages/contracts/site';
 import sduSign from './media/sdu-sign.png?inline';
@@ -174,6 +175,7 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
     return;
   }
   if(prop.kind==='inspection-cover') {
+    if (prop.inscription) return inscribedCover(scene,prop,base);
     const polar=(i:number,r:number,z:number)=>at(w*r*Math.cos(i*Math.PI/6),d*r*Math.sin(i*Math.PI/6),z);
     for(let i=0;i<12;i++) {
       mesh.quad(polar(i,1,h),polar(i+1,1,h),polar(i+1,.81,h),polar(i,.81,h),tint);

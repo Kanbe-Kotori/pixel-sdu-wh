@@ -14,6 +14,7 @@ export interface FacadeBand {
   tint?: string;
   recess?: number;
   flush?: boolean;
+  standee?: 'naiwa';
   arch?: boolean;
   rows?: number;
   step?: number;

@@ -387,6 +387,8 @@ def apply_campus_site(scene, curation):
     scene["site"] = {"terraces": list(terraces.values()), "stairs": stairs, "treeRows": curation["treeRows"],
                      "railings": curation.get("railings", []),
                      "waterPlants": curation.get("waterPlants", []), "stonePaths": curation.get("stonePaths", [])}
+    if house := curation.get("swanHouse"):
+        scene["site"]["swanHouse"] = house
     if ramps := curation.get("ramps"):
         if any(ramp["from"] == ramp["to"] or ramp["width"] <= 0 for ramp in ramps):
             raise ValueError("A ramp needs two distinct endpoints and a positive width")

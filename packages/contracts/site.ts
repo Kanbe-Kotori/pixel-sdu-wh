@@ -15,16 +15,24 @@ export function walkwaySections({points,width}: SiteWalkway) {
     [sides[i][0],c,d,sides[i][1]]);
 }
 
-export function recessedSections(path:SiteWalkway, terrain:CampusScene['terrain']) {
+export function recessedSections(path:SiteWalkway, {terrain,land,waterLevels}:CampusScene) {
   const rise=path.bankRise;
   if (!rise) return [];
+  const lakes=land.filter(l=>waterLevels?.[l.id]!==undefined);
   const offset=(p:WalkwayPoint,q:WalkwayPoint,metres:number):WalkwayPoint=>[
     p[0]+(p[0]-q[0])*metres/path.width,p[1]+(p[1]-q[1])*metres/path.width,p[2]];
   function section(left:WalkwayPoint,right:WalkwayPoint,h:number) {
     const cap:WalkwayPoint=[left[0],left[1],left[2]+h];
     const rim=offset(left,right,.24); rim[2]=cap[2];
     const lawn=offset(left,right,4.3); lawn[2]=groundHeight(terrain,lawn[0],lawn[1])+.08;
-    const toe=offset(right,left,3.65); toe[2]=groundHeight(terrain,toe[0],toe[1]);
+    const toe=offset(right,left,3.65);
+    const point:Point=[toe[0],toe[1]];
+    const lake=lakes.find(l=>l.polygons.some(([outer,...holes])=>
+      insideRing(point,outer) && !holes.some(h=>insideRing(point,h))));
+    // The terrain grid averages land and water close to the shore. Submerge
+    // the lake end of the slope, keeping the cut on dry land tied to the DEM.
+    const water=lake && waterLevels?.[lake.id];
+    toe[2]=water===undefined ? groundHeight(terrain,...point) : water-.9;
     return [lawn,rim,cap,left,right,toe];
   }
   return walkwaySections(path).map(([a,b,c,d],i)=> {
@@ -89,7 +97,7 @@ export function createSiteElevation(scene: CampusScene) {
   const stairs = (scene.site?.stairs ?? []).map(stairPlan);
   const terraces = [...(scene.site?.terraces ?? [])].sort((a,b)=>b.height-a.height);
   const walkways = (scene.site?.walkways ?? []).flatMap(p=>p.bankRise
-    ? recessedSections(p,scene.terrain).flatMap(section=>[section[3],section[0],section[1],section[4]])
+    ? recessedSections(p,scene).flatMap(section=>[section[3],section[0],section[1],section[4]])
     : walkwaySections(p));
   const ramps = (scene.site?.ramps ?? []).map(({from:[x,y],to,width,startHeight,endHeight}) => {
     const dx = to[0] - x, dy = to[1] - y;

@@ -2,10 +2,11 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createSurfaceQuery,createWalkElevation,createWalkable,moveHeight} from '../../packages/contracts/navigation.ts';
-import {stairPlan} from '../../packages/contracts/site.ts';
+import {createSiteElevation,stairPlan} from '../../packages/contracts/site.ts';
 import {campusEntrances,entrancePosition} from '../../packages/contracts/entrances.ts';
 import {boxRing,modelScale} from '../../packages/contracts/architecture.ts';
 import {insideRing} from '../../packages/contracts/scene.ts';
+import {swanPose} from '../../apps/web/src/swan-motion.ts';
 
 const model=JSON.parse(readFileSync(new URL('../../data/generated/scene.json',import.meta.url)));
 const surfaces=createSurfaceQuery(model), floor=createWalkElevation(model), allowed=createWalkable(model);
@@ -18,6 +19,80 @@ function walkBothWays(points) {
     assert.notEqual(z,undefined,`blocked between ${trip[i-1]} and ${trip[i]}`);
   }
 }
+
+test('the swimming routes stay on the west lake and clear both the raft and each other',()=>{
+  const {lakeId,at,bearing,swans}=model.site.swanHouse;
+  const lake=model.land.find(l=>l.id===lakeId);
+  const level=model.waterLevels[lakeId], site=createSiteElevation(model);
+  assert.equal(lakeId,'osm:way/110497599');
+  assert.ok(Number.isFinite(level));
+  function afloat(p) {
+    assert.ok(lake.polygons.some(([ring,...holes])=>insideRing(p,ring) && !holes.some(h=>insideRing(p,h))));
+    assert.ok(!allowed(p));
+    assert.ok((site(p) ?? -Infinity)<level,'dry bank intersects '+p);
+  }
+  afloat(at);
+  boxRing([...at,3.14,4.14,bearing]).forEach(afloat);
+  assert.equal(swans.length,3);
+  const margin=boxRing([...at,3.14+1.8,4.14+1.8,bearing]);
+  const paths=swans.map(route=>{
+    const start=swanPose(route,0), end=swanPose(route,route.period);
+    assert.ok(Math.hypot(start.east-end.east,start.north-end.north)<1e-6);
+    assert.ok(Math.cos(start.bearing-end.bearing)>.99999);
+    return Array.from({length:96},(_,i)=>{
+      const t=i*route.period/96;
+      const {east,north,bearing}=swanPose(route,t), next=swanPose(route,t+.01);
+      const dx=next.east-east,dy=next.north-north;
+      assert.ok(Math.hypot(dx,dy)>.001 && Math.hypot(dx,dy)<.012);
+      assert.ok(Math.cos(Math.atan2(dx,dy)-bearing)>.999,'bill points along travel');
+      assert.ok(!insideRing([east,north],margin),'bird too close to the deck');
+      for (let j=0;j<8;j++) afloat([east+.9*Math.cos(j*Math.PI/4),north+.9*Math.sin(j*Math.PI/4)]);
+      return [east,north];
+    });
+  });
+  // Periods differ, so compare all pairs of positions, including later laps.
+  for(const [i,path] of paths.entries()) for(const other of paths.slice(i+1)){
+    for(const [x,y] of path) for(const [u,v] of other) assert.ok(Math.hypot(x-u,y-v)>1.75);
+  }
+});
+
+test('the inscribed cover sits in the walkable tree strip opposite Huiyuan',()=>{
+  const covers=model.fixtures.filter(p=>p.kind==='inspection-cover' && p.inscription==='威海大学');
+  assert.equal(covers.length,1);
+  const {at,width,depth,bearing,rise}=covers[0];
+  const bed=model.streets.surfaces.find(s=>s.material==='mulch' && insideRing(at,s.outline));
+  assert.equal(rise,bed.rise);
+  for (const p of [at,...boxRing([...at,width,depth,bearing])]) {
+    assert.ok(insideRing(p,bed.outline));
+    assert.ok(allowed(p));
+  }
+});
+
+test('short dorm wings have no bedroom grids and one southwest pane has a standee',()=>{
+  const dorms=[
+    ['b-w221407444',[1,4,7,8,9,10,11]],
+    ['b-w221407440',[2,6,10,11,12,13,14]],
+    ['b-w221407442',[1,5,9]],
+    ['b-w424023183',[2,5,8]],
+  ];
+  for(const [id,ends] of dorms) {
+    const facades=model.buildings.find(b=>b.id===id).model.volumes[1].indexedFacades;
+    for(const edge of ends) {
+      const wall=facades.find(f=>f.edges.includes(edge));
+      assert.ok(wall,id+' missing end wall '+edge);
+      const windows=wall.bands.filter(b=>!b.flush);
+      assert.equal(windows.length,id==='b-w221407442'?1:0);
+      for(const b of windows) assert.ok((b.bays ?? 1)===1 && b.to-b.from<.12);
+    }
+    const prints=facades.flatMap(f=>f.bands.filter(b=>b.standee==='naiwa').map(b=>[f.edges,b]));
+    assert.equal(prints.length,id==='b-w221407442'?1:0);
+    for(const [edges,b] of prints) {
+      assert.deepEqual(edges,[2]);
+      assert.ok(b.rows===1 && b.bays===1 && b.bottom<.1 && b.to<.21);
+      assert.equal(b.recess,undefined,'glass stays flush with the rest of the row');
+    }
+  }
+});
 
 test('the five beds south of the west courts have individual fences and open aisles',()=>{
   const beds=model.streets.surfaces.filter(s=>s.flowerBed);

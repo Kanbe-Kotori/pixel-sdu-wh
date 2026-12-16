@@ -155,10 +155,16 @@
       "wall": "#e2dece",
       "roof": "#96998f",
       "glass": "#526a73",
-      "review": "步行录像二 00:32–01:09 与投稿 180、250 可见院面、门头和分格横窗，楼层标高待测。",
+      "review": "照片 180、250 和录像 B 前段用于核对院面。三处端墙有树遮挡，按学 5、6 的大面实墙推定。",
       "volumes": [
         {"top":1.45,"wall":"#a77663"},
-        {"bottom":1.45,"top":18.5,"facade":"windows","floors":6,"spacing":3.13,"facades":[{"edge":[[-39.2,-281.2],[-48.6,-302.2]],"recess":0.18,"sill":0.1,"bands":[{"from":0.055,"to":0.945,"bottom":0.04,"top":0.139,"rows":6,"step":0.16667,"bays":7,"gap":0.125,"subdivisions":2}]},{"edge":[[-50.8,-267.6],[-39.2,-281.2]],"recess":0.18,"sill":0.1,"bands":[{"from":0.055,"to":0.945,"bottom":0.04,"top":0.139,"rows":6,"step":0.16667,"bays":5,"gap":0.125,"subdivisions":2}]}]},
+        {"bottom":1.45,"top":18.5,"facade":"windows","floors":6,"spacing":3.13,"facades":[
+          {"edge":[[-39.18,-281.19],[-48.59,-302.24]],"recess":0.18,"sill":0.1,"bands":[{"from":0.055,"to":0.945,"bottom":0.04,"top":0.139,"rows":6,"step":0.16667,"bays":7,"gap":0.125,"subdivisions":2}]},
+          {"edge":[[-50.78,-267.58],[-39.18,-281.19]],"recess":0.18,"sill":0.1,"bands":[{"from":0.055,"to":0.945,"bottom":0.04,"top":0.139,"rows":6,"step":0.16667,"bays":5,"gap":0.125,"subdivisions":2}]},
+          {"edge":[[-40.93,-259.26],[-50.78,-267.58]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"}]},
+          {"edge":[[-48.59,-302.24],[-36.77,-307.47]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"}]},
+          {"edge":[[-8.52,-286.54],[-9.39,-273.83]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"}]}
+        ]},
         {"bottom":18.5,"top":18.78,"eaves":0.27,"wall":"#d5cec1"},
         {"ring":[[-27.76,-275.49],[-38.65,-281.2],[-28.26,-287.4]],"bottom":18.78,"top":21.73,"wall":"#d7cfb9","roof":"#8b8881","eaves":0.16,"indexedFacades":[{"edges":[1,2,3],"bands":[{"from":0.17,"to":0.83,"bottom":0.24,"top":0.79,"bays":3,"gap":0.2}]}]}
       ]
@@ -1045,34 +1051,54 @@
     },
     "b-w221407444": {
       "wall": "#ddcfaf", "roof": "#9f9c92", "glass": "#627779",
-      "review": "照片241至243、246。保留 Y 形轮廓，按近照表现浅色楼墙与成排阳台，背侧楼梯间待核对。",
+      "review": "照片 241、243、246 和录像 D 01:26。保留院内长面窗列，西翼楼梯间和另两处山墙按同组楼推定为实墙。",
       "volumes": [
         {"top":1.7,"wall":"#a56459"},
         {"top":17.1,"bottom":1.7,"facade":"windows","floors":6,"spacing":3.9,"facades":[
           {"edge":[[-195.48,-200.15],[-186.01,-178.43]],"recess":0.19,"sill":0.14,"bands":[{"from":0.085,"to":0.96,"bottom":0.032,"top":0.114,"rows":6,"step":0.163,"bays":5,"subdivisions":2,"gap":0.19}]},
           {"edge":[[-182.92,-217.86],[-195.48,-200.15]],"recess":0.19,"sill":0.14,"bands":[{"from":0.045,"to":0.9,"bottom":0.032,"top":0.114,"rows":6,"step":0.163,"bays":5,"subdivisions":2,"gap":0.19}]},
           {"edge":[[-200.71,-172.06],[-210.18,-192.84]],"recess":0.19,"sill":0.14,"bands":[{"from":0.045,"to":0.91,"bottom":0.032,"top":0.114,"rows":6,"step":0.163,"bays":5,"subdivisions":2,"gap":0.19}]},
-          {"edge":[[-210.18,-192.84],[-229.98,-194.05]],"recess":0.19,"sill":0.14,"bands":[{"from":0.1,"to":0.925,"bottom":0.032,"top":0.114,"rows":6,"step":0.163,"bays":4,"subdivisions":2,"gap":0.19}]}
+          {"edge":[[-210.18,-192.84],[-229.98,-194.05]],"recess":0.19,"sill":0.14,"bands":[{"from":0.1,"to":0.925,"bottom":0.032,"top":0.114,"rows":6,"step":0.163,"bays":4,"subdivisions":2,"gap":0.19}]},
+          {"edge":[[-195.96,-227.53],[-182.92,-217.86]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"}]},
+          {"edge":[[-186.01,-178.43],[-200.71,-172.06]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"}]},
+          {"edge":[[-229.98,-194.05],[-229.39,-199.67]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"}]},
+          {"edge":[[-229.39,-199.67],[-232.94,-200.15]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"}]},
+          {"edge":[[-232.94,-200.15],[-232.71,-206.77]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"}]},
+          {"edge":[[-232.71,-206.77],[-229.11,-206.8]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"}]},
+          {"edge":[[-229.11,-206.8],[-228.68,-210.06]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"}]}
         ]},
         {"ring":[[-196.12,-200.19],[-209.79,-193.4],[-207.81,-208.75]],"bottom":17.1,"top":20.05,"wall":"#d7cfb9","roof":"#8b8881","eaves":0.16,"indexedFacades":[{"edges":[1,2,3],"bands":[{"from":0.17,"to":0.83,"bottom":0.24,"top":0.79,"bays":3,"gap":0.2}]}]}
       ]
     },
     "b-w221407440": {
       "wall": "#d9d6c4", "roof": "#95968c", "glass": "#67797f",
-      "review": "照片173至176可见东翼和白墙、水平窗带及陶红色勒脚。各翼背面待核对。",
+      "review": "照片 174 可见内院长窗，246 可见西北翼山墙和凸出的楼梯间。其余两翼端墙按同样的浅墙和红色水平线处理。",
       "volumes": [{"top":1.52,"wall":"#ad6a5c"},{"bottom":1.52,"top":18.78,"facade":"ribbon","floors":6,"spacing":3.13,"equipment":[{"edge":6,"bays":4}],"facades":[
-        {"edge":[[-177.03,-249.45],[-198.84,-251.81]],"recess":0.21,"sill":0.08,"bands":[{"from":0.03,"to":0.97,"bottom":0.044,"top":0.142,"rows":6,"step":0.16667,"bays":6,"gap":0.16,"subdivisions":2}]}
-      ]},{"bottom":18.78,"top":19,"eaves":0.17},
+          {"edge":[[-177.03,-249.45],[-198.84,-251.81]],"recess":0.21,"sill":0.08,"bands":[{"from":0.03,"to":0.97,"bottom":0.044,"top":0.142,"rows":6,"step":0.16667,"bays":6,"gap":0.16,"subdivisions":2}]},
+          {"edge":[[-221.37,-281.79],[-207.37,-288.17]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"}]},
+          {"edge":[[-175.85,-264.56],[-177.03,-249.45]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"}]},
+          {"edge":[[-210.7,-236.7],[-214.25,-240.01]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"}]},
+          {"edge":[[-214.25,-240.01],[-216.62,-237.41]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"}]},
+          {"edge":[[-216.62,-237.41],[-221.48,-241.05]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"}]},
+          {"edge":[[-221.48,-241.05],[-219.94,-244.26]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"}]},
+          {"edge":[[-219.94,-244.26],[-223.74,-246.15]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"}]}
+        ]},{"bottom":18.78,"top":19,"eaves":0.17},
         {"ring":[[-212.44,-263.58],[-200.09,-268.41],[-197.01,-266.44],[-199.21,-252.39],[-202.29,-250.63],[-213.31,-258.75]],"bottom":19,"top":21.95,"wall":"#d7cfb9","roof":"#8b8881","eaves":0.16,"indexedFacades":[{"edges":[1,3,5],"bands":[{"from":0.17,"to":0.83,"bottom":0.24,"top":0.79,"bays":3,"gap":0.2}]}]}]
     },
     "b-w221407442": {
       "wall": "#d8d1bb",
       "roof": "#8e948f",
       "glass": "#617477",
-      "review": "投稿 177–179 和步行录像二 00:18–00:31 显示南院凹角、东侧分窗和暗红色勒脚。背面及楼高待核对。",
+      "review": "照片 176–179 与录像 B 00:26、01:12。三端墙以实墙为主，楼梯间保留单列小窗。西南转角的首层南窗内侧放置奶蛙立牌。",
       "volumes": [
         {"top":1.52,"wall":"#ad6a5c"},
-        {"bottom":1.52,"top":18.45,"facade":"ribbon","floors":6,"spacing":3.13,"equipment":[{"edge":3,"bays":3},{"edge":5,"bays":3}],"facades":[{"edge":[[-139.99,-303.12],[-120.22,-300.91]],"recess":0.21,"sill":0.08,"bands":[{"from":0.045,"to":0.955,"bottom":0.046,"top":0.146,"rows":6,"step":0.16667,"bays":6,"gap":0.16,"subdivisions":2}]},{"edge":[[-105.3,-318.78],[-93.48,-310.56]],"recess":0.16,"bands":[{"from":0.44,"to":0.58,"bottom":0.19,"top":0.282,"rows":5,"step":0.16667}]},{"edge":[[-116.66,-302.56],[-105.3,-318.78]],"recess":0.18,"sill":0.1,"bands":[{"from":0.055,"to":0.945,"bottom":0.04,"top":0.139,"rows":6,"step":0.16667,"bays":8,"gap":0.125,"subdivisions":2}]}]},
+        {"bottom":1.52,"top":18.45,"facade":"ribbon","floors":6,"spacing":3.13,"equipment":[{"edge":3,"bays":3},{"edge":5,"bays":3}],"facades":[
+          {"edge":[[-139.99,-303.12],[-120.22,-300.91]],"recess":0.21,"sill":0.08,"bands":[{"from":0.045,"to":0.196667,"bottom":0.046,"top":0.146,"rows":1,"step":0.16667,"bays":1,"gap":0.16,"subdivisions":2,"standee":"naiwa"},{"from":0.196667,"to":0.955,"bottom":0.046,"top":0.146,"rows":1,"step":0.16667,"bays":5,"gap":0.16,"subdivisions":2},{"from":0.045,"to":0.955,"bottom":0.21267,"top":0.31267,"rows":5,"step":0.16667,"bays":6,"gap":0.16,"subdivisions":2}]},
+          {"edge":[[-116.66,-302.56],[-105.3,-318.78]],"recess":0.18,"sill":0.1,"bands":[{"from":0.055,"to":0.945,"bottom":0.04,"top":0.139,"rows":6,"step":0.16667,"bays":8,"gap":0.125,"subdivisions":2}]},
+          {"edge":[[-141.61,-288.68],[-139.99,-303.12]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"},{"from":0.451,"to":0.549,"bottom":0.197,"top":0.286,"rows":5,"step":0.16667,"tint":"#46505a"}]},
+          {"edge":[[-105.3,-318.78],[-93.48,-310.56]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"},{"from":0.451,"to":0.549,"bottom":0.197,"top":0.286,"rows":5,"step":0.16667,"tint":"#46505a"}]},
+          {"edge":[[-97.06,-271.86],[-110.21,-266.14]],"bands":[{"from":0,"to":1,"bottom":0.155,"top":0.162,"rows":6,"step":0.16667,"flush":true,"tint":"#bc7367"},{"from":0.451,"to":0.549,"bottom":0.197,"top":0.286,"rows":5,"step":0.16667,"tint":"#46505a"}]}
+        ]},
         {"bottom":18.45,"top":18.67,"eaves":0.17},
         {"ring":[[-119.82,-300.35],[-116.5,-301.88],[-105.7,-293.97],[-105.7,-290.25],[-117.38,-283.65],[-121.57,-286.94]],"bottom":18.67,"top":21.62,"wall":"#d7cfb9","roof":"#8b8881","eaves":0.16,"indexedFacades":[{"edges":[2,4,6],"bands":[{"from":0.17,"to":0.83,"bottom":0.24,"top":0.79,"bays":3,"gap":0.2}]}]}
       ]
@@ -1201,6 +1227,10 @@
     "b-w288426855":[[[559.91,-358.8],[561.25,-366.52],[606.89,-358.66],[605.55,-350.94]],[[571.95,-323.8],[598.15,-319.62],[596.98,-313.05],[571.2,-317.4]]]
   },
   "entrances": {
+    "b-w221407442": [
+      {"id":"main","near":[-103.635,-269],"facing":23,"estimated":true},
+      {"id":"south-stairs","label":"南翼楼梯间","near":[-99.39,-314.67],"facing":145,"width":1.8,"height":2.55,"recess":0.37,"canopy":1.08,"portal":{"doorWidth":1.58,"doorHeight":2.34,"leaves":2,"glazed":true},"estimated":true}
+    ],
     "b-w286743112": [
       {"id":"main","label":"学23西翼柱廊入口","near":[-117.4,-441.4],"facing":174,"width":3.35,"height":2.82,"recess":0.42,"threshold":1.05,"estimated":true,"portal":{"doorWidth":2.48,"doorHeight":2.47,"leaves":2,"glazed":true}},
       {"id":"court","label":"学23内院门","near":[-96,-426.4],"facing":174,"width":3.45,"height":2.95,"recess":0.55,"threshold":1.05,"estimated":true,"portal":{"doorWidth":2.52,"doorHeight":2.54,"glazed":true}}

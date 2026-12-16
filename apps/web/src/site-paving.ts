@@ -14,7 +14,7 @@ export function channelMasks(scene: CampusScene) {
     const points=ring.slice(0,-1);
     return {points,box:bounds(points)};
   }));
-  for (const path of scene.site?.walkways ?? []) for (const section of recessedSections(path,scene.terrain)) {
+  for (const path of scene.site?.walkways ?? []) for (const section of recessedSections(path,scene)) {
     const [west,north]=section[0], [,,east,south]=section[4];
     const points=[west,south,east,north].map(([x,y]):Point=>[x,y]);
     channels.push({points,box:bounds(points)});

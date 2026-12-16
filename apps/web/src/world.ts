@@ -18,6 +18,8 @@ import type {BuildingEntrance} from '../../../packages/contracts/entrances';
 import {drawSportsGrounds} from './sports';
 import {createSiteMesh} from './site';
 import {createFlowerBeds} from './flower-beds';
+import {createSwanHouse} from './swan-house';
+import {createSwans} from './swans';
 import {createSiteElevation} from '../../../packages/contracts/site';
 import {groundPainter, stroke} from './ground-painter';
 import {channelMasks,outside,siteGroundPainter} from './site-paving';
@@ -607,6 +609,10 @@ export function createWorld(model: CampusScene) {
   seasonal.push(shadeGround(model,ground,sunshine.position,canopies));
   scene.add(...ground,...groups.map(group=>group.mesh),doors.mesh,createFixtures(model),trees,
     createFlowerBeds(model,seasonal),createParkedVehicles(model));
+  const house=createSwanHouse(model);
+  if (house) scene.add(house);
+  const swans=createSwans(model);
+  if (swans) scene.add(swans.group);
   let current:Season|undefined;
   function setSeason(season:Season) {
     if(current===season) return;
@@ -614,7 +620,7 @@ export function createWorld(model: CampusScene) {
     current=season;
   }
   setSeason('summer');
-  return {scene,groups,terrain,doors,setSeason,
+  return {scene,groups,terrain,doors,setSeason,swans,
     // Retain the two-season interface used by the archived survey camera.
     setWinter:(winter:boolean)=>setSeason(winter?'winter':'summer')};
 }

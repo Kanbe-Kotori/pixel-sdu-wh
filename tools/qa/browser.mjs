@@ -745,6 +745,40 @@ try {
   await portable.locator('#loading').waitFor({ state: 'hidden' });
   await portable.locator('#touch-joystick').waitFor();
   assert.equal(await portable.locator('#walk-controls').isVisible(),false);
+  const touch=await mobile.newCDPSession(portable);
+  const heading=()=>portable.locator('#north-needle').evaluate(el=>parseFloat(el.style.transform.slice(7)));
+  async function swipe(delta) {
+    const start=await heading();
+    const point={x:225,y:276};
+    for (const [type,touchPoints] of [
+      ['touchStart',[point]],['touchMove',[{...point,x:point.x+delta}]],['touchEnd',[]],
+    ]) await touch.send('Input.dispatchTouchEvent',{type,touchPoints});
+    await portable.waitForFunction(angle=>parseFloat(document.getElementById('north-needle').style.transform.slice(7))!==angle,start);
+    return Math.sin((await heading())-start);
+  }
+  await portable.locator('#camera-mode').selectOption('first-person');
+  // Put a label at the gesture origin without depending on which landmarks
+  // happen to be visible in the initial camera view.
+  await portable.evaluate(()=>{
+    const button=document.createElement('button');
+    button.className='map-label';
+    button.id='gesture-label';
+    button.style.cssText='left:225px;top:276px';
+    button.textContent='0';
+    button.onclick=()=>{button.textContent=String(Number(button.textContent)+1)};
+    document.getElementById('map-labels').append(button);
+  });
+  const gestureLabel=portable.locator('#gesture-label');
+  await gestureLabel.tap();
+  assert.equal(await gestureLabel.textContent(),'1','a label tap is delivered exactly once');
+  assert.ok(await swipe(55)>0,'swiping right looks right in first person');
+  assert.equal(await gestureLabel.textContent(),'1','dragging a label does not select it');
+  await gestureLabel.evaluate(el=>el.remove());
+  assert.ok(await swipe(-55)<0,'swiping left looks left in first person');
+  await portable.locator('#camera-mode').selectOption('default');
+  assert.ok(await swipe(55)<0,'the overhead map keeps its orbit gesture');
+  await swipe(-55);
+  await touch.detach();
   assert.equal(await portable.locator('#campus-map-open').evaluate(button=>getComputedStyle(button).userSelect),'none');
   assert.match(await portable.title(), /像素崴砖/);
   const summer = portable.locator('#season-summer');

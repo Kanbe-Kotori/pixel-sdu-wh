@@ -99,7 +99,7 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
     const top=([x,y,z]:WalkwayPoint)=>vertex([x,y],z);
     const bottom=([x,y,z]:WalkwayPoint)=>vertex([x,y],Math.min(z-.03,groundHeight(scene.terrain,x,y)-.04));
     if (path.bankRise) {
-      const sections=recessedSections(path,scene.terrain);
+      const sections=recessedSections(path,scene);
       for (const [lawn,cap,wall,tread,shore] of sections) {
         for (const [surface,face,tone] of [
           [finishes.turf,lawn,color(0x97ac76)],[mesh,cap,color(0xb6b0a0)],

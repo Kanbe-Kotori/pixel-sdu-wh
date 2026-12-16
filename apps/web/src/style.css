@@ -191,6 +191,7 @@ kbd { flex: none; padding: 1px 5px; border: 1px solid #d5d9c9; border-radius: 4p
 .map-canvas canvas.dragging { cursor: grabbing; }
 .map-canvas canvas:focus-visible { outline-offset: -3px; }
 .map-labels { pointer-events: none; }
+.map-canvas[data-view-mode="first-person"] ~ #map-labels .map-label { touch-action: none; }
 .map-label {
   position: absolute; transform: translate(-50%, -50%); pointer-events: auto; white-space: nowrap; color: #f9f2de;
   background: #30483d; border: 1px solid #56715a; box-shadow: 0 2px 4px #26362b40; border-radius: 4px;

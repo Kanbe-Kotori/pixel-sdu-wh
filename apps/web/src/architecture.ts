@@ -4,6 +4,7 @@ import {entranceCoordinates, entrancePosition, type BuildingEntrance} from '../.
 import {groundHeight, insideRing, type Building, type CampusScene, type Point} from '../../../packages/contracts/scene';
 import {MeshBuilder, closeTo, color, interpolate, triangulate, vertex, type Vertex} from './mesh';
 import {drawFacadeEquipment} from './facade-equipment';
+import {windowStandee} from './window-standee';
 import {stroke} from './ground-painter';
 
 type WallRect = {left:number; right:number; low:number; high:number};
@@ -153,7 +154,7 @@ function recessedFacade(
     return Array.from({length:count},(_unused,i)=>({
       left:left+i*width+margin, right:left+(i+1)*width-margin,
       low:base+band.bottom*height, high:base+band.top*height,
-      tint, panes, arch:band.arch, depth:band.recess ?? spec.recess!,
+      tint, panes, arch:band.arch, depth:band.recess ?? spec.recess!, standee:band.standee,
     }));
   }).filter(opening=>{
     if (exteriorFloor) {
@@ -218,12 +219,16 @@ function recessedFacade(
       other.left<opening.right && other.right>opening.left && other.low<opening.high && other.high>opening.low);
     for (const window of subtractOpenings(opening,blocked)) {
       const {left,right,low,high} = window;
+      const display=opening.standee==='naiwa' && left===opening.left && low===opening.low;
+      // Keep the frame in line with the neighbouring windows. Only the
+      // opaque backdrop moves indoors, leaving room behind the clear pane.
+      const back=display ? depth+.38 : depth;
       const faceL = at(left,low), faceR = at(right,low);
-      const backL = at(left,low,-depth), backR = at(right,low,-depth);
-      if (left===opening.left) mesh.quad(faceL,backL,at(left,high,-depth),at(left,high),jamb);
-      if (right===opening.right) mesh.quad(backR,faceR,at(right,high),at(right,high,-depth),jamb);
+      const backL = at(left,low,-back), backR = at(right,low,-back);
+      if (left===opening.left) mesh.quad(faceL,backL,at(left,high,-back),at(left,high),jamb);
+      if (right===opening.right) mesh.quad(backR,faceR,at(right,high),at(right,high,-back),jamb);
       if (!opening.arch && high===opening.high) {
-        mesh.quad(at(left,high),at(right,high),at(right,high,-depth),at(left,high,-depth),soffit);
+        mesh.quad(at(left,high),at(right,high),at(right,high,-back),at(left,high,-back),soffit);
       }
       const sill = spec.sill ?? 0;
       if (low===opening.low) {
@@ -234,12 +239,17 @@ function recessedFacade(
       // glass triangles, leaving masonry a single flat colour.
       const sky=opening.tint.clone().lerp(color(0x9bb4bd),.18);
       const lower=opening.tint.clone().multiplyScalar(.84);
-      const upperR=at(right,high,-depth),upperL=at(left,high,-depth);
+      const upperR=at(right,high,-back),upperL=at(left,high,-back);
       mesh.triangle(backL,backR,upperR,lower,lower,sky);
       mesh.triangle(backL,upperR,upperL,lower,sky,sky);
       const paneWidth=(right-left)*length;
       const divisions=Math.max(1,Math.round(Math.max(opening.panes,paneWidth/1.48)));
-      mesh.markGlass(divisions);
+      // The indoor backdrop must not draw a second post behind the real mullion.
+      mesh.markGlass(display ? 1 : divisions);
+      if (display) {
+        mesh.buildingDetails.push(windowStandee(at(left,low,-depth),at(right,low,-depth),
+          high-low,opening.panes));
+      }
       for (let floor=1;floor<finFloors;floor++) {
         const level = base+height*floor/finFloors;
         if (level>low && level+.18<high) quad({left,right,low:level,high:level+.18},mullion,-depth+.013);

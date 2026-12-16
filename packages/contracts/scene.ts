@@ -138,6 +138,14 @@ export interface StreetDetails {
   planters?: {at: Point; radius: number; base: number; height: number; rim?: string; square?:boolean}[];
 }
 
+export interface SwanRoute {
+  center:Point;
+  radii:Point;
+  phase:number; // degrees from east
+  period:number; // seconds per lap
+  clockwise?:boolean;
+}
+
 export interface CampusScene {
   schema: 1;
   origin: [longitude: number, latitude: number];
@@ -172,6 +180,7 @@ export interface CampusScene {
     railings?: {points: Point[]; floor?: number; endFloor?: number; floors?: number[]; courtScreen?: boolean; timber?:string; pickets?:string; capColor?:string; bedRise?: number}[];
     stonePaths?: {points: Point[]; spacing: number; width: number; shape?: 'round' | 'paired' | 'paired-round'}[];
     waterPlants?: {lakeId: string; center: Point; size: Point}[];
+    swanHouse?: {lakeId:string; at:Point; bearing:number; swans:SwanRoute[]};
     treeRows: {points: Point[]; spacing: number; type: 'deciduous' | 'conifer' | 'cypress' | 'hedge' | 'street-tree' | 'pine' | 'pollard' | 'topiary' | 'winter-tree'; pit?: boolean | 'grate'; size?: number}[];
   };
 }
