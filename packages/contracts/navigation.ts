@@ -113,7 +113,7 @@ function staticWalkable(scene:CampusScene, vestibules:WalkableVestibule[], inclu
   for(const path of scene.site?.walkways ?? []) {
     if(path.bankRise || path.overWater) for(const face of walkwaySections(path)) decks.push(face.map(([x,y])=>[x,y]));
   }
-  const plinths = (scene.fixtures ?? []).filter(({kind}) => kind === 'motto' || kind === 'hang' || kind === 'stone-bollard' || kind === 'steel-bollard' || kind === 'notice-case' || kind === 'timber-hut' || kind === 'stand-bench' || kind === 'louvered-screen')
+  const plinths = (scene.fixtures ?? []).filter(({kind}) => kind === 'motto' || kind === 'hang' || kind === 'stone-bollard' || kind === 'steel-bollard' || kind === 'notice-case' || kind === 'timber-hut' || kind === 'stand-bench' || kind === 'flower-box' || kind === 'louvered-screen')
     .map(({at,width,depth,bearing,kind}) => {
       const scale=kind==='timber-hut' ? 1 : 1.06;
       return boxRing([...at,width*scale,depth*scale,bearing]);
@@ -143,8 +143,9 @@ function staticWalkable(scene:CampusScene, vestibules:WalkableVestibule[], inclu
   const hedges=(scene.streets?.surfaces ?? []).filter(t=>(t.hedgeHeight ?? 0)>.25);
   const solidBeds=(scene.site?.terraces ?? []).filter(t=>t.stoneBase);
   // The cap overhangs each side of the stone base by 8 cm.
-  for(const {outline,height} of solidBeds) outline.forEach((a,i)=>{
-    guards.push([a,outline[(i+1)%outline.length],height-.27,height-.27,.085]);
+  for(const {outline,height,hedgeHeight=.27} of solidBeds) outline.forEach((a,i)=>{
+    const ledge=height-hedgeHeight;
+    guards.push([a,outline[(i+1)%outline.length],ledge,ledge,.085]);
   });
   for(const {kind,buildingId,equipment,plan:[x,y,width,,angle]} of scene.sportsGrounds ?? []) {
     if(!buildingId && equipment && (kind==='tennis' || kind==='badminton')) {

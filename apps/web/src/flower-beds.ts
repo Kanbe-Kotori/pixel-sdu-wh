@@ -58,6 +58,19 @@ export function createFlowerBeds(scene:CampusScene,seasonal:SeasonChange[]){
       plants.push({x,z,y:groundHeight(scene.terrain,x,z)+bed.rise,seed:n-Math.floor(n),palette:bed.flowerBed});
     }
   }
+  // Portable flower boxes rest on the intermediate landing. Keep the
+  // central raised pot and its two lower troughs on the same local axes.
+  for (const box of scene.fixtures ?? []) {
+    if (box.kind!=='flower-box' || box.floor===undefined) continue;
+    const angle=(box.bearing ?? 0)*Math.PI/180;
+    const [east,north]=box.at;
+    for (let i=-3;i<=3;i++) {
+      const along=i*box.width/7;
+      plants.push({x:east+along*Math.cos(angle),z:north+along*Math.sin(angle),
+        y:box.floor+(i===0 ? box.height : .45),seed:.5+.45*Math.cos(east+17*i),
+        palette:i===0?'rose':'gold'});
+    }
+  }
   if (!plants.length) return group;
   const leaves=bush(false), snow=bush(true), flowers=blooms();
   const foliage=new InstancedMesh(leaves.geometry,leaves.material,plants.length);

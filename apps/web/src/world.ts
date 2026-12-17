@@ -435,7 +435,10 @@ function createTrees(scene: CampusScene, seasonal: SeasonChange[], canopies:Cano
     return !buildings.some(b => point[0] >= b.west && point[0] <= b.east && point[1] >= b.south && point[1] <= b.north && inPolygons(point,[b.polygon])) &&
       !noPlanting.some((land) => inPolygons(point, land.polygons)) &&
       !sports.some(({ring,kind}) => (!bed || kind!=='surface') && insideRing(point, ring)) &&
-      clearOfPaths(point) && !fixtureBases.some(r => insideRing(point,r)) &&
+      // The rectangular clearance of a wide curved stair also covers the
+      // raised planters between flights. Their own outline confines shrubs.
+      (clearOfPaths(point) || type==='topiary' && plantedTerraces.some(t=>
+        t.hedgeHeight && insideRing(point,t.outline))) && !fixtureBases.some(r => insideRing(point,r)) &&
       (inBed || !(courtyard && insideRing(point, courtyard.points)) &&
       !pavedAreas.some(({points}) => insideRing(point, points)) &&
       (inPlanter || !surface || plantingSurface(surface)) &&
@@ -547,7 +550,12 @@ function createTrees(scene: CampusScene, seasonal: SeasonChange[], canopies:Cano
       const curbTree=!pit && !planter && (form==='street-tree'||form==='winter-tree') &&
         (!finish || finish.kind==='surface' || finish.kind==='walk') && siteFloor(point)===undefined &&
         insideRing(point,scene.boundary);
-      const rise = pit ? Math.max(finish?.rise ?? 1.026,pit==='grate' ? 1.105 : 0) + .02 :
+      // A grate set wholly in one sidewalk follows that sidewalk, including on slopes.
+      // Keep the raised surround where the pit straddles different surfaces.
+      const flushGrate=pit==='grate' && finish?.kind==='walk' &&
+        [-.91,.91].every(dx=>[-.91,.91].every(dy=>finishes.at([x+dx,y+dy])===finish));
+      const rise = flushGrate ? finish.rise :
+        pit ? Math.max(finish?.rise ?? 1.026,pit==='grate' ? 1.105 : 0) + .02 :
         planter ? planter.base + planter.height : surface && plantingSurface(surface) ? surface.rise : 0;
       const terrace = plantedTerraces.find(t => insideRing(point,t.outline));
       // The retaining wall replaces the original terrain on both sides of a sunken path.

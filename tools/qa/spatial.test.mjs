@@ -568,6 +568,38 @@ test('library plaza meets every red tread and the main door landing',()=>{
   assert.equal(moveHeight(door.approach,start,'walk',0,allowed,floor,door.base),low);
 });
 
+test('ridge path reaches both observatory courts and both west entrances',()=>{
+  const west=model.buildings.find(b=>b.id==='b-w431877037');
+  const tower=model.buildings.find(b=>b.partOf===west.id && b.model?.volumes.some(v=>v.observatory));
+  const east=model.buildings.find(b=>b.id==='b-w431877035');
+  assert.ok(tower.model.volumes.some(v=>v.observatory==='slider' && v.roofRise>0));
+  assert.ok(east.model.volumes.some(v=>v.observatory==='fan' && v.roofRise>0));
+  assert.equal(tower.base,west.base);
+  const ridge=model.roads.find(r=>r.id==='osm:way/110497607');
+  walkBothWays(ridge.points);
+  const approach=ridge.points.at(-1);
+  walkBothWays([approach,[-172.47,476.67],[-174.88,479.08]]);
+  walkBothWays([approach,[-178.3,473.735],[-180.97,473.735]]);
+});
+
+test('library flower boxes leave the axis open and the west flight reaches the door',()=>{
+  const boxes=model.fixtures.filter(f=>f.kind==='flower-box');
+  const plaza=model.site.terraces.find(t=>t.id==='library-middle-terrace');
+  const local=boxes.filter(f=>insideRing(f.at,plaza.outline));
+  assert.equal(local.length,6);
+  for(const f of local){
+    assert.equal(floor(f.at),f.floor);
+    assert.ok(!allowed(f.at));
+  }
+  walkBothWays([[193.7,-211],[193.7,-170]]);
+  walkBothWays([[84,-167.42],[132.4,-167.29],[145.81,-166.59],[153,-166.5]]);
+  const entries=campusEntrances(model);
+  const door=entries.find(e=>e.building.id==='b-w286743242' && e.id==='west-ring');
+  const path=[[112.5,-167.3],[112.5,-145.9],entrancePosition(door,0,.45)];
+  walkBothWays(path,walkVestibules(entries));
+  assert.equal(floor(path.at(-1)),door.base);
+});
+
 test('stairs meet the approach and are traversable in both directions',()=>{
   assert.ok(model.site.stairs.length>=39);
   for (const flight of model.site.stairs) {
@@ -613,6 +645,26 @@ test('surveyed kerbs vary by street, side and section',()=>{
   assert.ok(walkRise(section('osm:way/110497603',2),1)<walkRise(avenue,1));
   for (const [road,profile] of Object.entries(model.streets.roads)) {
     for(const rule of profile.edges ?? []) for(const i of rule.sections ?? []) assert.ok(section(road,i),road+' '+i);
+  }
+});
+
+test('Xuesi to the Arts Building has matching kerbs, paving and passable crossings',()=>{
+  const road=sectionsOf(model).filter(s=>s.road==='osm:way/658166233');
+  for(const index of [1,2,3]) {
+    const s=road.find(section=>section.index===index);
+    assert.deepEqual(streetEdge(s,1),streetEdge(s,-1));
+    assert.equal(streetEdge(s,1).paving,'interlocking');
+    assert.equal(streetEdge(s,1).kind,'sawn');
+    assert.ok(s.sidewalk>=2.5);
+  }
+  const bend=road.find(s=>s.index===4);
+  assert.equal(streetEdge(bend,1).paving,undefined);
+  assert.equal(bend.sidewalk,bend.profile.sidewalk);
+  for(const [x,y] of [[374.32,-290.25],[375.02,-349.35],[376.12,-442.3],[373.36,-207.97]]) {
+    const crossing=model.streets.crossings.find(c=>Math.hypot((c.from[0]+c.to[0])/2-x,(c.from[1]+c.to[1])/2-y)<.1);
+    assert.ok(crossing);
+    assert.ok(crossing.rise>roadRise && crossing.rise<roadRise+.03);
+    walkBothWays(Array.from({length:57},(_,i)=>[x-5.6+i*.2,y]));
   }
 });
 

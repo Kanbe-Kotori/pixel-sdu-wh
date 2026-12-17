@@ -58,6 +58,9 @@ export interface Section {
   band:(left:number,right:number,start?:number,end?:number)=>Point[];
 }
 
+const sidewalkWidth=(profile:Profile|undefined,index:number)=>
+  profile?.sidewalkWidths?.[index] ?? profile?.sidewalk ?? .8;
+
 const cachedSections=new WeakMap<CampusScene,Section[]>();
 export function sectionsOf(scene:CampusScene) {
   const cached=cachedSections.get(scene);
@@ -69,31 +72,34 @@ export function sectionsOf(scene:CampusScene) {
   const junctions=new Map<string,Arm[]>();
   for (const road of roads) {
     const profile=scene.streets?.roads[road.id],width=profile?.width ?? roadWidth(road.kind);
-    const attach=(point:Point,other:Point)=>{
+    const attach=(point:Point,other:Point,sidewalk:number)=>{
       const key=point.join(','), arms=junctions.get(key) ?? [];
-      arms.push({id:road.id,other,width,sidewalk:profile?.sidewalk ?? .8});
+      arms.push({id:road.id,other,width,sidewalk});
       junctions.set(key,arms);
     };
     for (let i=1;i<road.points.length;i++) {
       const a=road.points[i-1], b=road.points[i];
-      if (closeTo(a,b)>.01) { attach(a,b); attach(b,a); }
+      if (closeTo(a,b)>.01) {
+        const sidewalk=sidewalkWidth(profile,i);
+        attach(a,b,sidewalk); attach(b,a,sidewalk);
+      }
     }
   }
   for (const [order,road] of roads.entries()) {
     const points=road.points.filter((p,i,a)=>!i || closeTo(p,a[i-1])>.01);
     if (points.length<2) continue;
     const profile=scene.streets?.roads[road.id];
-    const width=profile?.width ?? roadWidth(road.kind), sidewalk=profile?.sidewalk ?? .8;
+    const width=profile?.width ?? roadWidth(road.kind);
     const continuation=(p:Point)=>{
       const arms=junctions.get(p.join(','));
       return arms?.length===2 ? arms.find(arm=>arm.id!==road.id && (arm.width>=4)===(width>=4)) : undefined;
     };
-    const coords:Point[]=[], widths:number[]=[], walks:number[]=[];
+    const coords:Point[]=[], widths:number[]=[], walks:(number|undefined)[]=[];
     const first=continuation(points[0]),last=continuation(points[points.length-1]);
     function push(point:Point,adjacent?:Arm) {
       coords.push(point);
       widths.push(Math.max(width,adjacent?.width ?? width));
-      walks.push(adjacent && adjacent.width>width ? adjacent.sidewalk : sidewalk);
+      walks.push(adjacent && adjacent.width>width ? adjacent.sidewalk : undefined);
     }
     for (let j=0;j<points.length;j++) {
       if (j===points.length-1 && j>0 && last && last.width>width)
@@ -107,9 +113,10 @@ export function sectionsOf(scene:CampusScene) {
     if (last) joins[coords.length-1]=pathJoins([coords[coords.length-2],coords[coords.length-1],last.other])[1];
     for (let i=1;i<coords.length;i++) {
       const a=coords[i-1], b=coords[i], length=closeTo(a,b);
+      const sidewalk=sidewalkWidth(profile,i);
       const offset=(j:number,d:number):Point=>{
         const inset=Math.abs(d)-width/2;
-        const radius=inset<=0 ? d*widths[j]/width : Math.sign(d)*(widths[j]/2+inset*walks[j]/sidewalk);
+        const radius=inset<=0 ? d*widths[j]/width : Math.sign(d)*(widths[j]/2+inset*(walks[j] ?? sidewalk)/sidewalk);
         return [coords[j][0]+joins[j][0]*radius,coords[j][1]+joins[j][1]*radius];
       };
       const along=(d:number,t:number)=>interpolate(offset(i-1,d),offset(i,d),t);

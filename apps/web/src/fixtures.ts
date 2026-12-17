@@ -412,6 +412,18 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
     block(-w,w,h*.65,h,-d,d,tint);
     return;
   }
+  if (prop.kind === 'flower-box') {
+    const metal=color(0x544438), wood=color(0x935036);
+    for (const side of [-1,1]) {
+      const mid=side*w*.69;
+      block(mid-.09,mid+.09,0,.15,-.8*d,.8*d,metal);
+    }
+    block(-w,w,.12,.4,-d,d,wood);
+    block(-w-.03,w+.03,.36,.45,-d-.04,d+.04,metal);
+    block(-d,d,.45,h,-d,d,wood);
+    block(-d-.03,d+.03,h-.06,h,-d-.03,d+.03,metal);
+    return;
+  }
   if (prop.kind === 'bench') {
     const iron = color(0x565851), wood = color(0x765e4e);
     for (const leg of [-w*.66,w*.66]) {

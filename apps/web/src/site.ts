@@ -10,6 +10,7 @@ import {texturedPaving} from './street-details';
 export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
   const mesh = new MeshBuilder();
   const courts = new MeshBuilder();
+  const hedges = new MeshBuilder();
   const retainingWalls = new MeshBuilder();
   const courtUV:number[] = [];
   const finishes = {stone:new MeshBuilder(),turf:new MeshBuilder(),timber:new MeshBuilder(),brick:new MeshBuilder()};
@@ -44,7 +45,7 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
         courts.triangle(a,b,c,paving);
         for (const [x,y] of triangle) courtUV.push(x-terrace.radial[0],y-terrace.radial[1]);
       } else {
-        const surface = terrace.paving ? finishes[terrace.paving] : mesh;
+        const surface = terrace.hedgeHeight ? hedges : terrace.paving ? finishes[terrace.paving] : mesh;
         surface.triangle(a,b,c,paving);
       }
       if (terrace.slab) {
@@ -91,7 +92,7 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
         const low=(p:Point)=>vertex(p,Math.min(terraceHeight(terrace,p)-.02,groundHeight(scene.terrain,...p)-.05));
         mesh.quad(low(a),low(b),vertex(b,terraceHeight(terrace,b)),vertex(a,terraceHeight(terrace,a)),wall);
       } else if (terrace.stoneBase) {
-        const edge=terrace.height-.27;
+        const edge=terrace.height-(terrace.hedgeHeight ?? .27);
         skirt(a,b,edge,color(0xaaa59c));
         beam(stroke(a,b,.16),edge-.08,edge+.04,color(0xd9d4c5));
         const length=Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -101,6 +102,11 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
           const shade=.67+.14*Math.sin(31*p[0]-13*p[1]);
           const leaves=paving.clone().multiplyScalar(shade);
           const lowP=vertex(p,edge),lowQ=vertex(q,edge),highP=vertex(p,terrace.height),highQ=vertex(q,terrace.height);
+          if (terrace.hedgeHeight) {
+            const green=leaves.clone().multiplyScalar(.78);
+            mesh.quad(lowP,lowQ,highQ,highP,green);
+            continue;
+          }
           mesh.triangle(lowP,lowQ,highQ,wall,wall,leaves);
           mesh.triangle(lowP,highQ,highP,wall,leaves,leaves);
         }
@@ -369,6 +375,7 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
     }
   }
   const group = mesh.chunked();
+  if (hedges.count) group.add(texturedPaving(hedges,'planting',seasonal));
   if (retainingWalls.count) group.add(texturedPaving(retainingWalls,'masonry',seasonal));
   if (courts.count) {
     const material=new MeshBasicMaterial({side:DoubleSide});

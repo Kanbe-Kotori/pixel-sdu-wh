@@ -84,6 +84,8 @@ export interface Terrace {
   /** Thin paving bands on the finished surface, independent of the terrain below. */
   inlays?: {points:Point[]; width:number; tint:string}[];
   stoneBase?: boolean;
+  /** Clipped foliage above a raised stone planter. Height includes the foliage. */
+  hedgeHeight?: number;
   overWater?: boolean;
   slab?: number;
 }
@@ -138,12 +140,14 @@ export interface StreetEdge {
   side?: 'left' | 'right';
   sections?: number[];
   kerb: 'open' | 'flush' | 'narrow' | 'block' | 'sawn' | 'drain' | 'avenue';
-  paving?: 'blue' | 'brick' | 'rubber';
+  paving?: 'blue' | 'brick' | 'interlocking' | 'rubber';
 }
 
 export interface StreetDetails {
   roads: Record<string, {
     width: number; sidewalk: number; centerLine?: boolean; edgeLines?: boolean; fourLanes?: boolean; bluePavers?: boolean;
+    /** Width on each side in metres, keyed by the same section index as edges. */
+    sidewalkWidths?: Record<number, number>;
     /** Unmarked concrete stretches, indexed by the endpoint in the road polyline. */
     concreteSections?: number[];
     concrete?: boolean;
@@ -151,7 +155,7 @@ export interface StreetDetails {
     edges?: StreetEdge[];
   }>;
   coveredRoads: string[];
-  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'timber' | 'brick' | 'turf' | 'asphalt' | 'relief' | 'planting' | 'ornamental-grass' | 'mulch' | 'dormant' | 'clinker' | 'blue-rubber' | 'red-rubber' | 'rubber-tiles' | 'gravel' | 'concrete' | 'white-pavers' | 'blue-pavers' | 'grass-pavers' | 'granite'; rise: number; driveway?: boolean; hedgeHeight?: number; walkable?: boolean; flowerBed?: FlowerBed}[];
+  surfaces: {outline: Point[]; material: 'stone' | 'mosaic' | 'timber' | 'brick' | 'interlocking' | 'turf' | 'asphalt' | 'relief' | 'planting' | 'ornamental-grass' | 'mulch' | 'dormant' | 'clinker' | 'blue-rubber' | 'red-rubber' | 'rubber-tiles' | 'gravel' | 'concrete' | 'white-pavers' | 'blue-pavers' | 'grass-pavers' | 'granite'; rise: number; driveway?: boolean; hedgeHeight?: number; walkable?: boolean; flowerBed?: FlowerBed}[];
   curbs: {points: Point[]; width: number; height: number; base: number; masonry?: boolean; taper?: number}[];
   crossings: {from: Point; to: Point; width: number; rise?: number}[];
   diamondLines: {from: Point; to: Point; size: number; rise: number}[];

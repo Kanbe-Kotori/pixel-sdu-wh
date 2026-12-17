@@ -23,6 +23,7 @@ const finishes: Record<Material, {tones: string[]; seam: string; cell: number; p
   'white-pavers': {tones:['#ccc5b3','#c3bdad','#d0c9b8','#c8c1af'],seam:'#77776c',cell:8,period:1.36},
   'blue-pavers': {tones:['#749cac','#81a7b6','#85aab7','#688f9f'],seam:'#647f85',cell:8,period:1.36},
   mosaic: {tones: ['#bdbaa9','#b5ae9c','#b8b7ae','#637e89'], seam: '#8f8c7e', cell: 8, period: 2.1},
+  interlocking: {tones:['#ad7b65','#a6725e','#b8896c','#c39a70'], seam:'#886e5c', cell:16, period:1.1},
   brick: {tones: ['#995f4b','#a36a54','#98664f','#a56a55'], seam: '#825745', cell: 16, period: 1.55},
   turf: {tones: ['#859764','#819361','#8e9c6c','#798b58'], seam: '#859764', cell: 8, period: 6.4},
   mulch: {tones: ['#8e7c60','#81745a','#9a8867','#75694f'], seam: '#8e7c60', cell: 4, period: 5.4},
@@ -52,6 +53,20 @@ function pavingMaterial(kind: Material, palette = kind) {
         context.fillRect(x, y + sway, 1, 1);
         context.fillStyle = tones[2];
         context.fillRect(x, y + sway + 1, 1, 1);
+      }
+    }
+  } else if (kind === 'interlocking') {
+    // The ends of each block fit into the waist of the next staggered row.
+    const h=cell/2, q=cell/4;
+    for(let y=0;y<=64;y+=h) {
+      const row=y/h;
+      for(let x=-(row%2)*h;x<64;x+=cell) {
+        const col=Math.floor(x/cell);
+        context.fillStyle=tones[(col+4+(row>>1))%4===0 ? 3 : (row+col+4)%3];
+        context.fillRect(x,y-1,cell-1,h+1);
+        context.fillStyle=seam;
+        context.fillRect(x+q-1,y-1,h+1,2);
+        context.fillRect(x+q-1,y+h-3,h+1,2);
       }
     }
   } else if (kind === 'rubber-tiles') {

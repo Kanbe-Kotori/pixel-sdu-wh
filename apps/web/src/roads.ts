@@ -18,6 +18,7 @@ export function createRoads(scene:CampusScene,seasonal:SeasonChange[],skip?:stri
   const white=color(0xe4dfce), yellow=color(0xc6a357), neutral=color(0xffffff);
   const kerbs=createKerbs(scene);
   const bricks=new MeshBuilder(), rubber=new MeshBuilder(), blue=new MeshBuilder();
+  const interlocking=new MeshBuilder(), blockWalk=siteGroundPainter(interlocking,scene);
   const blueWalk=siteGroundPainter(blue,scene);
   const brickWalk=siteGroundPainter(bricks,scene),trackWalk=siteGroundPainter(rubber,scene);
   const grate=color(0x41494a),bar=color(0x818585);
@@ -72,6 +73,7 @@ export function createRoads(scene:CampusScene,seasonal:SeasonChange[],skip?:stri
       for (const poly of pieces(band(Math.max(lo,hi),Math.min(lo,hi)),walkCuts)) {
         if (edge.kind==='open') paint(poly,level,finish);
         else if (edge.paving==='brick') brickWalk(poly,level,neutral);
+        else if (edge.paving==='interlocking') blockWalk(poly,level,neutral);
         else if (edge.paving==='rubber') trackWalk(poly,level,neutral);
         else if (edge.paving==='blue') pave(poly,level,neutral);
         else if (profile?.fourLanes || width>=4 && sidewalk>=.8) tile(poly,level,neutral);
@@ -117,6 +119,7 @@ export function createRoads(scene:CampusScene,seasonal:SeasonChange[],skip?:stri
   if (pavers.count) group.add(texturedPaving(pavers,'white-pavers',seasonal));
   if (blue.count) group.add(texturedPaving(blue,'blue-pavers',seasonal));
   if (bricks.count) group.add(texturedPaving(bricks,'brick',seasonal));
+  if (interlocking.count) group.add(texturedPaving(interlocking,'interlocking',seasonal));
   if (rubber.count) group.add(texturedPaving(rubber,'red-rubber',seasonal));
   return group;
 }

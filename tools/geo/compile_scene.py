@@ -489,7 +489,8 @@ def align_crossings(scene):
             "from": [round(x - nx * half, 2), round(y - ny * half, 2)],
             "to": [round(x + nx * half, 2), round(y + ny * half, 2)],
             "width": crossing["width"],
-            "rise": max(.989 if profile.get("fourLanes") else .976, pavement + .018),
+            # An explicit paint level takes precedence where the road cuts a higher plaza.
+            "rise": crossing.get("rise", max(.989 if profile.get("fourLanes") else .976, pavement + .018)),
         })
     scene["streets"]["crossings"] = aligned
 

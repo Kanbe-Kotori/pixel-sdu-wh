@@ -1,4 +1,5 @@
 import {Color} from 'three';
+import {observatoryRoof} from './observatory';
 import {boxRing, modelScale, volumePolygons, type BuildingVolume, type FacadeBand, type FacadeOverride} from '../../../packages/contracts/architecture';
 import {outside} from './site-paving';
 import {entranceCoordinates, entrancePosition, recessOutline, type BuildingEntrance} from '../../../packages/contracts/entrances';
@@ -533,7 +534,9 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, scene: C
       const [shell,...holes] = polygon;
       const roofRings = volume.eaves ? [overhang(shell,volume.eaves),...holes] : polygon;
       const roofStart = mesh.count;
-      if (volume.roofRise) {
+      if (volume.roofRise && volume.observatory) {
+        observatoryRoof(mesh,roofRings[0],top,volume.roofRise*scale,roof,volume.observatory);
+      } else if (volume.roofRise) {
         const ring = roofRings[0];
         const middle: Point = ring.slice(0,-1).reduce(([x,y], [u,v]) =>
           [x+u/(ring.length-1),y+v/(ring.length-1)], [0,0] as Point);
