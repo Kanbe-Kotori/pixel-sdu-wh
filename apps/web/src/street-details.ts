@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {siteGroundPainter} from './site-paving';
 import {pedestrianPaint,roadsideIntervals} from './road-layout';
 import {asphaltAprons} from './apron-layout';
+import {nearMotorRoad,roadRise} from '../../../packages/contracts/roads';
 import {groundHeight, type CampusScene, type Point, type StreetDetails} from '../../../packages/contracts/scene';
 import {groundPainter, stroke} from './ground-painter';
 import {closeTo, color, interpolate, MeshBuilder, triangulate, vertex} from './mesh';
@@ -228,6 +229,18 @@ export function createStreetDetails(scene: CampusScene, seasonal: SeasonChange[]
   for (const surface of data.surfaces) {
     const {outline,material,rise,hedgeHeight=0}=surface;
     pave(outline,material,rise+hedgeHeight,hedgeHeight > 0,aprons.get(surface));
+    // Parking aprons cut the asphalt below them. Close the exposed step at a sloping entrance.
+    if (material==='asphalt' && rise>roadRise && nearMotorRoad(scene,outline).length) {
+      const side=color(0x49504e);
+      for (const [i,a] of outline.entries()) {
+        const b=outline[(i+1)%outline.length], n=Math.ceil(closeTo(a,b)/2);
+        for(let j=0;j<n;j++) {
+          const p=interpolate(a,b,j/n), q=interpolate(a,b,(j+1)/n);
+          const h=groundHeight(scene.terrain,...p), k=groundHeight(scene.terrain,...q);
+          mesh.quad(vertex(p,h+roadRise-.02),vertex(q,k+roadRise-.02),vertex(q,k+rise),vertex(p,h+rise),side);
+        }
+      }
+    }
     if (!hedgeHeight) continue;
     for (const [i,a] of outline.entries()) {
       const b = outline[(i+1)%outline.length];

@@ -22,8 +22,22 @@ export function createRoads(scene:CampusScene,seasonal:SeasonChange[],skip?:stri
   const blueWalk=siteGroundPainter(blue,scene);
   const brickWalk=siteGroundPainter(bricks,scene),trackWalk=siteGroundPainter(rubber,scene);
   const grate=color(0x41494a),bar=color(0x818585);
-  const crossings=(scene.streets?.crossings ?? []).map(({from,to,width})=>stroke(from,to,width+.4));
+  const crossings=(scene.streets?.crossings ?? []).map(({from,to,width})=>{
+    const points=stroke(from,to,width+.4);
+    return {points,box:bounds(points),mid:interpolate(from,to,.5),width};
+  });
   const sections=sectionsOf(scene).filter(section=>section.road!==skip);
+  // Count arms at shared survey points, including turns where the same road ID continues.
+  const junctions=new Map<string,{arms:number;radius:number}>();
+  const ends=(s:Section)=>s.band(0,0).slice(0,2);
+  const keyOf=([x,y]:Point)=>[Math.round(x*1000),Math.round(y*1000)].join(',');
+  for (const s of sections) if (s.width>=4) for (const end of ends(s)) {
+    const key=keyOf(end);
+    const node=junctions.get(key) ?? {arms:0,radius:0};
+    node.arms++;
+    node.radius=Math.max(node.radius,s.width/2);
+    junctions.set(key,node);
+  }
   const aprons=[...asphaltAprons(scene)].filter(([surface])=>surface.driveway || surface.rise>=.93)
     .flatMap(([{rise,driveway},parts])=>parts.map(points=>({points,rise,driveway,box:bounds(points)})));
   for (const s of sections) {
@@ -36,10 +50,16 @@ export function createRoads(scene:CampusScene,seasonal:SeasonChange[],skip?:stri
     const roadCuts=nearby.filter(higher).map(o=>width<4 && o.width>=4 ? o.outline : o.roadbed);
     const junctionCuts=nearby.filter(o=>width<4 || o.width>=4).map(o=>higher(o) ? o.outline : o.roadbed);
     const markingCuts=nearby.filter(o=>o.width>=4).map(o=>o.roadbed);
+    const zebras=crossings.filter(({box})=>box.west<s.box.east && box.east>s.box.west &&
+      box.south<s.box.north && box.north>s.box.south);
+    const crossingCuts=zebras.map(c=>c.points);
     const mouths=aprons.filter(apron=>
       apron.box.west<s.box.east && apron.box.east>s.box.west &&
       apron.box.south<s.box.north && apron.box.north>s.box.south);
-    for (const apron of mouths) roadCuts.push(apron.points);
+    for (const apron of mouths) {
+      roadCuts.push(apron.points);
+      markingCuts.push(apron.points);
+    }
     function pieces(poly:Point[],cuts:Point[][]) {
       let parts=[poly];
       for (const cutter of cuts) parts=parts.flatMap(part=>outside(part,cutter));
@@ -52,7 +72,7 @@ export function createRoads(scene:CampusScene,seasonal:SeasonChange[],skip?:stri
       const edge=streetEdge(s,sign),level=walkRise(s,sign);
       const walkCuts=[...junctionCuts,...mouths.filter(a=>a.driveway || a.rise>=level).map(a=>a.points)];
       if(width>=4 && edge.width && sidewalk>=edge.width) {
-        const kerbCuts=[...walkCuts,...crossings,...nearby.filter(o=>o.width<4).map(o=>o.roadbed)];
+        const kerbCuts=[...walkCuts,...crossingCuts,...nearby.filter(o=>o.width<4).map(o=>o.roadbed)];
         const strip=(l:number,r:number)=>sign>0 ? band(half+r,half+l) : band(-half-l,-half-r);
         const lip=strip(0,edge.width);
         const [a,b]=sign>0 ? lip : [lip[3],lip[2]];
@@ -93,10 +113,25 @@ export function createRoads(scene:CampusScene,seasonal:SeasonChange[],skip?:stri
         for (const poly of pieces(band(mid+.14,mid-.14),walkCuts)) blueWalk(poly,level+.009,neutral);
       }
     }
+    if (unmarked || width<4) continue;
+    // At a bend a side road can leave a short, diagonal tip on the far edge of the junction.
+    const [head,tail]=ends(s).map(end=>{
+      const node=junctions.get(keyOf(end));
+      if (!node || node.arms<3) return 0;
+      let gap=node.radius+.4;
+      // Where the crossing is at the mouth, do not leave a stub of paint between them.
+      for (const {mid,width} of zebras) {
+        const distance=closeTo(end,mid);
+        if (distance-width/2 < node.radius+half) gap=Math.max(gap,distance);
+      }
+      return gap/length;
+    });
+    markingCuts.push(...crossingCuts);
     function stripe(offset:number,w:number,tint:Color,start=0,end=1) {
-      for (const poly of pieces(band(offset+w/2,offset-w/2,start,end),markingCuts)) paint(poly,.957,tint);
+      const lo=Math.max(start,head),hi=Math.min(end,1-tail);
+      if (lo>=hi) return;
+      for (const poly of pieces(band(offset+w/2,offset-w/2,lo,hi),markingCuts)) paint(poly,.957,tint);
     }
-    if (unmarked) continue;
     if (profile?.dashed) for(let x=1;x<length-1;x+=6)
       stripe(0,.16,yellow,x/length,Math.min(1,(x+2)/length));
     if (profile?.centerLine) stripe(0,.14,yellow);

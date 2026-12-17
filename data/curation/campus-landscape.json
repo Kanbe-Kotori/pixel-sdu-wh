@@ -369,8 +369,8 @@
       {"type":"topiary","points":[[73,-544],[73,-559]],"spacing":5.9,"size":1.14},
       {"type":"topiary","points":[[74,-578],[78,-591]],"spacing":5.9,"size":1.14},
       {"type":"topiary","points":[[302,-654],[295,-661]],"spacing":5.9,"size":1.14},
-      {"type":"winter-tree","points":[[61,-470.9],[163,-467.2]],"spacing":8.45,"size":3.45,"pit":true},
-      {"type":"winter-tree","points":[[59,-457.2],[150,-454.5]],"spacing":8.45,"size":3.45,"pit":true}
+      {"type":"street-tree","points":[[30.0,-472.74],[49.0,-471.04],[90.0,-468.82],[137.0,-467.77],[163.0,-468.09]],"spacing":8.7,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[30.0,-461.5],[49.0,-459.8],[90.0,-457.58],[137.0,-456.53],[163.0,-456.85]],"spacing":8.7,"size":3.35,"pit":true}
     ],
     "fixtures": [
       {"kind":"plaza-light","at":[81,-540],"width":0.38,"depth":0.44,"height":3.4,"bearing":0,"rise":0.51},
@@ -418,8 +418,8 @@
       {"type":"topiary","points":[[-243,106],[-220,109],[-198,112]],"spacing":4.1,"size":1.3},
       {"type":"street-tree","points":[[-239,103],[-204,109]],"spacing":8,"size":3.1,"pit":true},
       {"type":"pine","points":[[-204,84],[-201,95],[-194,98]],"spacing":7,"size":3.4},
-      {"type":"street-tree","points":[[-147,2],[-150,33],[-152,55]],"spacing":8.2,"size":3.65},
-      {"type":"street-tree","points":[[-134,-24],[-137,1],[-140,24],[-141,47]],"spacing":9.1,"size":3.35},
+      {"type":"street-tree","points":[[-142.01,0.0],[-147.43,53.0]],"spacing":9.35,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[-129.74,-30.0],[-137.92,50.0]],"spacing":9.15,"size":3.35,"pit":true},
       {"type":"hedge","points":[[-171,137],[-171,166]],"spacing":1.48,"size":1.06},
       {"type":"street-tree","points":[[-181,112],[-182,160],[-182,210]],"spacing":8.8,"size":3.65},
       {"type":"street-tree","points":[[62,5],[62,54],[61,78]],"spacing":9.1,"size":3.4},
@@ -472,9 +472,9 @@
       {"type":"hedge","points":[[81,-15],[110,-13]],"spacing":1.45,"size":1},
       {"type":"hedge","points":[[217,-12],[235,-11]],"spacing":1.45,"size":1},
       {"type":"hedge","points":[[315,-12],[346,-11]],"spacing":1.45,"size":1},
-      {"type":"street-tree","points":[[81,2.5],[123,2.9]],"spacing":8.6,"size":3.25,"pit":true},
-      {"type":"street-tree","points":[[81,-9.2],[124,-8.9]],"spacing":8.6,"size":3.25,"pit":true},
-      {"type":"street-tree","points":[[211,3.6],[280,4.8]],"spacing":8.6,"size":3.25,"pit":true},
+      {"type":"street-tree","points":[[81.0,1.67],[124.0,2.0]],"spacing":8.6,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[81.0,-9.37],[124.0,-9.04]],"spacing":8.6,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[211.0,2.26],[280.0,1.01]],"spacing":8.6,"size":3.35,"pit":true},
       {"type":"street-tree","points":[[376.52,-80],[377.85,-194]],"spacing":8.5,"size":3.55,"pit":"grate"},
       {"type":"street-tree","points":[[367.29,-80],[368.63,-194]],"spacing":8.5,"size":3.55,"pit":"grate"},
       {"type":"street-tree","points":[[368.87,-216],[369.34,-257]],"spacing":8.5,"size":3.32,"pit":"grate"},
@@ -486,10 +486,10 @@
       {"type":"pine","points":[[389,-267],[417,-264]],"spacing":8,"size":3.05},
       {"type":"street-tree","points":[[480.66,-240],[480.34,-174],[480,-103],[479.82,-67]],"spacing":9.1,"size":3.35,"pit":"grate"},
       {"type":"street-tree","points":[[494.87,-242],[494.6,-186],[494.31,-127],[494.03,-69]],"spacing":9.1,"size":3.35,"pit":"grate"},
-      {"type":"street-tree","points":[[381,-282],[410,-279],[453,-274],[480,-271]],"spacing":9.4,"size":3.32},
+      {"type":"street-tree","points":[[382.0,-281.63],[469.0,-271.86]],"spacing":9.4,"size":3.35,"pit":true},
       {"type":"street-tree","points":[[379,-287],[414,-284],[463,-278.7]],"spacing":9.4,"size":3.32},
-      {"type":"street-tree","points":[[249,-466],[300,-462.8],[353,-460.2],[373,-459]],"spacing":8.7,"size":3.35},
-      {"type":"street-tree","points":[[258,-451.1],[303,-448.9],[361,-446]],"spacing":8.7,"size":3.65}
+      {"type":"street-tree","points":[[249.0,-463.98],[362.0,-458.44]],"spacing":8.8,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[249.0,-452.74],[362.0,-447.2]],"spacing":8.8,"size":3.35,"pit":true}
     ],
     "groundDetails": [
       {"kind":"parking","points":[[410,-198.75],[423,-198.6]],"width":4.15,"tint":"#e3dcca","rise":1.085}
@@ -1399,17 +1399,12 @@
       {"kind":"drain","points":[[-249,-282],[-263,-283.5]],"width":0.31,"rise":1.075},
       {"kind":"drain","points":[[-249,-282.65],[-263,-284.15]],"width":0.21,"rise":1.075}
     ],
-    "markings":[
-      {"from":[-252,-279.5],"to":[-276,-282],"width":0.16,"tint":"#c3a15c","rise":1.025,"dash":[1.8,4.5]},
-      {"from":[-279,-285],"to":[-272.5,-344],"width":0.16,"tint":"#c3a15c","rise":1.025,"dash":[1.8,4.5]},
-      {"from":[-269,-347.5],"to":[-148,-333.8],"width":0.16,"tint":"#c3a15c","rise":1.025,"dash":[1.8,4.5]}
-    ],
     "fixtures":[
       {"kind":"loading-canopy","at":[-257,-285.17],"width":9.6,"depth":2.6,"height":2.65,"bearing":6,"rise":1.05},
       {"kind":"sorting-bins","at":[-273,-303],"width":3,"depth":0.65,"height":1.07,"bearing":96,"rise":1.05}
     ],
     "treeRows":[
-      {"type":"street-tree","points":[[-245,-349],[-209,-345],[-164,-340]],"spacing":8.3,"size":3.3}
+      {"type":"street-tree","points":[[-258.0,-350.85],[-186.0,-342.61]],"spacing":9.25,"size":3.35,"pit":true}
     ]
   },
   {
@@ -1572,9 +1567,191 @@
     "groundDetails": [
       {"kind":"drain","points":[[-120.4,-116.2],[-118.3,-116.0]],"width":0.25,"rise":1.084},
       {"kind":"parking","points":[[-161,-107.04],[-136,-104.99]],"width":2.3,"unmarkedCycles":true},
-      {"kind":"parking","points":[[-120.9,-98.75],[-121.8,-89.1]],"width":1.8,"unmarkedCycles":true},
+      {"kind":"parking","points":[[-118.3,-98.75],[-119.2,-89.1]],"width":1.8,"unmarkedCycles":true},
       {"kind":"parking","points":[[-119.3,-115.3],[-119.95,-108.9]],"width":1.8,"unmarkedCycles":true}
     ],
     "photos": "309。学2和学24之间院面略高于道路，台阶旁有芳华景墙。"
+  },
+  {
+    "area": "海韵东路 · 主楼环路至东门",
+    "photos": "155–157、259、263、264。单黄线和红砖跨过学思楼路口，东门分流口两侧改用灰色硬铺。艺术楼车道和公园入口不种树。",
+    "treeRows": [
+      {"type":"street-tree","points":[[245.0,-296.36],[362.0,-283.81]],"spacing":9.35,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[245.0,-287.08],[362.0,-274.53]],"spacing":9.35,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[382.0,-272.33],[417.0,-268.4]],"spacing":9.35,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[445.0,-265.25],[469.0,-262.56]],"spacing":9.35,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[501.0,-270.18],[518.0,-268.22]],"spacing":8.9,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[501.0,-260.88],[545.0,-255.8]],"spacing":8.9,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[529.0,-266.95],[545.0,-265.1]],"spacing":8.9,"size":3.35,"pit":true}
+    ],
+    "fixtures": [
+      {"kind":"streetlight","at":[264.0,-286.75],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.025},
+      {"kind":"streetlight","at":[292.0,-289.6],"width":2,"depth":0.29,"height":6.65,"bearing":90,"rise":1.025},
+      {"kind":"streetlight","at":[320.0,-280.74],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.025},
+      {"kind":"streetlight","at":[348.0,-283.6],"width":2,"depth":0.29,"height":6.65,"bearing":90,"rise":1.025},
+      {"kind":"streetlight","at":[400.0,-277.89],"width":2,"depth":0.29,"height":6.65,"bearing":90,"rise":1.025},
+      {"kind":"streetlight","at":[447.0,-272.61],"width":2,"depth":0.29,"height":6.65,"bearing":90,"rise":1.025},
+      {"kind":"streetlight","at":[539.5,-263.96],"width":2,"depth":0.29,"height":6.65,"bearing":90,"rise":1.025}
+    ],
+    "surfaces": [
+      {"material":"planting","outline":[[246.0,-298.73],[266.0,-296.58],[266.0,-295.74],[246.0,-297.89]],"rise":1.025,"hedgeHeight":0.57},
+      {"material":"planting","outline":[[292.0,-293.79],[309.0,-291.97],[309.0,-291.13],[292.0,-292.95]],"rise":1.025,"hedgeHeight":0.57},
+      {"material":"planting","outline":[[338.0,-288.86],[361.0,-286.39],[361.0,-285.55],[338.0,-288.02]],"rise":1.025,"hedgeHeight":0.57}
+    ]
+  },
+  {
+    "area": "西运动场北路 · 《航》、荟园至泰园",
+    "photos": "073、074、177–184、251、256、257。沿西运动场补两侧乔木，供电站石板路、荟园门口和北侧院口留空。",
+    "treeRows": [
+      {"type":"street-tree","points":[[17.0,-321.7],[32.0,-320.01]],"spacing":9.15,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[11.0,-312.72],[21.0,-311.59]],"spacing":9.15,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[45.0,-318.54],[54.0,-317.53],[148.0,-306.62]],"spacing":9.15,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[45.0,-308.88],[54.0,-307.87],[122.0,-299.97]],"spacing":9.15,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[-47.0,-318.86],[-11.0,-315.06]],"spacing":9.3,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[-66.0,-330.32],[-13.0,-324.96]],"spacing":9.3,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[-108.0,-334.17],[-85.0,-332.06]],"spacing":9.3,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[-260.0,-342.34],[-184.0,-333.67]],"spacing":9.4,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[-179.0,-341.79],[-129.0,-336.01]],"spacing":9.25,"size":3.35,"pit":true}
+    ],
+    "fixtures": [
+      {"kind":"streetlight","at":[26.0,-312.61],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.025},
+      {"kind":"streetlight","at":[64.0,-314.79],"width":2,"depth":0.29,"height":6.65,"bearing":90,"rise":1.025},
+      {"kind":"streetlight","at":[100.0,-304.11],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.025},
+      {"kind":"streetlight","at":[137.0,-306.31],"width":2,"depth":0.29,"height":6.65,"bearing":90,"rise":1.025},
+      {"kind":"streetlight","at":[-19.0,-317.5],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":0.955},
+      {"kind":"streetlight","at":[-47.0,-326.95],"width":2,"depth":0.29,"height":6.65,"bearing":90,"rise":0.955},
+      {"kind":"streetlight","at":[-97.0,-331.38],"width":2,"depth":0.29,"height":6.65,"bearing":90,"rise":0.955},
+      {"kind":"streetlight","at":[-149.5,-336.51],"width":2,"depth":0.29,"height":6.65,"bearing":90,"rise":0.955},
+      {"kind":"streetlight","at":[-215.0,-338.95],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":0.955}
+    ]
+  },
+  {
+    "area": "双湖北沿、威大街与西运动场西侧",
+    "photos": "020、057、058、075、215–218、236、237。沿原有花圃和院坪边补树池，南北向留出过街口。",
+    "treeRows": [
+      {"type":"street-tree","points":[[388.0,-457.09],[469.0,-452.59]],"spacing":8.9,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[388.0,-445.85],[469.0,-441.35]],"spacing":8.9,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[27.04,-516.0],[25.44,-487.0]],"spacing":8.3,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[23.76,-458.0],[22.54,-443.0]],"spacing":8.3,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[11.09,-427.0],[2.71,-334.0]],"spacing":8.45,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[-0.34,-305.0],[-4.67,-270.0]],"spacing":9.2,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[-5.42,-264.0],[-9.5,-231.0]],"spacing":9.2,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[21.19,-427.0],[12.81,-334.0]],"spacing":8.45,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[9.76,-305.0],[5.43,-270.0]],"spacing":9.2,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[4.68,-264.0],[0.6,-231.0]],"spacing":9.2,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[-150.0,-566.89],[-114.0,-559.79]],"spacing":9.4,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[-150.0,-555.23],[-114.0,-548.13]],"spacing":9.4,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[-98.0,-556.65],[-52.0,-547.71]],"spacing":9.4,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[-98.0,-544.99],[-52.0,-536.05]],"spacing":9.4,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[-30.0,-543.43],[12.0,-535.26]],"spacing":9.4,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[-30.0,-531.77],[12.0,-523.6]],"spacing":9.4,"size":3.35,"pit":true}
+    ],
+    "fixtures": [
+      {"kind":"streetlight","at":[268.0,-453.4],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.025},
+      {"kind":"streetlight","at":[300.0,-459.79],"width":2,"depth":0.29,"height":6.65,"bearing":90,"rise":1.025},
+      {"kind":"streetlight","at":[335.5,-450.31],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.025},
+      {"kind":"streetlight","at":[353.0,-457.19],"width":2,"depth":0.29,"height":6.65,"bearing":90,"rise":1.025},
+      {"kind":"streetlight","at":[405.0,-446.59],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.025},
+      {"kind":"streetlight","at":[441.0,-452.45],"width":2,"depth":0.29,"height":6.65,"bearing":90,"rise":1.025},
+      {"kind":"streetlight","at":[467.0,-443.15],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.025},
+      {"kind":"streetlight","at":[47.0,-461.66],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.025},
+      {"kind":"streetlight","at":[99.0,-459.07],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.025},
+      {"kind":"streetlight","at":[144.0,-458.31],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.025},
+      {"kind":"streetlight","at":[24.42,-498.0],"width":2,"depth":0.29,"height":6.65,"bearing":180,"rise":1.065},
+      {"kind":"streetlight","at":[11.37,-411.5],"width":2,"depth":0.29,"height":6.65,"bearing":0,"rise":1.065},
+      {"kind":"streetlight","at":[15.33,-378.0],"width":2,"depth":0.29,"height":6.65,"bearing":180,"rise":1.065},
+      {"kind":"streetlight","at":[5.52,-344.5],"width":2,"depth":0.29,"height":6.65,"bearing":0,"rise":1.065},
+      {"kind":"streetlight","at":[6.03,-288.0],"width":2,"depth":0.29,"height":6.65,"bearing":180,"rise":1.065},
+      {"kind":"streetlight","at":[-6.02,-246.0],"width":2,"depth":0.29,"height":6.65,"bearing":0,"rise":1.065}
+    ],
+    "crossings": [
+      {"roadId":"osm:way/107236966","at":[-38,-538.75],"width":3.5,"span":8.55,"rise":0.957}
+    ]
+  },
+  {
+    "area": "学一东路至体育馆、北网球场",
+    "photos": "088、089、091、092、107、169、239、309。天桥和斑马线处断开，北网球场通道延续宿舍区虚线。",
+    "treeRows": [
+      {"type":"street-tree","points":[[-122.97,-162.0],[-126.31,-132.0]],"spacing":9,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[-114.77,-153.0],[-117.22,-131.0]],"spacing":9,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[-131.01,-94.0],[-136.84,-48.0]],"spacing":9.4,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[-121.81,-94.0],[-127.64,-48.0]],"spacing":9.4,"size":3.35,"pit":true}
+    ],
+    "fixtures": [
+      {"kind":"streetlight","at":[-123.17,-145.5],"width":2,"depth":0.29,"height":6.65,"bearing":0,"rise":0.955},
+      {"kind":"streetlight","at":[-124.02,-86.5],"width":2,"depth":0.29,"height":6.65,"bearing":180,"rise":0.955},
+      {"kind":"streetlight","at":[-133.61,-58.5],"width":2,"depth":0.29,"height":6.65,"bearing":0,"rise":0.955},
+      {"kind":"streetlight","at":[-133.16,-12.0],"width":2,"depth":0.29,"height":6.65,"bearing":180,"rise":0.955},
+      {"kind":"streetlight","at":[-142.78,20.5],"width":2,"depth":0.29,"height":6.65,"bearing":0,"rise":0.955},
+      {"kind":"streetlight","at":[-139.3,50.0],"width":2,"depth":0.29,"height":6.65,"bearing":180,"rise":0.955}
+    ],
+    "markings": [
+      {"from":[-252.1,89.42],"to":[-243,91.2],"width":0.16,"tint":"#c6a357","rise":0.957,"dash":[2,4]},
+      {"from":[-242,91.34],"to":[-184,99.1],"width":0.16,"tint":"#c6a357","rise":0.957,"dash":[2,4]}
+    ],
+    "crossings": [
+      {"roadId":"osm:way/110497605","at":[-12.7,-106.86],"width":3.35,"span":6.98,"rise":0.957}
+    ]
+  },
+  {
+    "area": "教学街、东侧纵路与风雨操场",
+    "photos": "127、128、136、141、147、148。录像 C 20:18 至 23:38，教学街西口北侧蓝白砖、南侧灰方砖，拱廊以东两侧红砖，文乐苑广场留出车道。",
+    "treeRows": [
+      {"type":"street-tree","points":[[216.0,-8.87],[278.0,-10.01]],"spacing":9.35,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[310.0,-10.68],[349.0,-11.48]],"spacing":9.3,"size":3.35,"pit":true},
+      {"type":"street-tree","points":[[481.12,-46.0],[480.39,1.0]],"spacing":9.3,"size":3.35,"pit":"grate"},
+      {"type":"street-tree","points":[[492.32,-46.0],[491.59,1.0]],"spacing":9.3,"size":3.35,"pit":"grate"},
+      {"type":"street-tree","points":[[491.54,4.0],[490.36,80.0]],"spacing":9.45,"size":3.35,"pit":"grate"},
+      {"type":"street-tree","points":[[479.34,99.0],[480.55,141.0],[480.31,182.0],[484.54,208.0]],"spacing":10,"size":3.35,"pit":"grate"},
+      {"type":"street-tree","points":[[490.54,99.0],[491.75,141.0],[491.51,182.0],[495.74,208.0]],"spacing":10,"size":3.35,"pit":"grate"}
+    ],
+    "fixtures": [
+      {"kind":"streetlight","at":[98.0,0.15],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.025},
+      {"kind":"streetlight","at":[226.0,-7.35],"width":2,"depth":0.29,"height":6.65,"bearing":90,"rise":1.025},
+      {"kind":"streetlight","at":[261.0,-0.21],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.025},
+      {"kind":"streetlight","at":[337.0,-9.57],"width":2,"depth":0.29,"height":6.65,"bearing":90,"rise":1.025},
+      {"kind":"streetlight","at":[484.37,-388.0],"width":2,"depth":0.29,"height":6.65,"bearing":0,"rise":1.025},
+      {"kind":"streetlight","at":[493.72,-352.5],"width":2,"depth":0.29,"height":6.65,"bearing":180,"rise":1.025},
+      {"kind":"streetlight","at":[483.53,-315.0],"width":2,"depth":0.29,"height":6.65,"bearing":0,"rise":1.025},
+      {"kind":"streetlight","at":[492.59,-232.0],"width":2,"depth":0.29,"height":6.65,"bearing":180,"rise":1.025},
+      {"kind":"streetlight","at":[482.63,-187.5],"width":2,"depth":0.29,"height":6.65,"bearing":0,"rise":1.025},
+      {"kind":"streetlight","at":[492.18,-144.0],"width":2,"depth":0.29,"height":6.65,"bearing":180,"rise":1.025},
+      {"kind":"streetlight","at":[482.22,-104.0],"width":2,"depth":0.29,"height":6.65,"bearing":0,"rise":1.025}
+    ],
+    "crossings": [
+      {"roadId":"osm:way/656128891","at":[290,-4.7],"width":3.25,"span":7.8,"rise":0.957}
+    ],
+    "surfaces": [
+      {"material":"planting","outline":[[82.0,-11.64],[108.0,-11.44],[108.0,-10.6],[82.0,-10.8]],"rise":1.025,"hedgeHeight":0.57},
+      {"material":"planting","outline":[[114.0,-11.4],[128.0,-11.29],[128.0,-10.45],[114.0,-10.56]],"rise":1.025,"hedgeHeight":0.57},
+      {"material":"planting","outline":[[226.0,-11.28],[239.0,-11.47],[239.0,-10.63],[226.0,-10.44]],"rise":1.025,"hedgeHeight":0.57},
+      {"material":"planting","outline":[[246.0,-11.58],[278.0,-12.27],[278.0,-11.43],[246.0,-10.74]],"rise":1.025,"hedgeHeight":0.57},
+      {"material":"planting","outline":[[313.0,-13.0],[344.0,-13.64],[344.0,-12.8],[313.0,-12.16]],"rise":1.025,"hedgeHeight":0.57}
+    ]
+  },
+  {
+    "area": "山脚林缘和闻天楼东侧",
+    "photos": "113、122、127。将林缘延至下一个路口，在转向处和南北向小路留缺口。",
+    "treeRows": [
+      {"type":"pine","points":[[84.0,94.31],[166.0,94.94]],"spacing":11.6,"size":3.35},
+      {"type":"pine","points":[[197.0,95.14],[282.0,95.5]],"spacing":11.6,"size":3.35},
+      {"type":"pine","points":[[309.0,95.62],[395.0,95.99]],"spacing":11.6,"size":3.35},
+      {"type":"street-tree","points":[[-8.6,-97.7],[14.25,-82.08],[57.9,-52.28]],"spacing":9.15,"size":3.3,"pit":true},
+      {"type":"street-tree","points":[[-8.1,-110.02],[17,-92.85],[62,-62.16]],"spacing":9.4,"size":3.3,"pit":true},
+      {"type":"street-tree","points":[[77.25,-42.7],[77.35,-14.9]],"spacing":8.9,"size":3.3,"pit":true},
+      {"type":"street-tree","points":[[77.25,6],[75.15,76]],"spacing":9.4,"size":3.45,"pit":true}
+    ],
+    "fixtures": [
+      {"kind":"streetlight","at":[105.0,90.22],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.065},
+      {"kind":"streetlight","at":[141.0,90.5],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.065},
+      {"kind":"streetlight","at":[211.0,90.95],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.065},
+      {"kind":"streetlight","at":[248.0,91.11],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.065},
+      {"kind":"streetlight","at":[279.0,91.24],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.065},
+      {"kind":"streetlight","at":[331.0,91.47],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.065},
+      {"kind":"streetlight","at":[368.0,91.63],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.065},
+      {"kind":"streetlight","at":[407.0,91.79],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.065},
+      {"kind":"streetlight","at":[445.0,91.96],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.065},
+      {"kind":"streetlight","at":[471.0,92.07],"width":2,"depth":0.29,"height":6.65,"bearing":270,"rise":1.065}
+    ]
   }
 ]

@@ -644,6 +644,9 @@ test('surveyed kerbs vary by street, side and section',()=>{
   assert.ok(walkRise(lane,-1)>roadRise);
   assert.ok(walkRise(section('osm:way/110497603',2),1)<walkRise(avenue,1));
   for (const [road,profile] of Object.entries(model.streets.roads)) {
+    for(const [key,width] of Object.entries(profile.sidewalkWidths ?? {})) {
+      assert.ok(width>0 && section(road,Number(key))?.sidewalk===width,road+' '+key);
+    }
     for(const rule of profile.edges ?? []) for(const i of rule.sections ?? []) assert.ok(section(road,i),road+' '+i);
   }
 });
@@ -665,6 +668,68 @@ test('Xuesi to the Arts Building has matching kerbs, paving and passable crossin
     assert.ok(crossing);
     assert.ok(crossing.rise>roadRise && crossing.rise<roadRise+.03);
     walkBothWays(Array.from({length:57},(_,i)=>[x-5.6+i*.2,y]));
+  }
+});
+
+test('Haiyun Road carries both brick walks across the Xuesi junction up to the east gate',()=>{
+  const road=sectionsOf(model).filter(s=>s.road==='osm:way/110498177');
+  assert.equal(road.length,6);
+  for(const section of road) {
+    assert.equal(streetEdge(section,1).kind,'sawn');
+    assert.deepEqual(streetEdge(section,1),streetEdge(section,-1));
+    assert.ok(section.profile.centerLine);
+    const gate=section.index===6;
+    assert.equal(streetEdge(section,1).paving,gate ? undefined : 'brick');
+    if(!gate) assert.ok(section.sidewalk>=2.5);
+  }
+  for(const offset of [-5.55,0,5.55]) {
+    const path=[];
+    for(const s of road.slice(0,-1)) {
+      for(let i=0;i<s.length;i+=.25) {
+        const p=s.band(offset,offset,i/s.length,i/s.length)[0];
+        if(p[0]>244 && p[0]<544) path.push(p);
+      }
+    }
+    walkBothWays(path);
+  }
+});
+
+test('through streets retain the surveyed paving between junctions and across way IDs',()=>{
+  const sections=sectionsOf(model);
+  const run=id=>sections.filter(s=>s.road===id);
+  for(const s of [...run('west-courts-south-road'),...run('osm:way/110497614')]) {
+    assert.equal(s.sidewalk,2.6);
+    assert.equal(streetEdge(s,1).kind,'sawn');
+    assert.deepEqual(streetEdge(s,1),streetEdge(s,-1));
+    assert.ok(s.profile.centerLine && s.profile.edgeLines);
+  }
+  const teaching=run('osm:way/656128891');
+  for(const s of teaching.filter(s=>s.index>=2 && s.index<=4)) {
+    assert.equal(streetEdge(s,1).paving,'brick');
+    assert.equal(streetEdge(s,-1).paving,'brick');
+  }
+  assert.equal(streetEdge(teaching.at(-1),-1).paving,'blue');
+  for(const s of run('east-campus-north-avenue').slice(0,4)) {
+    assert.equal(streetEdge(s,1).paving,'blue');
+    assert.equal(streetEdge(s,-1).paving,'blue');
+  }
+  assert.ok(run('osm:way/110497613')[0].profile.centerLine);
+  assert.ok(run('osm:way/658166208')[0].profile.dashed);
+});
+
+test('the east fence clears the blue walk and keeps the residential blocks outside',()=>{
+  const path=[];
+  for(const s of sectionsOf(model)) {
+    if(s.road!=='east-sports-avenue' && s.road!=='east-campus-north-avenue') continue;
+    for(let i=0;i<s.length;i+=.3) {
+      const p=s.band(-5.73,-5.73,i/s.length,i/s.length)[0];
+      if(p[1]>-256 && p[1]<79) path.push(p);
+    }
+  }
+  assert.ok(path.length>1100);
+  walkBothWays(path.sort((a,b)=>a[1]-b[1]));
+  for(const id of ['b-w286742195','b-w286742623','b-w286742167','b-w286743159']) {
+    assert.equal(model.buildings.find(b=>b.id===id).campus,false);
   }
 });
 
