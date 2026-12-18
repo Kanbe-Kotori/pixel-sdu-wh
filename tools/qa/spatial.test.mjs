@@ -9,7 +9,7 @@ import {campusEntrances,entrancePosition,walkVestibules} from '../../packages/co
 import {boxRing,modelScale} from '../../packages/contracts/architecture.ts';
 import {finishedGround,groundFinishes} from '../../packages/contracts/ground.ts';
 import {travelKey,groundHeight,insideRing,maxTravelPoints,isDormName} from '../../packages/contracts/scene.ts';
-import {clues,collection,dailyClues} from '../../apps/web/src/campus-scenes.ts';
+import {clues,collection,dailyClues,scoreShot,shotBearing} from '../../apps/web/src/campus-scenes.ts';
 import {swanPose} from '../../apps/web/src/swan-motion.ts';
 import {packTerrain,unpackTerrain} from '../../apps/web/scene-transfer.mjs';
 
@@ -148,6 +148,42 @@ test('the old covers sit on the walks east of the library after the Huiyuan reno
       assert.ok(allowed(p),String(p));
     }
   }
+});
+
+test('the east library pavement runs from the grove past four covers below the bay sills',()=>{
+  const library=model.buildings.find(b=>b.id==='b-w286743242');
+  const covers=model.fixtures.filter(f=>f.kind==='inspection-cover' && f.inscription==='威海大学')
+    .map(f=>f.at).sort((a,b)=>a[1]-b[1]);
+  assert.equal(covers.length,4);
+  walkBothWays([[291,-138],...covers,[295,-63],[302,-63],[299,-18]]);
+  for(let y=-137;y<=-64;y++) {
+    const p=[292,y];
+    assert.ok(allowed(p));
+    assert.ok(Math.abs(floor(p)-floor([292,y-1]))<.1,'uneven courtyard at '+p);
+  }
+  const volumes=library.model.volumes, scale=modelScale(library);
+  assert.equal(volumes.flatMap(v=>v.roofFrame ?? []).filter(f=>f.rim[0][0]>275).length,3);
+  const screens=volumes.flatMap(v=>v.indexedFacades ?? []).filter(f=>f.bands.some(b=>b.louvers));
+  assert.ok(screens.length>=2 && screens.every(f=>f.bands[0].rows===2));
+  let walls=0;
+  for(const volume of volumes) {
+    const bottom=volume.bottom ?? 0;
+    if(bottom>0 || !volume.ring) continue;
+    for(const {edges,bands} of volume.indexedFacades ?? []) {
+      if(!bands.length) continue;
+      const sill=library.base+scale*(bottom+(volume.top-bottom)*Math.min(...bands.map(b=>b.bottom)));
+      for(const edge of edges) {
+        const [a,b]=volume.ring.slice(Math.abs(edge)-1,Math.abs(edge)+1);
+        if(Math.min(a[0],b[0])<277 || Math.max(a[1],b[1])>-50) continue;
+        walls++;
+        for(const t of [0,.5,1]) {
+          const p=a.map((x,k)=>x+(b[k]-x)*t);
+          assert.ok(sill-floor(p)>.8,'buried sill at '+p);
+        }
+      }
+    }
+  }
+  assert.ok(walls>=25);
 });
 
 test('AC stacks are assigned to long occupied faces and never to dorms 1 or 2',()=>{
@@ -1128,6 +1164,27 @@ test('the opening next to the dorm 12 storefront connects to the inner court',()
   walkBothWays([[-145,-372],[-165.62,-374.21],[-195.48,-377.64],[-197.4,-377.85],[-196.7,-385.16]]);
   for(const q of [[-166,-379],[-167,-369],[-165.36,-376.543]])assert.equal(allowed(q),false);
   assert.ok(west.model.volumes.some(v=>v.soffit && west.base+v.bottom*modelScale(west)>floor([-174,-375.15])+2.6));
+});
+
+test('photo guesses score camera position and compass heading independently',()=>{
+  const from=[10,-2];
+  for(const [target,bearing] of [[[10,8],0],[[20,-2],90],[[10,-12],180],[[0,-2],270]]) {
+    assert.equal(shotBearing(from,target),bearing);
+  }
+  const answer={from,bearing:359};
+  assert.equal(scoreShot({from,bearing:1},answer).degrees,2);
+  assert.equal(scoreShot({from,bearing:1},answer).points,1000);
+  assert.equal(scoreShot({from,bearing:179},answer).points,600);
+  assert.equal(scoreShot({from:[10,398],bearing:359},answer).points,400);
+  assert.equal(scoreShot({from:[10,398],bearing:89},answer).points,0);
+  const partial=scoreShot({from:[10,98],bearing:44},answer);
+  assert.ok(partial.position>0 && partial.position<600 && partial.direction>0 && partial.direction<400);
+  assert.equal(partial.points,partial.position+partial.direction);
+  for(const c of clues) {
+    const focus=c.point ?? model.landmarks.find(l=>l.id===c.id)?.point ?? model.buildings.find(b=>b.id===c.id).center;
+    const separation=Math.hypot(c.from[0]-focus[0],c.from[1]-focus[1]);
+    assert.ok(separation>4 && separation>Math.abs(c.lift-c.aim)*.4,'near vertical shot at '+c.from);
+  }
 });
 
 test('daily rounds cover the survey, including the three-way sign, without consecutive repeats',()=>{

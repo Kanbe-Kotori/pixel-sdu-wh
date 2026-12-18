@@ -655,10 +655,29 @@ try {
   await desktop.mouse.down();
   await desktop.mouse.move(guessMap.x+120,guessMap.y+60,{steps:4});
   await desktop.mouse.up();
-  assert.ok(await desktop.getByRole('button',{name:'确定位置'}).isDisabled());
+  const submitGuess=desktop.getByRole('button',{name:'提交答案'});
+  const slider=desktop.locator('.quiz-heading input');
   for(let i=0;i<3;i++) {
-    await desktop.locator('.quiz-images canvas').last().click();
-    await desktop.getByRole('button',{name:'确定位置'}).click();
+    assert.ok(await submitGuess.isDisabled() && await slider.isDisabled());
+    const map=desktop.locator('.quiz-plan canvas');
+    await map.click({position:{x:80,y:90}});
+    assert.ok(await submitGuess.isDisabled() && await slider.isEnabled());
+    if(i===1) {
+      await slider.press('ArrowRight');
+      assert.equal(await slider.inputValue(),'1');
+    } else {
+      await map.click({position:{x:180,y:90}});
+      assert.equal(await slider.inputValue(),'90');
+      if(!i) {
+        await desktop.getByRole('button',{name:'重选机位'}).click();
+        assert.ok(await submitGuess.isDisabled());
+        await map.click({position:{x:120,y:120}});
+        await map.click({position:{x:120,y:50}});
+        assert.equal(await slider.inputValue(),'0');
+      }
+    }
+    await submitGuess.click();
+    assert.match(await desktop.locator('.quiz-result').innerText(),/机位相差.*米.*方向相差.*°/);
     await desktop.getByRole('button',{name:i<2?'下一题':'查看总分'}).click();
   }
   assert.match(await desktop.locator('#explore-body').innerText(),/今日最佳/);

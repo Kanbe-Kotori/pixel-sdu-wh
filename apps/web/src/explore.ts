@@ -1,11 +1,10 @@
-import type {CampusScene,Point,TravelPoint} from '../../../packages/contracts/scene';
+import type {CampusScene,TravelPoint} from '../../../packages/contracts/scene';
 import {distance} from '../../../packages/contracts/foot-route';
 import type {CampusMap} from './map';
-import {campusPlan,drawWalkRoute} from './minimap';
-import {planView} from './plan-view';
+import {compassLabel,quizMap} from './quiz-map';
 import {actionButton} from './place-actions';
 import type {Journeys} from './journeys';
-import {clues,collection,dailyClues,type CollectionEntry} from './campus-scenes';
+import {clues,collection,dailyClues,scoreShot,shotBearing,type CameraGuess,type CollectionEntry} from './campus-scenes';
 import {albumGrid} from './album';
 
 const stops=['motto-stone','hang-sculpture','b-w286743242','confucius-statue'];
@@ -91,89 +90,72 @@ export function bindExploration(scene:CampusScene,map:CampusMap,journeys:Journey
     const day=Math.floor(Date.UTC(today.getFullYear(),today.getMonth(),today.getDate())/86400000);
     const set=dailyClues(pool,day);
     const total=set.length*1000;
-    let score=0;
+    const results:ReturnType<typeof scoreShot>[]=[];
     function round(index:number) {
       const clue=set[index];
       const place='point' in clue ? clue : lookup(clue.id)!;
-      const answer='point' in clue ? clue.point : location(clue.id)!;
-      const photo=document.createElement('canvas'),plan=document.createElement('canvas');
-      photo.width=720; photo.height=410;
-      photo.setAttribute('aria-label','校园实景模型取景');
-      plan.width=600; plan.height=480;
-      plan.tabIndex=0;
-      plan.setAttribute('aria-label','在地图点击或用方向键移动猜测点');
-      const {background,at}=campusPlan(scene,plan.width,plan.height,18,scene.boundary,4);
-      const ctx=plan.getContext('2d')!;
-      const [ox,oy]=at([0,0]),scale=at([1,0])[0]-ox;
-      let guess:Point|undefined,submitted=false;
-      const note=paragraph('在主体处点一下落针。拖动平移，双指或滚轮缩放。');
-      note.setAttribute('role','status');
+      const target='point' in clue ? clue.point : location(clue.id)!;
+      const answer={from:clue.from,bearing:shotBearing(clue.from,target)};
+      const photo=document.createElement('canvas');
+      photo.width=720;photo.height=410;
+      photo.setAttribute('aria-label','校园模型取景');
       const layout=document.createElement('div');
       layout.className='quiz-images';
-      const viewport=document.createElement('div');
-      viewport.className='quiz-plan';
-      viewport.append(plan);
-      const view=planView(plan,draw,([x,y])=>pin(x,y));
-      const controls=actions(actionButton('＋',()=>view.by(1.5)),actionButton('−',()=>view.by(1/1.5)),actionButton('全图',()=>view.set(1)));
-      controls.className='campus-map-zoom';
-      controls.children[0].setAttribute('aria-label','放大图寻地图');
-      controls.children[1].setAttribute('aria-label','缩小图寻地图');
-      viewport.append(controls);
-      layout.append(photo,viewport);
-      const hint=actionButton('看提示',()=>{note.textContent=clue.hint;});
-      const check=actionButton('确定位置',()=>{
-        if(!guess || submitted) return;
-        submitted=true;
-        const miss=distance(guess,answer),points=Math.round(1000*Math.max(0,1-miss/480));
-        score+=points;
-        draw();
-        note.textContent=(place.name || '校园地点')+' · 相差 '+Math.round(miss)+' 米 · +'+points+' 分。橙点是答案。';
+      const note=paragraph('');
+      note.hidden=true;
+      note.setAttribute('role','status');
+      const hint=actionButton('看提示',()=>{note.hidden=false;note.textContent=clue.hint;});
+      let guess:CameraGuess|undefined;
+      const check=actionButton('提交答案',()=>{
+        if(!guess || results.length!==index) return;
+        const result=scoreShot(guess,answer);
+        results.push(result);
+        plan.reveal(answer);
+        const {metres,degrees,position,direction,points}=result;
+        const mine=document.createElement('span'),actual=document.createElement('span');
+        mine.textContent='你的朝向 · '+compassLabel(guess.bearing);
+        actual.textContent='实际朝向 · '+compassLabel(answer.bearing);
+        const legend=document.createElement('div');
+        legend.className='quiz-legend';
+        legend.append(mine,actual);
+        note.hidden=false;
+        note.className='quiz-result';
+        note.replaceChildren(legend,'机位相差 '+Math.round(metres)+' 米（'+position+' 分） · 方向相差 '+
+          Math.round(degrees)+'°（'+direction+' 分）');
+        el('explore-title').textContent=(place.name || '校园地点')+' · '+points+' 分';
         const next=actionButton(index===set.length-1?'查看总分':'下一题',()=>{
           if(index+1<set.length) round(index+1);
           else {
-            const best=Math.max(score,Number(storage('quiz.'+day)) || 0);
-            save('quiz.'+day,String(best));
+            const score=results.reduce((sum,r)=>sum+r.points,0);
+            const key='quiz.camera.'+day;
+            const best=Math.max(score,Number(storage(key)) || 0);
+            save(key,String(best));
             show('山威图寻 · 今日成绩',paragraph(score+' / '+total+' 分 · 今日最佳 '+best+' 分'),
-              ...set.map(q=>actionButton('去看看 · '+('point' in q ? q.name : lookup(q.id)!.name),()=>visit(q))),actions(actionButton('再来一次',quiz)));
+              ...set.map((q,i)=>{
+                const name='point' in q ? q.name : lookup(q.id)!.name;
+                const {metres,degrees,points}=results[i];
+                const item=actionButton(name,()=>visit(q));
+                const miss=document.createElement('small'),earned=document.createElement('strong');
+                item.className='quiz-stop';
+                miss.textContent='相差 '+Math.round(metres)+' 米 · '+Math.round(degrees)+'°';
+                earned.textContent=points+' 分　›';
+                item.append(miss,earned);
+                return item;
+              }),actions(actionButton('再来一次',quiz)));
           }
         });
-        row.replaceChildren(next,actionButton('去这里',()=>visit(clue)));
+        row.replaceChildren(next,actionButton('去看景物',()=>visit(clue)));
         next.focus({preventScroll:true});
       });
-      check.disabled=true;
       const row=actions(check,hint);
-      function pin(x:number,y:number) {
-        if(submitted) return;
-        x=Math.max(0,Math.min(plan.width,x));
-        y=Math.max(0,Math.min(plan.height,y));
-        guess=[(x-ox)/scale,(oy-y)/scale];
-        check.disabled=false;
-        draw();
-      }
-      function draw() {
-        view.paint(ctx,background);
-        const locate=(p:Point)=>view.project(at(p));
-        if(!guess) return;
-        if(submitted) { drawWalkRoute(ctx,locate,[guess,answer],5); return; }
-        const [x,y]=locate(guess);
-        ctx.fillStyle='#126e76';ctx.strokeStyle='white';ctx.lineWidth=3;
-        ctx.beginPath();ctx.arc(x,y,10,0,Math.PI*2);ctx.fill();ctx.stroke();
-      }
-      plan.onkeydown=e=>{
-        if(!e.key.startsWith('Arrow')) return;
-        e.preventDefault();
-        const [x,y]=guess?view.project(at(guess)):[plan.width/2,plan.height/2];
-        const point=view.unproject([x+(e.key==='ArrowRight'?8:e.key==='ArrowLeft'?-8:0),y+(e.key==='ArrowDown'?8:e.key==='ArrowUp'?-8:0)]);
-        pin(...point);
-        if(!submitted) view.set(view.zoom,point);
-      };
-      view.set(1.68,at([65,-224]));
-      show('山威图寻 · '+(index+1)+' / '+set.length,layout,note,row);
-      map.drawClue(photo,clue.from,answer,clue.lift,clue.aim,clue.fov);
+      const plan=quizMap(scene,value=>{guess=value;check.disabled=!guess;});
+      layout.append(photo,plan.viewport);
+      show('山威图寻 · '+(index+1)+' / '+set.length,layout,plan.heading,note,row);
+      map.drawClue(photo,clue.from,target,clue.lift,clue.aim,clue.fov);
     }
     round(0);
   }
-  el('open-quiz').onclick=()=>intro('山威图寻','每天更新三题，当天重玩题目相同。放大地图，在画面主体所在位置落针，离得越近分数越高。每题满分 1000 分。','开始图寻',quiz);
+  el('open-quiz').onclick=()=>intro('山威图寻','如果你是摄影师，会站在哪儿，镜头朝哪边？先点地图选机位，再点一下镜头看向的地方，或拖动滑块转向。航拍题选相机正下方的地面。地图可拖动、缩放。每天三题，每题机位 600 分，朝向 400 分。','开始图寻',quiz);
 
   let running=false,record=Number(storage('orienteering.v1')) || 0;
   let timer=0,startTime=0,elapsed=0,lap=0;

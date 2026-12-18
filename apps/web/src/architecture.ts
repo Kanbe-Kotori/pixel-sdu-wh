@@ -1,6 +1,6 @@
 import {Color} from 'three';
 import {observatoryRoof} from './observatory';
-import {boxRing, modelScale, volumePolygons, type BuildingVolume, type FacadeBand, type FacadeOverride} from '../../../packages/contracts/architecture';
+import {boxRing, modelScale, volumePolygons, type BuildingVolume, type FacadeBand, type FacadeOverride, type RoofFrame} from '../../../packages/contracts/architecture';
 import {outside} from './site-paving';
 import {entranceCoordinates, entrancePosition, recessOutline, type BuildingEntrance} from '../../../packages/contracts/entrances';
 import {groundHeight, insideRing, type Building, type CampusScene, type Point} from '../../../packages/contracts/scene';
@@ -156,7 +156,7 @@ function recessedFacade(
     return Array.from({length:count},(_unused,i)=>({
       left:left+i*width+margin, right:left+(i+1)*width-margin,
       low:base+band.bottom*height, high:base+band.top*height,
-      tint, panes, arch:band.arch, depth:band.recess ?? spec.recess!, standee:band.standee,
+      tint, panes, arch:band.arch, depth:band.recess ?? spec.recess!, standee:band.standee, louvers:band.louvers,
     }));
   }).filter(opening=>{
     if (exteriorFloor) {
@@ -251,6 +251,14 @@ function recessedFacade(
       if (display) {
         mesh.buildingDetails.push(windowStandee(at(left,low,-depth),at(right,low,-depth),
           high-low,opening.panes));
+      }
+      // The blades span the outer reveals, in front of the recessed glazing.
+      const blades=opening.louvers ?? 0;
+      for (let i=1;i<=blades;i++) {
+        const y=low+(high-low)*i/(blades+1);
+        quad({left,right,low:y-.046,high:y+.046},sillTint,.045);
+        mesh.quad(at(left,y+.046,.045),at(right,y+.046,.045),at(right,y+.09,-.18),at(left,y+.09,-.18),sillTint);
+        mesh.quad(at(left,y-.046,.045),at(right,y-.046,.045),at(right,y,-.18),at(left,y,-.18),jamb);
       }
       for (let floor=1;floor<finFloors;floor++) {
         const level = base+height*floor/finFloors;
@@ -457,7 +465,7 @@ function drawRoofProfile(mesh: MeshBuilder, ring: Point[], base: number, top: nu
   mesh.markRoof(mesh.count-2);
 }
 
-function drawRoofFrame(mesh: MeshBuilder, frame: NonNullable<BuildingVolume['roofFrame']>, base: number, scale: number) {
+function drawRoofFrame(mesh: MeshBuilder, frame: RoofFrame, base: number, scale: number) {
   const iron = frame.tint ? new Color(frame.tint) : color(0x657478);
   const shade = frame.tint ? iron.clone().multiplyScalar(.8) : color(0x485659);
   const crown = base + frame.height * scale;
@@ -525,7 +533,10 @@ export function drawArchitecture(mesh: MeshBuilder, building: Building, scene: C
     const top = building.base + volume.top*scale;
     const wall = new Color(volume.wall ?? model.wall);
     const roof = new Color(volume.roof ?? model.roof);
-    if (volume.roofFrame) drawRoofFrame(mesh,volume.roofFrame,top,scale);
+    if (volume.roofFrame) {
+      const frames=Array.isArray(volume.roofFrame) ? volume.roofFrame : [volume.roofFrame];
+      for (const frame of frames) drawRoofFrame(mesh,frame,top,scale);
+    }
     if (volume.profile && volume.box) {
       drawRoofProfile(mesh,boxRing(volume.box),base,top,wall,roof,volume.profile);
       continue;

@@ -14,6 +14,7 @@ export interface FacadeBand {
   tint?: string;
   recess?: number;
   flush?: boolean;
+  louvers?: number;
   standee?: 'naiwa';
   arch?: boolean;
   rows?: number;
@@ -28,6 +29,9 @@ export interface FacadeOverride {
   openEaves?: {depth:number; bays:number};
   panel?: {from:number; to:number; tint:string};
 }
+
+export type RoofFrame = {rim:Point[]; height:number; tint?:string} &
+  ({center:Point; depth:number} | {inset:Point});
 
 export interface BuildingVolume {
   box?: BoxPlan;
@@ -48,8 +52,7 @@ export interface BuildingVolume {
   observatory?: 'fan' | 'slider';
   roofBeds?: Point[][];
   canopyStays?: [foot:Point, anchor:Point, rise:number][];
-  roofFrame?: {rim:Point[]; height:number; tint?:string} &
-    ({center:Point; depth:number} | {inset:Point});
+  roofFrame?: RoofFrame | RoofFrame[];
   // An inset outline can keep the upper path clear of a ground-level entrance.
   walkableTop?: boolean | Point[];
   /** Paint continues from the tread onto the front riser of a box step. */

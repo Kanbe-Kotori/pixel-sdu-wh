@@ -3,21 +3,38 @@ import type {CampusScene,Point} from '../../../packages/contracts/scene';
 export interface Shot {from:Point; lift:number; aim:number; fov?:number}
 type Clue=({id:string}|{point:Point; name:string}) & Shot & {hint:string};
 
-// Landmark IDs follow the current survey. A small detail can have an answer
-// without adding a label to the map. All views render the player's season.
+// Campus coordinates are metres east/north. Match drawClue's horizontal
+// look vector, including aerial shots, without using the player's camera.
+export function shotBearing(from:Point,toward:Point) {
+  return (Math.atan2(toward[0]-from[0],toward[1]-from[1])*180/Math.PI+360)%360;
+}
+
+export interface CameraGuess {from:Point; bearing:number}
+
+export function scoreShot(guess:CameraGuess,answer:CameraGuess) {
+  const metres=Math.hypot(guess.from[0]-answer.from[0],guess.from[1]-answer.from[1]);
+  const degrees=Math.abs((guess.bearing-answer.bearing+540)%360-180);
+  // Allow for finger placement and compass rounding. Facing the wrong
+  // half of the compass earns no direction points.
+  const position=Math.round(600*Math.max(0,1-Math.max(0,metres-5)/300)**2);
+  const direction=Math.round(400*Math.max(0,1-Math.max(0,degrees-4)/86));
+  return {metres,degrees,position,direction,points:position+direction};
+}
+
+// The subject determines the aim. Only the camera position and bearing are scored.
 export const clues:Clue[]=[
-  {id:'b-w286743242',from:[196,-345],lift:45,aim:21,fov:31,hint:'从中轴向北望，弧形的两翼环抱着广场。'},
+  {id:'b-w286743242',from:[321,-292],lift:67,aim:21,fov:40,hint:'看广场上的拼花和旗杆，弧形的两翼环抱着广场。'},
   {id:'hang-sculpture',from:[185,-317],lift:4,aim:5,hint:'沿着校园中轴，寻找一片扬起的帆。'},
   {id:'confucius-statue',from:[368.3,-38.5],lift:2.7,aim:3.1,fov:38,hint:'有人考前来这里抱佛脚。'},
   {id:'campus-gate',from:[204,-709],lift:16,aim:6,fov:43,hint:'从这里走进校园，会经过两片湖水。'},
-  {id:'athletics-track',from:[-6,-102],lift:92,aim:0,fov:45,hint:'山坡下，彩色看台围着红色跑道。'},
+  {id:'athletics-track',from:[115,147],lift:104,aim:0,fov:54,hint:'山坡下，彩色看台围着红色跑道。'},
   {point:[62.2,93.15],name:'田径场东门路牌',from:[65.75,89.58],lift:2.48,aim:3.21,hint:'路牌身后，松林与看台相接。'},
   {point:[371,65.3],name:'文学楼北侧林间步道',from:[371,80],lift:6.8,aim:1.3,hint:'教学楼背后，两排石板路在林下交会。'},
   {id:'zhixing-hall',from:[251,-559],lift:12,aim:23,fov:39,hint:'隔水看双塔，找岸上正对湖心的门厅。'},
   {id:'b-w970258575',from:[373,-584],lift:66,aim:59,fov:35,hint:'红色校名高悬在西墙上，楼下是去内院的通道。'},
-  {id:'motto-stone',from:[199,-472],lift:2.4,aim:2.3,fov:32,hint:'沿长街向北，经过双湖后的第一块大石。'},
-  {point:[-1,-47],name:'田径场南侧球场',from:[-1,-48],lift:113,aim:0,fov:43,hint:'围网一侧是弧形跑道，另一侧是成排的球网。'},
-  {point:[192.7,-137],name:'主楼广场星形拼花',from:[192,-154],lift:31,aim:0,fov:42,hint:'从图书馆走下弧形台阶，留意脚下。'},
+  {id:'motto-stone',from:[199,-472],lift:2.4,aim:2.3,fov:32,hint:'双湖与草坪之间，校训刻在长石上。'},
+  {point:[-1,-47],name:'田径场南侧球场',from:[43,-10],lift:94,aim:0,fov:43,hint:'围网一侧是弧形跑道，另一侧是成排的球网。'},
+  {point:[192.7,-137],name:'主楼广场星形拼花',from:[219,-121],lift:30,aim:0,fov:56,hint:'留意旗杆和花坛在拼花的哪一边。'},
   {id:'b-w431877037',from:[-230,420],lift:69,aim:11,fov:34,hint:'两座观测站中，离校园西侧更近的一座。'},
   {id:'b-w970258574',from:[380,-441],lift:68,aim:48,fov:52,hint:'寻找西北角两面都能看风景的高楼。'},
   {point:[65.1,-65.35],name:'智慧之星',from:[71,-70],lift:2.8,aim:3.2,hint:'路口的三个伙伴，各向一方。'},
