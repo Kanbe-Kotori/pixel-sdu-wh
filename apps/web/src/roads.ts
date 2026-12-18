@@ -66,7 +66,8 @@ export function createRoads(scene:CampusScene,seasonal:SeasonChange[],skip?:stri
       return parts;
     }
     const unmarked=profile?.concreteSections?.includes(s.index);
-    const finish=unmarked || profile?.concrete ? concrete : width<4 ? path : asphalt;
+    const finish=unmarked || profile?.surface==='concrete' ? concrete :
+      width<4 && profile?.surface!=='asphalt' ? path : asphalt;
     for (const poly of pieces(s.roadbed,roadCuts)) paint(poly,roadRise,finish);
     for (const sign of [-1,1]) {
       const edge=streetEdge(s,sign),level=walkRise(s,sign);

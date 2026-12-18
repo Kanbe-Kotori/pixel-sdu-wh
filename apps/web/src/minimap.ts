@@ -1,10 +1,13 @@
+import {courtSurface} from '../../../packages/contracts/ground';
+import {roadWidth} from '../../../packages/contracts/roads';
 import type { CampusScene, Point } from '../../../packages/contracts/scene';
 
-export function campusPlan(scene: CampusScene,width: number,height: number,margin: number, focus=scene.boundary) {
+export function campusPlan(scene: CampusScene,width: number,height: number,margin: number, focus=scene.boundary,resolution=1) {
   const background = document.createElement('canvas');
-  background.width = width;
-  background.height = height;
+  background.width = width*resolution;
+  background.height = height*resolution;
   const ctx = background.getContext('2d')!;
+  ctx.scale(resolution,resolution);
   const xs = focus.map(([x]) => x), ys = focus.map(([, y]) => y);
   const west = Math.min(...xs), east = Math.max(...xs);
   const south = Math.min(...ys), north = Math.max(...ys);
@@ -17,37 +20,95 @@ export function campusPlan(scene: CampusScene,width: number,height: number,margi
     ctx.moveTo(...at(points[0]));
     for (const point of points.slice(1)) ctx.lineTo(...at(point));
   }
-  ctx.fillStyle = '#e8ecdb';
+  const detail=width>300;
+  ctx.fillStyle = detail?'#e7eee7':'#e8ecdb';
   ctx.fillRect(0, 0, width, height);
+  if(detail) {
+    ctx.fillStyle='#ccdacf';
+    for(let x=0;x<width;x+=12) for(let y=0;y<height;y+=12) ctx.fillRect(x,y,.8,.8);
+  }
   ctx.beginPath();
   trace(scene.boundary);
   ctx.closePath();
-  ctx.fillStyle = '#b7cd9a';
+  if(detail) {
+    ctx.strokeStyle='#a1bcae';ctx.lineWidth=2.6;ctx.stroke();
+    ctx.strokeStyle='#fafaf1';ctx.lineWidth=1.7;ctx.stroke();
+  }
+  ctx.fillStyle = detail?'#d5e6c8':'#b7cd9a';
   ctx.fill();
   ctx.save();
   ctx.clip();
-  ctx.fillStyle = '#80afaf';
+  if(detail) {
+    const fill=(outline:Point[],color:string)=>{
+      ctx.beginPath();trace(outline);ctx.closePath();ctx.fillStyle=color;ctx.fill();
+    };
+    for(const a of scene.streets?.surfaces ?? []) {
+      fill(a.outline,['planting','turf','mulch','dormant'].includes(a.material)?'#b6d3a4':'#eae6d6');
+    }
+    for(const t of scene.site?.terraces ?? []) fill(t.outline,t.paving==='turf'?'#aad099':'#ede7da');
+    for(const ground of scene.sportsGrounds ?? []) if(!ground.buildingId) {
+      fill(courtSurface(ground).outline,ground.kind==='track'?'#d89779':
+        ground.kind==='football'?'#91bf82':ground.kind==='surface'?'#b6d5c6':'#91b7ad');
+      ctx.strokeStyle='#fff9ed';ctx.lineWidth=.45;ctx.stroke();
+    }
+  }
+  ctx.fillStyle = detail?'#83c7dc':'#80afaf';
   for (const land of scene.land) if (land.kind === 'water') for (const polygon of land.polygons) {
     ctx.beginPath();
     for (const ring of polygon) { trace(ring); ctx.closePath(); }
+    if(detail) { ctx.lineWidth=1.9;ctx.strokeStyle='#f8f7e8';ctx.stroke(); }
     ctx.fill('evenodd');
   }
-  ctx.strokeStyle = '#789077';
-  ctx.lineWidth = width>300 ? 1.2 : .7;
-  ctx.beginPath();
-  scene.roads.forEach(({ points }) => trace(points));
-  ctx.stroke();
-  ctx.fillStyle = '#55715f';
+  ctx.lineJoin='round';
+  ctx.lineCap='round';
+  for(const pass of detail?[0,1]:[1]) for(const road of scene.roads) {
+    const meters=scene.streets?.roads[road.id]?.width ?? roadWidth(road.kind);
+    ctx.beginPath();
+    ctx.strokeStyle=detail ? (!pass?'#c7cdbc':meters>=4?'#fffdf5':'#f4f6e8') : '#789077';
+    ctx.lineWidth=detail ? Math.max(.8,meters*scale)+(pass?0:.8) : .7;
+    trace(road.points);
+    ctx.stroke();
+  }
+  ctx.fillStyle = detail?'#899f99':'#55715f';
+  ctx.strokeStyle='#607d78';ctx.lineWidth=.45;
   for (const building of scene.buildings.filter((item) => item.campus && item.status !== 'demolished')) {
     for (const polygon of building.polygons) {
       ctx.beginPath();
       for (const ring of polygon) { trace(ring); ctx.closePath(); }
+      if(detail) {
+        ctx.save();ctx.translate(0,1);
+        ctx.strokeStyle='#53736966';ctx.lineWidth=1.4;ctx.stroke();ctx.restore();
+      }
       ctx.fill('evenodd');
+      if(detail) ctx.stroke();
     }
   }
   ctx.restore();
 
   return {background,at};
+}
+
+export function drawWalkRoute(ctx:CanvasRenderingContext2D,at:(p:Point)=>Point,route:Point[],size=4) {
+  ctx.save();
+  ctx.beginPath();
+  route.forEach((p,i)=>i ? ctx.lineTo(...at(p)) : ctx.moveTo(...at(p)));
+  ctx.lineJoin='round';
+  ctx.strokeStyle='#fff6de';
+  ctx.lineWidth=size+2;
+  ctx.stroke();
+  ctx.strokeStyle='#126e76';
+  ctx.lineWidth=size;
+  ctx.stroke();
+  for(const i of [0,route.length-1]) {
+    ctx.beginPath();
+    ctx.arc(...at(route[i]),size*1.55,0,Math.PI*2);
+    ctx.fillStyle=i===0?'#126e76':'#bd5124';
+    ctx.fill();
+    ctx.strokeStyle='#fff6de';
+    ctx.lineWidth=2;
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 export function makeMinimap(canvas: HTMLCanvasElement,scene: CampusScene) {
@@ -57,13 +118,16 @@ export function makeMinimap(canvas: HTMLCanvasElement,scene: CampusScene) {
   let lastPosition: Point | undefined;
   let lastDrone: Point | undefined;
   let lastGate: number | undefined;
-  return (position?: Point, drone?: Point, course?: Point[], gate?: number) => {
-    if (position===lastPosition && drone?.[0]===lastDrone?.[0] && drone?.[1]===lastDrone?.[1] && gate===lastGate && position) return;
+  let lastPath:Point[]|undefined;
+  return (position?: Point, drone?: Point, course?: Point[], gate?: number, path?:Point[]) => {
+    if (lastPath===path && position===lastPosition && drone?.[0]===lastDrone?.[0] && drone?.[1]===lastDrone?.[1] && gate===lastGate && position) return;
+    lastPath=path;
     lastPosition = position;
     lastDrone = drone;
     lastGate = gate;
     context.drawImage(background, 0, 0);
     if (course && gate!==undefined) drawFlightRoute(context,at,course,gate);
+    if(path && gate===undefined) drawWalkRoute(context,at,path,2.4);
     if (!position) return;
     const [x, y] = at(position);
     context.beginPath();

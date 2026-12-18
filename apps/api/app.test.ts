@@ -56,6 +56,48 @@ test('beta flight rankings and accounts persist across database reopen', async (
   }
 });
 
+test('beta friends can send one-time places but cannot share live positions or ordinary private messages',async t=>{
+  const db=await pgliteDatabase();
+  const app=createApp(db,{
+    scene:{schema:1} as CampusScene,photoRoot:'',buildingChecksFile:'',
+    origin:'http://localhost:5173',secret:'test-place-session-secret-for-fixture',
+    secureCookies:false,campusDomains:[],beta:true,async deliver() {},
+  });
+  t.after(()=>app.close());
+  async function register(name:string) {
+    const response=await app.inject({method:'POST',url:'/api/auth/register',
+      payload:{displayName:name,email:name+'@example.test',password:'TestPass8'}});
+    assert.equal(response.statusCode,200,response.body);
+    const cookie=response.cookies[0].name+'='+response.cookies[0].value;
+    return {
+      id:response.json().user.id as string,
+      post:async(path:string,payload:object)=>(await app.inject({method:'POST',url:'/api/community/'+path,headers:{cookie},payload})).statusCode,
+      get:async(path:string)=>(await app.inject({method:'GET',url:'/api/community/'+path,headers:{cookie}})).json(),
+    };
+  }
+  const a=await register('garden'),b=await register('lake');
+  const place={view:'-114,-184.96,21.33,-0.63,0.28',meetAt:'2026-12-19T15:30'};
+  const item={peer:b.id,text:'天桥见',place};
+  assert.equal(await a.post('messages',item),403);
+  assert.equal(await a.post('contacts/'+b.id,{action:'request'}),200);
+  assert.equal(await b.post('contacts/'+a.id,{action:'accept'}),200);
+  assert.equal(await a.post('contacts/'+b.id,{action:'share'}),403);
+  assert.equal(await a.post('messages',{peer:b.id,text:'private'}),403);
+  assert.equal(await a.post('messages',{text:'public',place}),400);
+  assert.equal(await a.post('messages',{...item,place:{view:'https://example.invalid'}}),400);
+  assert.equal(await a.post('messages',{...item,place:{...place,meetAt:'2026-02-30T19:00'}}),400);
+  assert.equal(await a.post('messages',item),201);
+  assert.equal((await b.get('contacts')).contacts[0].unreadPlace,true);
+  assert.equal((await b.get('messages')).messages.length,0);
+  const received=(await b.get('messages?peer='+a.id)).messages;
+  assert.equal(received.length,1);
+  assert.deepEqual(received[0].place,place);
+  assert.equal(received[0].text,item.text);
+  assert.equal((await b.get('contacts')).contacts[0].unreadPlace,false);
+  await b.post('contacts/'+a.id,{action:'block'});
+  assert.equal(await a.post('messages',item),403);
+});
+
 test('deployment initializes several staff accounts and revokes sessions when an account changes role', async (context) => {
   const db = await pgliteDatabase();
   const app = Fastify();

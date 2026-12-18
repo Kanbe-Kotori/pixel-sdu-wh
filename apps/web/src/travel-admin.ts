@@ -1,4 +1,4 @@
-import {travelKey, type Building, type Landmark, type Point, type TravelConfig, type TravelTarget} from '../../../packages/contracts/scene';
+import {maxTravelPoints, travelKey, type Building, type Landmark, type Point, type TravelConfig, type TravelTarget} from '../../../packages/contracts/scene';
 
 export async function fetchTravel(): Promise<TravelConfig> {
   const response = await fetch('/api/travel');
@@ -31,7 +31,7 @@ export class TravelAdmin {
     const actions = document.createElement('div');
     actions.className = 'travel-actions';
     actions.append(this.button('在地图上添加地点', () => {
-      if (this.draft.length >= 40) return this.message('最多可设置 40 个地点。');
+      if (this.draft.length >= maxTravelPoints) return this.message(`最多可设置 ${maxTravelPoints} 个地点。`);
       this.editing = null;
       this.marker(null);
       this.beginPick('target');

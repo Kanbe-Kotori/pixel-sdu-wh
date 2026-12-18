@@ -20,6 +20,37 @@ function counterclockwise(points:Point[]) {
   return area<0 ? [...points].reverse() : points;
 }
 
+function subtract(parts:Point[][],points:Point[]) {
+  const cutter=counterclockwise(points),extent=bounds(cutter);
+  return parts.flatMap(part=>overlaps(bounds(part),extent) ? outside(part,cutter) : [part]);
+}
+
+// Broad paving often continues beneath a small inset. Within a centimetre the
+// depth buffer can alternate between them, especially from the overview camera.
+// Use the same upper face (first on ties) as groundFinishes. Road and slab
+// cutouts apply equally to both faces and are handled by the painter afterwards.
+export function insetPaving(surfaces:Surface[]) {
+  const layers=surfaces.filter(s=>s.material!=='asphalt' && !s.hedgeHeight)
+    .map(surface=>({surface,box:bounds(surface.outline)}))
+    .sort((a,b)=>b.surface.rise-a.surface.rise);
+  const exposed=new Map<Surface,Point[][]>();
+  for (const [i,{surface,box}] of layers.entries()) {
+    let parts:Point[][]|undefined;
+    for (let j=i-1;j>=0;j--) {
+      const above=layers[j];
+      if (above.surface.rise-surface.rise>.01+Number.EPSILON) break;
+      if (!overlaps(box,above.box)) continue;
+      parts ??= faces(surface.outline);
+      for (const face of faces(above.surface.outline)) {
+        parts=subtract(parts,face);
+      }
+      if (!parts.length) break;
+    }
+    if (parts) exposed.set(surface,parts);
+  }
+  return exposed;
+}
+
 // An asphalt court may enclose a planting island or continue beneath an open
 // gallery. Keep those openings in the court surface when cutting its footprint.
 export function asphaltAprons(scene:CampusScene) {
@@ -31,8 +62,7 @@ export function asphaltAprons(scene:CampusScene) {
     const extent=bounds(apron.outline);
     let parts=faces(apron.outline);
     const cut=(points:Point[])=>{
-      const cutter=counterclockwise(points),box=bounds(cutter);
-      parts=parts.flatMap(part=>overlaps(bounds(part),box) ? outside(part,cutter) : [part]);
+      parts=subtract(parts,points);
     };
     for (const surface of surfaces) {
       if (surface.material==='asphalt' || surface.rise+(surface.hedgeHeight ?? 0)<apron.rise ||

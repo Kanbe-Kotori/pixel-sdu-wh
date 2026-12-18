@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS campus_messages (
     CHECK (recipient_id IS NULL OR sender_id <> recipient_id)
 );
 
+ALTER TABLE campus_messages ADD COLUMN IF NOT EXISTS place jsonb;
 CREATE INDEX IF NOT EXISTS campus_messages_public ON campus_messages (id) WHERE recipient_id IS NULL;
 CREATE INDEX IF NOT EXISTS campus_messages_sender ON campus_messages (sender_id,created_at);
 CREATE INDEX IF NOT EXISTS campus_messages_inbox ON campus_messages (recipient_id,sender_id,id);

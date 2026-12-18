@@ -34,7 +34,7 @@ export class CampusRoom {
   private probeAt = 0;
   private frame = 0;
 
-  constructor(private readonly view: CampusMap, scene: CampusScene, private readonly revision: number) {
+  constructor(private readonly view: CampusMap, scene: CampusScene, private readonly revision: number,private arrival?:string) {
     this.height = createWalkElevation(scene);
     view.addRemoteAvatars(this.group);
     this.hidden.parentElement!.hidden = false;
@@ -77,11 +77,13 @@ export class CampusRoom {
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     url.searchParams.set('revision',String(this.revision));
     url.searchParams.set('guest',this.guest);
+    if(this.arrival) url.searchParams.set('view',this.arrival);
     const socket = this.socket = new WebSocket(url);
     socket.addEventListener('message',(event: MessageEvent<string>) => {
       if (socket !== this.socket) return;
       const update = JSON.parse(event.data) as RoomEvent;
       if (update.type === 'joined') {
+        this.arrival=undefined;
         this.retryCount = 0;
         this.room = update.room;
         if (update.restored) this.view.restoreMotion(update.restored);

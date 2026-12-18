@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { createWalkable, travelTargets } from '../../packages/contracts/navigation.ts';
-import { travelKey, type Point, type TravelPoint, type TravelConfig, type TravelTarget } from '../../packages/contracts/scene.ts';
+import { maxTravelPoints, travelKey, type Point, type TravelPoint, type TravelConfig, type TravelTarget } from '../../packages/contracts/scene.ts';
 import type { PublishedScene } from '../../packages/contracts/publication.ts';
 import { ApiError, audit, body, type User } from './auth.ts';
 import type { CampusDatabase, Queryable } from './db.ts';
@@ -22,7 +22,7 @@ export function registerTravel(
     if (user.role !== 'admin') throw new ApiError(403, '只有管理员可以设置传送点。');
     const { revision, points } = body(request);
     if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0 ||
-        !Array.isArray(points) || points.length > 40) throw new ApiError(400, '地点配置无效。');
+        !Array.isArray(points) || points.length > maxTravelPoints) throw new ApiError(400, '地点配置无效。');
 
     return db.transaction(async (connection) => {
       const {scene} = await current(connection);

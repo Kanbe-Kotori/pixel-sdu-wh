@@ -13,6 +13,7 @@ export function drawFacadeEquipment(mesh:MeshBuilder, a:Point, b:Point, base:num
   function box(l:number,r:number,lo:number,hi:number,back:number,front:number,tone=metal) {
     mesh.quad(at(l,lo,front),at(r,lo,front),at(r,hi,front),at(l,hi,front),tone);
     mesh.quad(at(l,hi,back),at(r,hi,back),at(r,hi,front),at(l,hi,front),tone.clone().multiplyScalar(1.1));
+    mesh.quad(at(l,lo,back),at(r,lo,back),at(r,lo,front),at(l,lo,front),shade);
     for (const end of [l,r]) mesh.quad(at(end,lo,back),at(end,lo,front),at(end,hi,front),at(end,hi,back),tone.clone().multiplyScalar(.78));
   }
   function disk(u:number,z:number,r:number,depth:number,tone:typeof metal) {
@@ -20,33 +21,48 @@ export function drawFacadeEquipment(mesh:MeshBuilder, a:Point, b:Point, base:num
     for(let i=1;i<7;i++) mesh.triangle(rim(0),rim(i),rim(i+1),tone);
   }
   const crossesDoor=(u:number,lo:number,hi:number) => openings.some(o => u+.5>o.left*length && u-.5<o.right*length && lo<o.high && hi>o.low);
-  const floors=volume.floors ?? 1, bays=spec.bays ?? 0, pitch=(top-base)/floors;
+  const floors=spec.levels ?? volume.floors ?? 1, bays=spec.bays ?? 0, pitch=(top-base)/floors;
   const columns=Math.max(2,Math.round(length/(volume.spacing ?? 3.8)));
-  for(let col=0;col<bays;col++) {
-    const fraction=(col+.5)/bays;
-    for(let row=0;row<floors;row++) {
-      const lo=base+(row+(volume.facade==='ribbon' ? .12 : .27))*pitch, hi=lo+(spec.twin ? 1.32 : .68);
-      let position=Math.max(1,Math.min(columns-1,Math.round(fraction*columns)))/columns;
-      if(facade) {
-        position=fraction;
-        const reversed=closeTo(a,facade.edge[0])>.02;
-        const f=reversed ? 1-fraction : fraction;
-        const level=(lo+.32-base)/(top-base);
-        const band=facade.bands.find(k=>f>=k.from && f<=k.to && level>=k.bottom && level<=k.top && (k.gap ?? 0)>.10);
-        if(band) {
-          const step=(band.to-band.from)/(band.bays ?? 1);
-          const pier=band.from+Math.round((f-band.from)/step)*step;
-          position=reversed ? 1-pier : pier;
+  const reversed=facade && closeTo(a,facade.edge[0])>.02;
+  // Align each stack with a window division. On repeated bands the sill
+  // belongs to the current storey, including on reversed polygon edges.
+  for(let row=spec.skipFloors ?? 0;row<floors;row++) {
+    const occupied:number[]=[];
+    for(let col=0;col<bays;col++) {
+      const fraction=(col+.5)/bays;
+      const f=reversed ? 1-fraction : fraction;
+      let position=columns>bays ? Math.max(1,Math.min(columns-1,Math.round(f*columns)))/columns : f;
+      let sill=base+(row+.23)*pitch;
+      for(const band of facade?.bands ?? []) {
+        if(f<band.from || f>band.to) continue;
+        const repeat=band.step ?? 0;
+        const index=repeat ? Math.round(((row+.45)/floors-(band.bottom+band.top)/2)/repeat) : 0;
+        if(index<0 || index>=(band.rows ?? 1)) continue;
+        const level=((band.top+band.bottom)/2+repeat*index)*floors;
+        if(level<row || level>row+1) continue;
+        if((band.bays ?? 1)>bays) {
+          const step=(band.to-band.from)/band.bays!;
+          position=band.from+Math.round((f-band.from)/step)*step;
         }
+        sill=base+(band.bottom+repeat*index)*(top-base);
+        break;
       }
-      const u=length*position;
-      const point:Point=[a[0]+u*dx+dy*.52,a[1]+u*dy-dx*.52];
-      if (crossesDoor(u,lo,hi) || lo-.09<floorAt(point)+.24) continue;
-      box(u-.51,u+.51,lo-.09,lo,.02,.52,shade);
-      box(u-.43,u+.43,lo,hi,.1,.48,shell);
-      for(const z of spec.twin ? [lo+.35,hi-.35] : [lo+.34]) {
-        disk(u-.065,z,.264,.493,fan);
-        disk(u-.065,z,.095,.50,metal);
+      const center=length*(reversed ? 1-position : position);
+      const height=spec.twin ? 1.32 : .60;
+      const lo=spec.twin ? base+(row+.20)*pitch : Math.max(base+.09,sill-height-.07);
+      const hi=lo+height;
+      for(const offset of spec.paired ? [-.49,.49] : [0]) {
+        const u=center+offset;
+        if(u<.53 || u>length-.53 || occupied.some(v=>Math.abs(v-u)<.94)) continue;
+        const point:Point=[a[0]+u*dx+dy*.52,a[1]+u*dy-dx*.52];
+        if(crossesDoor(u,lo-.09,hi) || lo-.09<floorAt(point)+.24) continue;
+        occupied.push(u);
+        box(u-.46,u+.46,lo-.08,lo,0,.49,shade);
+        box(u-.42,u+.42,lo,hi,.025,.45,shell);
+        for(const z of spec.twin ? [lo+.34,hi-.34] : [lo+.30]) {
+          disk(u-.065,z,.246,.459,fan);
+          disk(u-.065,z,.077,.465,metal);
+        }
       }
     }
   }

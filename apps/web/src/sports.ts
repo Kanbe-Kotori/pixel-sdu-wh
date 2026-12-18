@@ -9,7 +9,7 @@ const palette: Record<SportGround['tone'],string> = {
   turquoise:'#659591', rust:'#ad6956', grass:'#688e54', hard:'#aea492', sand:'#c9b48e', blue:'#527dab', sage:'#89977b',
 };
 const white = color(0xeee7cb);
-const trackLanes = 6;
+const trackLanes = 8;
 const laneWidth = 1.22;
 const trackEdge = 2.1;
 
@@ -160,9 +160,16 @@ function drawEquipment(mesh:MeshBuilder, terrain:Terrain, ground:SportGround, pr
 }
 
 export function drawSportsGrounds(mesh: MeshBuilder, scene: CampusScene) {
-  const paint = groundPainter(mesh,scene.terrain);
+  const terrainPaint = groundPainter(mesh,scene.terrain);
+  const decks=new Map(scene.site?.terraces.map(t=>[t.id,t.height]));
   for (const ground of scene.sportsGrounds ?? []) {
     if (ground.buildingId) continue;
+    // Fixed decks carry the apron, painted lines and nets together over the DEM.
+    const level=ground.terraceId && decks.get(ground.terraceId);
+    const terrain:Terrain=typeof level==='number'
+      ? {size:[2,2],bounds:scene.terrain.bounds,heights:Array(4).fill(level-.91)}
+      : scene.terrain;
+    const paint=terrain===scene.terrain ? terrainPaint : groundPainter(mesh,terrain);
     const {rise:raise,outline}=courtSurface(ground);
     const tint = color(0).set(palette[ground.tone]);
     const [,,w,h] = ground.plan;
@@ -184,14 +191,37 @@ export function drawSportsGrounds(mesh: MeshBuilder, scene: CampusScene) {
       paint(rectangle(-key,h/2-free,key,h/2).slice(0,-1).map(project),raise+.012,keyColor);
       paint(arc(0,0,Math.min(w*.125,1.8)).slice(0,-1).map(project),raise+.012,keyColor);
     }
-    const width = ground.kind === 'football' ? .33 : .20;
+    if(ground.kind==='track') {
+      // The sprint starts on the extension of the west straight, facing south.
+      const left=-w/2+trackEdge, right=left+trackLanes*laneWidth;
+      const tangent=(h-w)/2, start=tangent+19.5;
+      function stripe(x:number,y:number,X:number,Y:number) {
+        paint(rectangle(x,y,X,Y).slice(0,-1).map(project),raise+.087,white);
+      }
+      paint(rectangle(left-.28,tangent,right+.28,start+1.9).slice(0,-1).map(project),raise+.018,tint);
+      // Keep the bend markings out of the number boxes at the starting line.
+      paint(rectangle(left-.2,start-.04,right+.2,start+1.9).slice(0,-1).map(project),raise+.068,tint);
+      stripe(left,start,right,start+.11);
+      for(let i=0;i<=trackLanes;i++) {
+        const x=right-i*laneWidth;
+        stripe(x-.039,tangent,x+.039,start+1.9);
+        if(i===trackLanes) continue;
+        const u=x-laneWidth/2, v=start+.94;
+        const segments=[[-2,-4,2,-4],[-2,-4,-2,0],[-2,0,-2,4],[-2,4,2,4],[2,0,2,4],[2,-4,2,0],[-2,0,2,0]];
+        for(const part of ['12','01643','01623','5612','05623','056423','012','0123456'][i]) {
+          const [a,b,c,d]=segments[Number(part)];
+          stripe(u+a*.115-.046,v+b*.14-.046,u+c*.115+.046,v+d*.14+.046);
+        }
+      }
+    }
+    const width = ground.kind === 'football' ? .33 : ground.kind==='track' ? .105 : .20;
     for (const line of markings(ground)) {
       for (let i=1;i<line.length;i++) {
         const polygon = stroke(project(line[i-1]),project(line[i]),width);
         if (polygon.length) paint(polygon,raise+.055,white);
       }
     }
-    if (ground.equipment) drawEquipment(mesh,scene.terrain,ground,project);
+    if (ground.equipment) drawEquipment(mesh,terrain,ground,project);
   }
 }
 

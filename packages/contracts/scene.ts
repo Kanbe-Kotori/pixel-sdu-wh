@@ -3,6 +3,8 @@ import type {EntranceSpec} from './entrances.ts';
 
 export type Point = [east: number, north: number];
 export type Polygon = Point[][];
+export const maxTravelPoints=80;
+export const isDormName=(name:string|undefined)=>/^学\d+$/.test(name ?? '');
 export type TravelTarget = {buildingId:string;landmarkId?:never} | {landmarkId:string;buildingId?:never};
 export type TravelPoint = TravelTarget & {arrival:Point};
 export type TravelConfig = { revision: number; points: TravelPoint[] };
@@ -150,7 +152,8 @@ export interface StreetDetails {
     sidewalkWidths?: Record<number, number>;
     /** Unmarked concrete stretches, indexed by the endpoint in the road polyline. */
     concreteSections?: number[];
-    concrete?: boolean;
+    /** Override the width-based finish without changing the walkable cross-section. */
+    surface?: 'asphalt' | 'concrete';
     dashed?: boolean;
     edges?: StreetEdge[];
   }>;
@@ -185,6 +188,7 @@ export interface CampusScene {
     bounds: [west: number, south: number, east: number, north: number];
     size: [columns: number, rows: number];
     rows: string[];
+    patches?: {cover:'wood'|'lawn'; outline:Point[]}[];
   };
   buildings: Building[];
   roads: Road[];
@@ -202,7 +206,7 @@ export interface CampusScene {
     stairs: SiteStairs[];
     ramps?: SiteRamp[];
     walkways?: SiteWalkway[];
-    railings?: {points: Point[]; floor?: number; endFloor?: number; floors?: number[]; courtScreen?: boolean; timber?:string; pickets?:string; capColor?:string; bedRise?: number}[];
+    railings?: {points: Point[]; floor?: number; endFloor?: number; floors?: number[]; courtScreen?: boolean; wallHeight?:number; lettering?:string; timber?:string; pickets?:string; capColor?:string; bedRise?: number}[];
     stonePaths?: {points: Point[]; spacing: number; width: number; shape?: 'round' | 'paired' | 'paired-round'}[];
     waterPlants?: {lakeId: string; center: Point; size: Point}[];
     swanHouse?: {lakeId:string; at:Point; bearing:number; swans:SwanRoute[]};

@@ -21,6 +21,9 @@ __pycache__/
 *.[pP][nN][gG]
 !/apps/web/src/media/sdu-sign.png
 !/apps/web/src/media/naiwa.png
+!/apps/web/src/media/venue-code.png
+!/apps/web/src/media/campus-sentinel.png
+!/apps/web/src/media/campus-z17.jpg
 *.[wW][eE][bB][pP]
 *.[hH][eE][iI][cC]
 *.[hH][eE][iI][fF]

@@ -1,13 +1,11 @@
-import type { BuildingEntrance } from '../../../packages/contracts/entrances';
-import type { Building,CampusScene,Landmark,TravelPoint } from '../../../packages/contracts/scene';
+import type { CampusScene,TravelPoint,Point } from '../../../packages/contracts/scene';
 import type { CampusMap } from './map';
 import { bindTravelMap,travelMapHelp } from './travel-map';
-import { renderPlaceActions } from './place-actions';
 
 const element=<T extends HTMLElement = HTMLElement>(id:string) => document.getElementById(id) as T;
 const focusMap=()=>document.querySelector<HTMLCanvasElement>('#map-canvas canvas')?.focus({preventScroll:true});
 
-export function bindVisitControls(view: CampusMap,scene: CampusScene,destinations: () => TravelPoint[],teleport: (point: TravelPoint) => boolean) {
+export function bindVisitControls(view: CampusMap,scene: CampusScene,destinations: () => TravelPoint[],route:()=>Point[]|undefined,teleport: (point: TravelPoint) => boolean) {
   const board=element<HTMLDialogElement>('campus-map-dialog');
   const boardStatus=element('campus-map-status');
   const interaction=element('place-interaction');
@@ -26,6 +24,7 @@ export function bindVisitControls(view: CampusMap,scene: CampusScene,destination
     choice=(index+choices.length)%choices.length;
     choices.forEach((item,i)=>item.toggleAttribute('data-current',i===choice));
     choices[choice].focus({preventScroll:true});
+    choices[choice].scrollIntoView({block:'nearest'});
   }
 
   function closeInteraction(refocus = true) {
@@ -35,26 +34,19 @@ export function bindVisitControls(view: CampusMap,scene: CampusScene,destination
     if (refocus) focusMap();
   }
 
-  function openInteraction(place: Building|Landmark, name: string, note: string, entrance?: BuildingEntrance, perform = false) {
+  function openInteraction(name:string, note:string, render:(list:HTMLElement,result:HTMLElement)=>void) {
     element('place-interaction-title').textContent=name;
     const result=element('place-interaction-result');
-    renderPlaceActions(choiceList,place,result);
+    result.hidden=true;
+    choiceList.replaceChildren();
+    render(choiceList,result);
     choices=Array.from(choiceList.querySelectorAll('a, button'));
-    const primary=choices[0];
-    if (perform && primary instanceof HTMLAnchorElement) {
-      primary.click();
-      closeInteraction();
-      return;
-    }
     const details=element('place-interaction-note');
-    details.hidden=!!choices.length;
-    details.textContent=entrance ? [entrance.label,entrance.estimated ? '入口位置待核对' : '',note].filter(Boolean).join(' · ') : note;
-    if (perform && primary) {
-      primary.click();
-      choices=[];
-    }
+    details.hidden=!note;
+    details.textContent=note;
     choiceList.hidden=!choices.length;
-    element('place-interaction-help').textContent=choices.length ? '↑ ↓ 选择 · Enter / F 使用 · Esc 退出' : 'Esc 退出';
+    element('place-interaction-help').textContent=matchMedia('(pointer:coarse)').matches
+      ? '点选操作 · 点空白处退出' : '↑ ↓ 选择 · Enter / F 使用 · Esc 退出';
     interaction.hidden=false;
     view.setMovementLock('interaction',true);
     if (choices.length) choose(0);
@@ -72,9 +64,11 @@ export function bindVisitControls(view: CampusMap,scene: CampusScene,destination
     closeInteraction(false);
     const points=destinations();
     boardStatus.textContent=points.length ? travelMapHelp : '目前没有可传送的地点。';
-    paintBoard(view.position,points);
     view.setMovementLock('map',true);
     board.showModal();
+    // The CSS pixel width is only available once the dialog participates in layout.
+    paintBoard(view.position,points,route());
+    board.scrollTop=0;
     boardActive=true;
   }
 
@@ -141,6 +135,7 @@ export function bindVisitControls(view: CampusMap,scene: CampusScene,destination
 
   closeChoice.addEventListener('click',()=>closeInteraction());
   document.addEventListener('pointerdown',(event)=>{
+    if (event.target instanceof Element && event.target.closest('dialog')) return;
     if (!interaction.hidden && event.target instanceof Node && !interaction.contains(event.target)) closeInteraction(false);
   });
   choiceList.addEventListener('focusin',(event)=>{
@@ -148,14 +143,14 @@ export function bindVisitControls(view: CampusMap,scene: CampusScene,destination
     if (index>=0 && index!==choice) choose(index);
   });
   document.addEventListener('keydown',(event)=>{
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.metaKey || event.ctrlKey || event.altKey || (document.querySelector('dialog[open]') && !board.open)) return;
     const key=event.key.toLowerCase();
     if (key==='m' && !event.repeat && !(event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) {
       event.preventDefault();
       toggleMap();
       return;
     }
-    if (!interaction.hidden) {
+    if (!interaction.hidden && !board.open) {
       const selectedKeys=['arrowup','arrowdown','arrowleft','arrowright','escape','enter','f','w','a','s','d'];
       if (!selectedKeys.includes(key)) return;
       event.preventDefault();

@@ -133,6 +133,11 @@ kbd { flex: none; padding: 1px 5px; border: 1px solid #d5d9c9; border-radius: 4p
   border: 1px solid transparent; border-bottom-color: #e5e3d6; border-radius: 4px; padding: 9px 5px; min-height: 55px;
 }
 .place:hover, .place[aria-current=true] { background: #eeeee0; border-color: #d8ddcc; }
+.place-group { margin:5px 0; }
+.place-group summary { cursor:pointer; padding:10px; font-size:14px; font-weight:650; background:#e7ecdf; border-radius:5px; }
+.place-group summary span { float:right; color:#546b5b; font-size:12px; }
+.place-group[open] summary { color:#fffbea; background:#285748; }
+.place-group[open] summary span { color:inherit; }
 .place-row { display: flex; align-items: center; gap: 5px; }
 .place-row .place { flex: 1; min-width: 0; }
 .teleport:hover, .menu-panel button:hover, .social-panel button:hover { background: #d8e4ce; }
@@ -314,7 +319,8 @@ kbd { flex: none; padding: 1px 5px; border: 1px solid #d5d9c9; border-radius: 4p
 .flight-course-picker input[type="radio"] { width:16px; height:16px; padding:0; margin:0; accent-color:#2b5746; }
 .flight-course-picker small { grid-column:2; color:#40564a; line-height:1.35; }
 .flight-course-dialog canvas { display:block; width:100%; height:auto; border:1px solid #c2ceb7; border-radius:4px; }
-.flight-course-dialog form { display:flex; justify-content:flex-end; }
+#flight-course-dialog form { display:grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap:12px; }
+#flight-course-dialog form button { width:100%; min-height:46px; font-size:15px; font-weight:600; padding:8px 4px; }
 #flight-course-start { background:#2b5746; color:#fffaf1; }
 .flight-result-dialog { width:min(460px,calc(100vw - 22px)); }
 .flight-result-dialog h2 { margin:0; font-size:18px; }
@@ -358,12 +364,14 @@ kbd { flex: none; padding: 1px 5px; border: 1px solid #d5d9c9; border-radius: 4p
   padding: 3px 12px; background: #233b31; color: #e8eedf; font-size: 11px;
 }
 .operation-bar kbd { padding: 0 3px; }
-.operation-guide { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; }
-#campus-map-open {
+.operation-shortcuts { display:flex; gap:5px; flex:none }
+.operation-guide { display:flex; align-items:center; gap:8px; flex:none; max-width:76% }
+.operation-hints { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; min-width:0 }
+#campus-map-open,#keys-open,#share-view {
   flex: none; padding: 3px 6px; border: 1px solid #8ba093; border-radius: 4px;
   color: #f4f0e3; background: #395549; font: inherit;
 }
-.operation-bar .credit { background: transparent; color: #e0e8da; padding: 0; }
+.operation-bar .credit { margin-left:auto; text-align:right; flex:0 1 37%; background: transparent; color: #e0e8da; padding: 0; }
 .touch-help { display: none; }
 .social { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: max-content; max-width: 65%; }
 .social-bar {
@@ -398,10 +406,13 @@ kbd { flex: none; padding: 1px 5px; border: 1px solid #d5d9c9; border-radius: 4p
   border-radius: 7px; color: #25382d; background: var(--paper); box-shadow: 0 10px 34px #14291c5c;
 }
 .contribution-dialog::backdrop { background: #20392a80; }
-.campus-map-dialog { width:min(960px,calc(100vw - 22px)); }
+.campus-map-dialog { width:min(960px,calc(100vw - 22px)); max-height:94dvh; padding:14px; }
+.campus-map-dialog .campus-map-heading { position:sticky; top:-14px; z-index:3; padding:6px 0; background:var(--paper) }
+.campus-map-dialog .campus-map-heading h2 { font-size:18px }
+.campus-map-dialog #campus-map-status { font-size:13px; line-height:1.45; text-align:center; }
 .campus-map-heading { display:flex; justify-content:space-between; align-items:center; margin-bottom:9px; }
 .campus-map-heading h2, .campus-map-heading form { margin:0; padding:0; }
-.campus-map-viewport { position:relative; overflow:hidden; width:min(100%,96dvh); margin:auto; border-radius:4px; }
+.campus-map-viewport { position:relative; overflow:hidden; width:min(100%,max(215px,calc(120dvh - 184px))); margin:auto; border-radius:4px; }
 #campus-map-canvas { display:block; width:100%; height:auto; cursor:grab; touch-action:none; }
 #campus-map-canvas:active { cursor:grabbing; }
 #campus-map-destinations { position:absolute; inset:0; pointer-events:none; }
@@ -417,8 +428,16 @@ kbd { flex: none; padding: 1px 5px; border: 1px solid #d5d9c9; border-radius: 4p
 }
 .campus-map-marker[data-flipped] span { left:auto; right:calc(100% + 4px); }
 .campus-map-zoom { position:absolute; right:8px; bottom:8px; display:flex; gap:4px; }
-#campus-map-viewport::after { content:'N ↑'; position:absolute; right:10px; top:8px; color:#365949; font-weight:650; pointer-events:none; }
-#campus-map-status { margin:9px 0 0; }
+#campus-map-viewport::after { content:'N ↑'; position:absolute; right:10px; top:8px; color:#244436; background:#fffbe8d9; border-radius:3px; padding:2px 5px; font-weight:650; pointer-events:none; }
+.campus-map-caption { display:grid; align-items:center; min-height:42px; margin-top:6px; }
+#campus-map-status { margin:0; }
+@media(max-width:600px) {
+  .campus-map-dialog { width:calc(100vw - 12px); max-width:calc(100vw - 12px); padding:10px; }
+  .campus-map-dialog .campus-map-heading { top:-10px; }
+  .campus-map-caption { min-height:88px }
+  .campus-map-viewport .campus-map-zoom { position:static; background:#eef2e7; display:grid; grid-template-columns:repeat(3,1fr); gap:6px; padding:5px }
+  #campus-map-viewport .campus-map-zoom button { width:100%; min-height:34px; font-size:14px }
+}
 .sports-dialog h2 { font-size: 18px; margin: 0 0 8px; }
 .sports-dialog canvas { display: block; width: 100%; height: auto; max-height: 54dvh; object-fit: contain; background: #dbccb2; }
 .contribution-header, .contribution-user { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
@@ -549,6 +568,8 @@ kbd { flex: none; padding: 1px 5px; border: 1px solid #d5d9c9; border-radius: 4p
   .directory-bar { padding: 4px 7px; }
   .desktop-help { display: none; }
   .touch-help { display: inline; }
+  .operation-bar .credit { flex-basis:100%; order:3 }
+  .operation-guide { flex:1; min-width:100px; max-width:100% }
   .operation-bar { flex-wrap: wrap; gap: 1px; padding: 3px 8px; }
   .flight-controls { right: 9px; }
   .flight-course-hud { top:49px; left:8px; transform:none; max-width:calc(100% - 145px); }

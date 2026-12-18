@@ -30,7 +30,11 @@ const sourceDotfiles = new Set(['.gitignore','.gitattributes','.env.example']);
 const ignoredDirectories = new Set(['node_modules','__pycache__','.git','.idea','.venv','.agents','.codex']);
 const codePaths = ['.env.example','package.json','package-lock.json','tsconfig.json','apps','packages','tools','deploy'];
 
-function isSourceFile(name) {
+// Include only the shipped images, never arbitrary local reference photos.
+const shippedImages = new Set(['naiwa.png','sdu-sign.png','venue-code.png','campus-z17.jpg','campus-sentinel.png'].map(name=>join(root,'apps','web','src','media',name)));
+function isSourceFile(path) {
+  if (shippedImages.has(path)) return true;
+  const name=basename(path);
   return name === 'Dockerfile' || sourceDotfiles.has(name) ||
     (!name.startsWith('.') && sourceTypes.has(extname(name).toLowerCase()) && name !== 'building-checks.json');
 }
@@ -48,7 +52,7 @@ async function copyPath(out, path, privateCopy = false) {
       if (sourceDotfiles.has(name)) return true;
       if (name.startsWith('.') || name === 'session-secret' || name === 'postmaster.pid') return false;
       if (privateCopy) return !path.includes(join('local','photo-modeling')) || extname(name) !== '.mjs';
-      return isSourceFile(name) && (!server || !name.endsWith('.test.ts'));
+      return isSourceFile(path) && (!server || !name.endsWith('.test.ts'));
     },
   });
 }
@@ -61,7 +65,7 @@ async function codeVersion() {
     if (item.isSymbolicLink() || ignoredDirectories.has(name)) return;
     if (item.isDirectory()) {
       for (const entry of (await readdir(path)).sort()) await include(join(path,entry));
-    } else if (item.isFile() && isSourceFile(name) && extname(name) !== '.md') {
+    } else if (item.isFile() && isSourceFile(path) && extname(name) !== '.md') {
       const contents = await readFile(path);
       hash.update(relative(root,path).split(sep).join('/') + '\0' + contents.length + '\0').update(contents);
     }

@@ -65,7 +65,7 @@ try {
     scene,
     photoRoot: join(work,'photos'),
     buildingChecksFile: join(work,'building-checks.json'),
-    localImageryRoot: join(root,'local','reference','imagery'),
+    localImageryRoot: join(root,'apps','web','src','media'),
     async deliver() { throw new Error('Email verification is disabled in local trial'); },
   });
   if (workstation && session) {

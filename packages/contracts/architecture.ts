@@ -53,6 +53,8 @@ export interface BuildingVolume {
   // An inset outline can keep the upper path clear of a ground-level entrance.
   walkableTop?: boolean | Point[];
   /** Paint continues from the tread onto the front riser of a box step. */
+  /** The first painted step owns the text across consecutive ascending treads. */
+  stairInscription?: {text:string; rows:number; width:number};
   treadPaint?: {rise:number; spans:[from:number,to:number,tint:string][]};
   // A deck can be reached from its landing while the lower route stays usable.
   elevatedDeck?: boolean;
@@ -66,7 +68,7 @@ export interface BuildingVolume {
   galleryFloor?: number;
   galleryAccess?: {point:Point; width:number};
   // Edge indices follow the volume's exterior ring, starting at zero.
-  equipment?: {edge:number; bays?:number; twin?:boolean; pipes?:number; fireEscape?:boolean}[];
+  equipment?: {edge:number; bays?:number; paired?:boolean; levels?:number; skipFloors?:number; twin?:boolean; pipes?:number; fireEscape?:boolean}[];
 }
 
 export interface BuildingModel {
@@ -80,11 +82,11 @@ export interface BuildingModel {
 
 export interface CampusFixture {
   kind: 'sit-up-bench' | 'drying-rack' | 'granite' | 'motto' | 'hang' | 'map-board' | 'display' | 'bust' | 'tablet' | 'quotation'
-    | 'glass-kiosk' | 'utility-room' | 'timber-hut' | 'figure' | 'seated-figure' | 'loop' | 'road-sign' | 'bleachers'
+    | 'glass-kiosk' | 'utility-room' | 'timber-hut' | 'figure' | 'seated-figure' | 'wisdom-star' | 'road-sign' | 'bleachers'
     | 'plaza-star' | 'plaza-compass' | 'flower-box' | 'flagpole' | 'streetlight' | 'plaza-light' | 'lantern-post' | 'bench' | 'pergola'
     | 'pavilion' | 'stand-canopy' | 'stand-bench' | 'parcel-lockers' | 'gate-pier' | 'stone-bollard' | 'steel-bollard' | 'garden-lamp' | 'notice-case' | 'stone-seat'
     | 'fitness-bars' | 'parallel-bars' | 'sorting-bins' | 'stone-book' | 'stone-disc' | 'pierced-stone' | 'silver-bud' | 'silver-ribbon'
-    | 'vending-pair' | 'cycle-rails' | 'cycle-charge-shelter' | 'loading-canopy' | 'stair-shelter' | 'louvered-screen' | 'lifebuoy' | 'vine-arch' | 'inspection-cover';
+    | 'speed-board' | 'direction-post' | 'bamboo' | 'condenser' | 'vending-pair' | 'cycle-rails' | 'cycle-charge-shelter' | 'loading-canopy' | 'stair-shelter' | 'louvered-screen' | 'lifebuoy' | 'vine-arch' | 'inspection-cover';
   at: Point;
   width: number;
   depth: number;
@@ -99,10 +101,13 @@ export interface CampusFixture {
   lanterns?: boolean;
   floodlights?: boolean;
   inscription?: string;
+  reverseInscription?: string;
+  horizontal?: boolean;
+  ink?: string;
 }
 
 export type CampusGroundDetail =
-  | {kind:'paired-slabs' | 'flagstones' | 'courtyard-tiles' | 'three-color-walk' | 'keep-clear'; points:Point[]; width:number; rise:number}
+  | {kind:'paver-medallion' | 'paired-slabs' | 'flagstones' | 'courtyard-tiles' | 'three-color-walk' | 'keep-clear'; points:Point[]; width:number; rise:number}
   | {kind:'brick-inlay'; points:Point[]; width:number; rise:number; panelSpacing?:number}
   | {kind:'drain'; points:Point[]; width:number; rise:number; floor?:number}
   | {kind:'utility-cover'; points:Point[]; width:number; rise:number; floor?:number}
@@ -126,12 +131,15 @@ export interface CampusSign {
 }
 
 export interface SportGround {
+  terraceId?: string;
   id: string;
   kind: 'surface' | 'track' | 'football' | 'practice' | 'basketball' | 'tennis' | 'badminton' | 'volleyball';
   plan: BoxPlan;
   tone: 'turquoise' | 'rust' | 'grass' | 'hard' | 'sand' | 'blue' | 'sage';
   buildingId?: string;
   shape?: 'oval';
+  /** Fenced area beyond the playing surface that also stays free of trees. */
+  treeExclusion?: Point[];
   equipment?: boolean;
   keyTone?: SportGround['tone'];
   marked?: boolean;

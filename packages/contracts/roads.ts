@@ -101,12 +101,21 @@ export function sectionsOf(scene:CampusScene) {
       widths.push(Math.max(width,adjacent?.width ?? width));
       walks.push(adjacent && adjacent.width>width ? adjacent.sidewalk : undefined);
     }
+    // At a sharp turn the inner corner can extend beyond the usual taper.
+    // In that case transition over the whole segment to avoid a folded quad.
+    function taper(adjacent:Arm,a:Point,b:Point) {
+      const length=closeTo(a,b),run=Math.min(.3*length,6);
+      const [nx,ny]=pathJoins([adjacent.other,a,b])[1];
+      const inset=Math.abs(nx*(b[0]-a[0])+ny*(b[1]-a[1]))/length;
+      if (inset*(adjacent.width/2+adjacent.sidewalk)<run)
+        push(interpolate(a,b,run/length));
+    }
     for (let j=0;j<points.length;j++) {
       if (j===points.length-1 && j>0 && last && last.width>width)
-        push(interpolate(points[j],points[j-1],Math.min(.3,6/closeTo(points[j],points[j-1]))));
+        taper(last,points[j],points[j-1]);
       push(points[j],j===0 ? first : j===points.length-1 ? last : undefined);
       if (j===0 && points.length>1 && first && first.width>width)
-        push(interpolate(points[0],points[1],Math.min(.3,6/closeTo(points[0],points[1]))));
+        taper(first,points[0],points[1]);
     }
     const joins=pathJoins(coords);
     if (first) joins[0]=pathJoins([first.other,coords[0],coords[1]])[1];

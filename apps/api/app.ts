@@ -59,7 +59,7 @@ export function createApp(db: CampusDatabase, options: AuthOptions & {
   const {current} = registerPublications(app,db,options.scene,requireUser,readBuildingChecks);
   const presence = registerPresence(app,db,options.origin,current,requireUser.optional);
   registerCommunity(app,db,requireUser,presence,{
-    publicOnly:options.beta,moderation:!options.beta || !!options.betaChatModeration,
+    beta:options.beta,moderation:!options.beta || !!options.betaChatModeration,
   });
   if (readBuildingChecks) {
     registerPeople(app,db,requireUser);

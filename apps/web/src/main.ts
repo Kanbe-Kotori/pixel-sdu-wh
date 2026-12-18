@@ -1,8 +1,10 @@
+import {packView,unpackView} from '../../../packages/contracts/shared-view';
 import {bindSeasons, setMapLoading} from './environment/controls';
 import loadScene from 'virtual:campus-scene';
 import aboutText from 'virtual:campus-about';
 import betaNotice from 'virtual:campus-beta-notice';
-import {gateForBuilding, groundHeight, travelKey, type Building, type CampusScene, type Landmark, type Point, type TravelConfig, type TravelPoint} from '../../../packages/contracts/scene';
+import {bindSatellite} from './satellite';
+import {gateForBuilding, isDormName, groundHeight, travelKey, type Building, type CampusScene, type Landmark, type Point, type TravelConfig, type TravelPoint} from '../../../packages/contracts/scene';
 import type {BuildingEntrance} from '../../../packages/contracts/entrances';
 import {travelTargets} from '../../../packages/contracts/navigation';
 import { CampusMap, type FlightEvent } from './map';
@@ -17,10 +19,14 @@ import type { SceneReviewPanel } from './scene-review';
 import type { CampusRoom } from './campus-room';
 import type { PublishedScene, SceneVersion } from '../../../packages/contracts/publication';
 import { isTravelMode,type ViewMode } from '../../../packages/contracts/movement';
-import { confuciusId,externalLink,hasPlaceActions,primaryActionLabel,renderPlaceActions } from './place-actions';
+import { createJourneys } from './journeys';
+import { bindStudyView, beihengId } from './study-view';
+import { bindExploration } from './explore';
+import { confuciusId,bindExternalLinks,externalLink,actionButton,matchesService,renderDirectory,renderPlaceActions,type Place } from './place-actions';
 import { bindVisitControls } from './visit-controls';
 import { photoPlaceKey, type PendingPhotoPlace, type PhotoPlaceRef } from '../../../packages/contracts/photo-places';
 import './style.css';
+import './journey.css';
 
 function element<T extends HTMLElement = HTMLElement>(id: string) {
   const item = document.getElementById(id);
@@ -49,12 +55,28 @@ const tabStrip = element('sidebar-tabs');
 const tabsLeft = element<HTMLButtonElement>('tabs-left');
 const tabsRight = element<HTMLButtonElement>('tabs-right');
 let view: CampusMap | undefined;
+let communityPanel:import('./community').CommunityPanel|undefined;
+let journeys:ReturnType<typeof createJourneys>|undefined;
+let showStudy:(()=>void)|undefined;
+let exploration:ReturnType<typeof bindExploration>|undefined;
+const favorites=new Set<string>();
+try {
+  const saved:unknown=JSON.parse(localStorage.getItem('sdwh.favorites') ?? '[]');
+  if(Array.isArray(saved)) for(const id of saved) if(typeof id==='string') favorites.add(id);
+} catch { /* Use session memory if storage is unavailable. */ }
+bindExternalLinks();
+renderDirectory(element('service-links'));
+for(const dialog of document.querySelectorAll<HTMLDialogElement>('dialog.journey')) {
+  dialog.querySelector('header button')!.addEventListener('click',()=>dialog.close());
+}
+let comparison:ReturnType<typeof bindSatellite>|undefined;
 let visitControls: ReturnType<typeof bindVisitControls> | undefined;
 let campusRoom: CampusRoom | undefined;
 let review: LocalReview | undefined;
 let contribution: ContributionPanel | undefined;
 let canContribute = false;
 let isAdmin = false;
+let previewingScene = false;
 let showDemolished = false;
 let travelAdmin: TravelAdmin | undefined;
 let sceneReview: SceneReviewPanel | undefined;
@@ -82,8 +104,8 @@ const labelModes = {
 const labelMode = {building:1,landmark:0};
 let contextVisible = true;
 let labels: { project: (map: CampusMap) => ReturnType<CampusMap['screenPoint']> | null;
-  button: HTMLButtonElement; width: number; height: number; priority: number }[] = [];
-const tabs = ['guide', 'building', 'review', 'travel-admin'] as const;
+  button: HTMLButtonElement; width: number; height: number; priority: number; area?: number }[] = [];
+const tabs = ['guide', 'services', 'play', 'satellite', 'building', 'review', 'travel-admin'] as const;
 type Tab = typeof tabs[number];
 let activeTab: Tab = 'guide';
 
@@ -99,6 +121,8 @@ function setCollapsed(collapsed: boolean) {
 
 function switchTab(tab: Tab) {
   if (element(tab + '-tab').hidden) return;
+  if(activeTab!==tab) element('sidebar-content').scrollTop=0;
+  if(activeTab==='satellite' && tab!=='satellite') comparison?.leave();
   activeTab = tab;
   for (const id of tabs) {
     const button = element(id + '-tab');
@@ -108,6 +132,10 @@ function switchTab(tab: Tab) {
   }
   review?.setOpen(tab === 'review' && !element('sidebar-content').hidden);
   if (tab !== 'travel-admin') travelAdmin?.close();
+  if(tab==='satellite') {
+    visitControls?.closeInteraction(false);
+    comparison?.enter();
+  }
   if (selected?.status === 'demolished') view?.highlight(demolishedSitesVisible() ? selected : null);
   makeLabels();
   element(tab + '-tab').scrollIntoView({block:'nearest',inline:'nearest'});
@@ -168,13 +196,19 @@ function select(building: Building, center: boolean, showDetails = true) {
     reviewed_levels: '按人工核对层数估算',
   };
   const height = `${building.height} 米 · ${heightSources[building.heightSource]}`;
-  list.append(stat('高度', height), stat('轮廓面积', `${building.area.toLocaleString('zh-CN')} 平方米`));
+  const measurements=document.createElement('details');
+  const summary=document.createElement('summary');
+  summary.textContent='建筑数据';
+  const figures=document.createElement('dl');
+  figures.append(stat('高度',height),stat('轮廓面积',building.area.toLocaleString('zh-CN')+' 平方米'));
+  measurements.append(summary,figures);
+  measurements.open=isAdmin || previewingScene;
   if (building.status) list.append(stat('状态',building.status === 'demolished' ? '已拆除' : '在建'));
-  if (building.footprintNeedsReview) list.append(stat('轮廓','待校准'));
-  if (building.model?.review) list.append(stat('模型待调整',building.model.review));
+  if (isAdmin && building.footprintNeedsReview) list.append(stat('轮廓','待校准'));
+  if (isAdmin && building.model?.review) list.append(stat('模型待调整',building.model.review));
   if (building.levels) list.append(stat('层数', String(building.levels)));
-  if (building.namesSource) list.append(stat('楼名与备注', building.namesSource));
-  const description = building.description || (building.landmark && !building.model ? '立面和屋顶为风格探索样板，细部待照片核对。' : '');
+  if (building.namesSource) figures.append(stat('楼名与备注', building.namesSource));
+  const description = building.description || (isAdmin && building.landmark && !building.model ? '立面和屋顶为风格探索样板，细部待照片核对。' : '');
   if (description) {
     const note = document.createElement('p');
     note.textContent = description;
@@ -183,6 +217,7 @@ function select(building: Building, center: boolean, showDetails = true) {
   } else {
     details.replaceChildren(top, list);
   }
+  if(!isAdmin && building.aliases?.length) list.append(stat('别名',building.aliases.join(' · ')));
   const parts = (model.landmarks ?? []).filter(({buildingId}) => buildingId === building.id);
   if (parts.length) {
     const row = document.createElement('div');
@@ -197,14 +232,8 @@ function select(building: Building, center: boolean, showDetails = true) {
     }
     details.append(row);
   }
-  appendEntranceActions(view?.entrancesOf(building) ?? []);
+  details.append(measurements);
   appendPlaceActions(building);
-  const sports=sportsButton(building);
-  if (sports) details.append(sports);
-  const rating = document.createElement('p');
-  rating.className = 'rating-status';
-  rating.textContent = '建筑评价 · 尚未开放';
-  details.append(rating);
   if (canContribute && contribution) {
     const submit = document.createElement('button');
     submit.type = 'button';
@@ -214,7 +243,8 @@ function select(building: Building, center: boolean, showDetails = true) {
     details.append(submit);
   }
   details.hidden = false;
-  element('building-empty').hidden = true;
+  element('building-tab').hidden = false;
+  updateTabScroll();
   if (center) view?.focus(building);
   view?.highlight(building.status !== 'demolished' || demolishedSitesVisible() ? building : null);
   review?.setTarget(building);
@@ -230,7 +260,9 @@ function clearSelection() {
   selected = null;
   selectedLandmark = null;
   title.textContent = '校园游览';
-  element('building-empty').hidden = false;
+  element('building-tab').hidden = true;
+  if (activeTab==='building') switchTab('guide');
+  updateTabScroll();
   details.hidden = true;
   view?.highlight(null);
   review?.setTarget(null);
@@ -247,30 +279,49 @@ function landmarkBuilding(place: Landmark) {
   return model.buildings.find(({id}) => id === place.buildingId) ?? null;
 }
 
-function appendPlaceActions(place: Building|Landmark) {
-  if (!hasPlaceActions(place)) return;
-  const actions=document.createElement('div'), result=document.createElement('p');
-  actions.className='place-actions';
-  result.setAttribute('role','status');
-  renderPlaceActions(actions,place,result);
-  details.append(actions,result);
+function fillActions(container:HTMLElement,result:HTMLElement,place:Place,entrance?:BuildingEntrance) {
+  renderPlaceActions(container,place,result);
+  const building='kind' in place ? landmarkBuilding(place) : place;
+  if(building?.id===beihengId && showStudy) {
+    container.append(actionButton('去网红自习室',showStudy));
+  }
+  const sports=sportsButton(building);
+  if (sports) container.append(sports);
+  if (journeys && ('kind' in place ? place.point || building : place.campus && place.status!=='demolished')) {
+    const directions=(share:boolean)=>{
+      visitControls?.closeInteraction(false);
+      journeys!.open(place,entrance?.id,share);
+    };
+    container.append(actionButton('步行导航',()=>directions(false)),actionButton('地点分享',()=>directions(true)));
+  }
+  const favorite=actionButton('',()=>{
+    if(favorites.has(place.id)) favorites.delete(place.id);
+    else favorites.add(place.id);
+    try { localStorage.setItem('sdwh.favorites',JSON.stringify([...favorites])); } catch { /* session only */ }
+    for(const item of document.querySelectorAll<HTMLButtonElement>('[data-save-place]')) {
+      if(item.dataset.savePlace===place.id) update(item);
+    }
+    refreshPlaces();
+  });
+  function update(item:HTMLButtonElement) {
+    item.textContent=favorites.has(place.id) ? '已收藏' : '收藏';
+    item.setAttribute('aria-pressed',String(favorites.has(place.id)));
+  }
+  favorite.dataset.savePlace=place.id;
+  update(favorite);
+  container.append(favorite);
+  const key=travelKey('kind' in place ? {landmarkId:place.id} : {buildingId:place.id});
+  const travel=travelButton(travelPoints.get(key),place.name ?? '此处',()=>{});
+  if (travel) container.append(travel);
 }
 
-function appendEntranceActions(entrances: BuildingEntrance[]) {
-  if (!entrances.length) return;
-  const row = document.createElement('div');
-  row.className = 'review-buttons building-entrances';
-  for (const entrance of entrances) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'teleport';
-    button.textContent = '查看' + entrance.label;
-    button.addEventListener('click',() => {
-      if (openEntrance(entrance)) view?.focusEntrance(entrance);
-    });
-    row.append(button);
-  }
-  details.append(row);
+function appendPlaceActions(place:Place) {
+  const actions=document.createElement('div'),result=document.createElement('p');
+  actions.className='place-actions';
+  result.setAttribute('role','status');
+  fillActions(actions,result,place);
+  details.querySelector('.detail-header')!.after(actions,result);
+  element('sidebar-content').scrollTop=0;
 }
 
 function selectLandmark(place: Landmark, center = true, showDetails = true) {
@@ -310,12 +361,9 @@ function selectLandmark(place: Landmark, center = true, showDetails = true) {
     link.textContent = '查看' + displayName(building);
     link.addEventListener('click',() => select(building,true));
     details.append(link);
-    appendEntranceActions((view?.entrancesOf(building) ?? []).filter(({landmarkId}) => landmarkId === place.id));
   }
   const actions = document.createElement('div');
   actions.className = 'review-buttons';
-  const travel = travelButton(travelPoints.get(travelKey({landmarkId:place.id})),place.name,() => selectLandmark(place,false,false));
-  if (travel) actions.append(travel);
   if (canContribute && contribution) {
     const feedback = document.createElement('button');
     feedback.type = 'button';
@@ -327,7 +375,8 @@ function selectLandmark(place: Landmark, center = true, showDetails = true) {
   if (actions.children.length) details.append(actions);
   appendPlaceActions(place);
   details.hidden = false;
-  element('building-empty').hidden = true;
+  element('building-tab').hidden = false;
+  updateTabScroll();
   if (center && place.point && !reviewing && view) {
     const fixture = model.fixtures?.find(({landmarkId}) => landmarkId === place.id);
     if (fixture) view.focusFixture(fixture.at,fixture.width,fixture.height);
@@ -343,6 +392,14 @@ function selectLandmark(place: Landmark, center = true, showDetails = true) {
   makeLabels();
 }
 
+function placeArrow() {
+  const arrow = document.createElement('span');
+  arrow.className = 'place-arrow';
+  arrow.textContent = '›';
+  arrow.setAttribute('aria-hidden', 'true');
+  return arrow;
+}
+
 function makeLandmarkCard(place: Landmark) {
   const row = document.createElement('div');
   row.className = 'place-row';
@@ -351,18 +408,19 @@ function makeLandmarkCard(place: Landmark) {
   button.className = 'place';
   button.setAttribute('aria-current',String(selectedLandmark === place));
   const symbol = document.createElement('span');
-  symbol.className = 'place-symbol landmark-symbol';
+  symbol.className = isDorm(place) ? 'place-symbol' : 'place-symbol landmark-symbol';
   symbol.setAttribute('aria-hidden','true');
-  symbol.textContent = '◆';
+  symbol.textContent = isDorm(place) ? '▦' : '◆';
   const text = document.createElement('span');
   text.className = 'place-name';
   const heading = document.createElement('b');
   heading.textContent = place.name;
   const type = document.createElement('small');
   const destination = travelPoints.get(travelKey({landmarkId:place.id}));
-  type.textContent = (destination ? '重要地标 · ' : '') + landmarkKinds[place.kind] + (place.point ? '' : ' · 点位待确认');
+  type.textContent = isDorm(place) ? '宿舍楼' : (destination ? '重要地标 · ' : '') + landmarkKinds[place.kind] + (place.point ? '' : ' · 点位待确认');
   text.append(heading,type);
   button.append(symbol,text);
+  if (isDorm(place)) button.append(placeArrow());
   button.addEventListener('click',() => selectLandmark(place));
   row.append(button);
   const travel = travelButton(destination,place.name,() => selectLandmark(place,false,false));
@@ -378,10 +436,12 @@ function travelButton(destination: TravelPoint | undefined, name: string, arrive
   button.textContent = '传送';
   button.setAttribute('aria-label','传送至' + name);
   button.addEventListener('click',() => {
+    visitControls?.closeInteraction(false);
     if (!view?.teleport(destination.arrival)) {
       element('guide-feedback').textContent = '该传送落点不可用。';
       return;
     }
+    journeys?.stop();
     campusRoom?.teleport(travelKey(destination));
     arrived();
     element('guide-feedback').textContent = `已到达${name}附近。`;
@@ -406,13 +466,9 @@ function makePlaceCard(building: Building) {
   const name = document.createElement('b');
   name.textContent = displayName(building);
   const type = document.createElement('small');
-  type.textContent = destination ? '重要建筑' : building.campus ? '校内建筑' : '周边建筑';
+  type.textContent = isDorm(building) ? '宿舍楼' : destination ? '重要建筑' : building.campus ? '校内建筑' : '周边建筑';
   text.append(name, type);
-  const arrow = document.createElement('span');
-  arrow.className = 'place-arrow';
-  arrow.textContent = '›';
-  arrow.setAttribute('aria-hidden', 'true');
-  button.append(symbol, text, arrow);
+  button.append(symbol, text, placeArrow());
   button.addEventListener('click', () => {
     select(building, true);
     element('building-tab').focus();
@@ -423,21 +479,44 @@ function makePlaceCard(building: Building) {
   return row;
 }
 
+const openGroups=new Map<string,boolean>();
+function placeSection(title:string,places:(Building|Landmark)[],expanded=false) {
+  const section=document.createElement('details');
+  section.className='place-group';
+  section.open=openGroups.get(title) ?? expanded;
+  section.ontoggle=()=>{if(section.isConnected) openGroups.set(title,section.open);};
+  const summary=document.createElement('summary');
+  const count=document.createElement('span');
+  count.textContent=String(places.length);
+  summary.append(title,count);
+  section.append(summary,...places.map(p=>'kind' in p ? makeLandmarkCard(p) : makePlaceCard(p)));
+  return section;
+}
+
+const isDorm=(place:Building|Landmark)=>isDormName(place.name);
+function travelGroup(place:Building|Landmark) {
+  if(isDorm(place)) return '宿舍楼';
+  if('kind' in place) return place.kind==='gate' ? '校门' : place.kind==='sports' ? '运动场馆' : '地标';
+  if(/餐厅|医院|生活中心/.test(place.name ?? '')) return '生活服务';
+  if(/体育馆|操场|球馆/.test(place.name ?? '')) return '运动场馆';
+  return '教学与科研';
+}
+
 function refreshPlaces() {
   if (!model) return;
   const term = search.value.trim().toLowerCase();
   const matches = term
     ? model.buildings.filter((building) => !gateForBuilding(model,building.id) &&
       !building.duplicateOf && !building.partOf && building.status !== 'demolished' &&
-      [building.name, building.id, building.sourceId, ...(building.aliases ?? [])]
-      .some((value) => value.toLowerCase().includes(term)))
+      ((isDorm(building) && term==='宿舍') || matchesService(building,term) || [building.name, building.id, building.sourceId, ...(building.aliases ?? [])]
+      .some((value) => value.toLowerCase().includes(term))))
       .sort((a, b) => Number(b.name === term) - Number(a.name === term) || Number(b.campus) - Number(a.campus))
     : [];
-  const landmarks = (model.landmarks ?? []).filter((place) => term ? [place.name,...(place.aliases ?? [])].some((name) => name.toLowerCase().includes(term))
+  const landmarks = (model.landmarks ?? []).filter((place) => term ? (term==='宿舍' && isDorm(place)) || (term==='校门' && place.kind==='gate') || matchesService(place,term) || [place.name,...(place.aliases ?? [])].some((name) => name.toLowerCase().includes(term))
     : !travelPoints.has(travelKey({landmarkId:place.id})));
   const heading = document.createElement('h2');
   heading.className = 'list-label';
-  heading.textContent = term ? `搜索结果 ${matches.length + landmarks.length}` : '重要地点';
+  heading.textContent = term ? `搜索结果 ${matches.length + landmarks.length}` : '快速传送';
   if (!matches.length && !landmarks.length && (term || !overviewPlaces.length)) {
     const empty = document.createElement('p');
     empty.className = 'empty';
@@ -446,14 +525,24 @@ function refreshPlaces() {
     return;
   }
   results.replaceChildren(heading, ...matches.slice(0, 24).map(makePlaceCard));
-  if (!term) results.append(...overviewPlaces.map((place) => 'kind' in place ? makeLandmarkCard(place) : makePlaceCard(place)));
-  if (!term && landmarks.length) {
-    const group = document.createElement('h2');
-    group.className = 'list-label';
-    group.textContent = '校园地标';
-    results.append(group);
+  if (!term && favorites.size) {
+    const saved=[...model.buildings,...model.landmarks ?? []].filter(p=>favorites.has(p.id));
+    if(saved.length) results.prepend(placeSection('我的收藏',saved,true));
   }
-  results.append(...landmarks.map(makeLandmarkCard));
+  if(term) {
+    results.append(...landmarks.map(makeLandmarkCard));
+    return;
+  }
+  for(const title of ['校门','教学与科研','生活服务','运动场馆','地标']) {
+    const places=overviewPlaces.filter(p=>travelGroup(p)===title);
+    if(places.length) results.append(placeSection(title,places,title==='校门'));
+  }
+  const dorms=[...model.buildings.filter(b=>b.campus && b.status!=='demolished' && !b.duplicateOf && !b.partOf && isDorm(b)),
+    ...(model.landmarks ?? []).filter(isDorm)];
+  dorms.sort((a,b)=>Number(a.name!.slice(1))-Number(b.name!.slice(1)));
+  if(dorms.length) results.append(placeSection('宿舍楼',dorms));
+  const others=landmarks.filter(p=>!isDorm(p));
+  if(others.length) results.append(placeSection('校园地标',others));
 }
 
 function makeLabels() {
@@ -505,7 +594,7 @@ function makeLabels() {
     if (marked) priority = -1;
     return [{project:(map: CampusMap) => building.campus || contextVisible || marked
       ? demolished ? map.screenPoint(building.center) : map.screenPosition(building) : null,
-      button,priority,width:compact ? 14 : 18 + name.length * 11,height:compact ? 14 : 27}];
+      button,priority,area:building.area,width:compact ? 14 : 18 + name.length * 11,height:compact ? 14 : 27}];
   });
   const choosingTravel = element('travel-admin').dataset.pick === 'target';
   if (photoPending || choosingTravel || labelMode.landmark !== 2) {
@@ -523,12 +612,12 @@ function makeLabels() {
       if (building) button.dataset.buildingPart = building.id;
       button.textContent = place.name;
       const marked = photoPending ? markPhotoLabel(button,{kind:'landmark',id:place.id,name:place.name}) : undefined;
-      button.addEventListener('click',() => selectLandmark(place,true,!element('sidebar-content').hidden));
+      button.addEventListener('click',() => selectLandmark(place,true));
       const fixture = model.fixtures?.find(({landmarkId}) => landmarkId === place.id);
       const labelHeight = building ? building.base + building.height + 10
         : fixture ? groundHeight(model.terrain,...fixture.at) + fixture.height + 4 : undefined;
       labels.push({project:(map) => map.screenPoint(point,labelHeight),
-        button,priority:marked ? -1 : photoPending ? 6 : selectedLandmark === place ? 0 : choosingTravel || important ? 1 : 3,
+        button,priority:marked ? -1 : selectedLandmark === place ? 0 : choosingTravel || important ? 1 : photoPending ? 6 : 3,
         width:18 + (button.textContent?.length ?? 0) * 11,height:27});
     }
   }
@@ -541,11 +630,12 @@ function makeLabels() {
     const kind = place.kind === 'new-landmark' ? '新增地标' : '遗漏建筑';
     const marked = markPhotoLabel(button,{...place,name:`${kind} · ${place.name}`});
     button.addEventListener('click',() => contribution?.pickPhotoPlace(place));
-    labels.push({project:(map) => map.screenPoint(place.point),button,priority:marked ? -1 : 5,width:145,height:32});
+    labels.push({project:(map) => map.screenPoint(place.point),button,priority:marked ? -1 : 0,width:145,height:32});
   }
-  labels.sort((a,b) => a.priority - b.priority);
+  // A pending proposal has no selectable mesh. Place it before ordinary map labels.
+  // For equally important buildings reserve room for the larger landmarks first.
+  labels.sort((a,b) => a.priority - b.priority || (b.area ?? 0) - (a.area ?? 0));
   labelLayer.replaceChildren(...labels.map(({ button }) => button));
-  refreshMapActions();
   drawLabels();
 }
 
@@ -556,7 +646,7 @@ function demolishedSitesVisible() {
 function drawLabels() {
   if (!view) return;
   compass.style.transform = `rotate(${-view.angle}rad)`;
-  minimap?.(view.position,view.dronePoint,view.course.route.points,view.course.active ? view.course.index : undefined);
+  minimap?.(view.position,view.dronePoint,view.course.route.points,view.course.active ? view.course.index : undefined,journeys?.path());
   review?.drawMarkers();
   const sitting = element<HTMLButtonElement>('sit-action');
   sitting.textContent = view.seated ? '起身' : '坐下';
@@ -595,24 +685,24 @@ function drawLabels() {
   if (element('touch-movement-help').textContent!==touchHelp) element('touch-movement-help').textContent=touchHelp;
   const canInteract=entranceInteractionReady();
   const talk=canInteract && view.nearFlightHost;
-  const place = canInteract && !talk ? nearbyAction(view.nearbyEntrance()) : null;
+  const place = canInteract && view.canAct && !talk ? nearbyAction(view.nearbyEntrance()) : null;
   const nearby = element('nearby-entrance');
   nearby.hidden = (!talk && !place) || flying || !!visitControls?.interacting;
-  const action=talk ? '与飞行领航员对话' : place ? primaryActionLabel(place) : '';
+  const action=talk ? '与飞行领航员对话' : place ? (place.name || '地点')+' · 交互' : '';
   if (nearby.querySelector('span')!.textContent!==action) nearby.querySelector('span')!.textContent=action;
   drawFlightCourse(view);
-  const actions=element('map-interactions');
-  actions.hidden=!actions.childElementCount || !entranceInteractionReady() || !!visitControls?.interacting;
-  const teleport=actions.querySelector<HTMLElement>('.map-teleport');
-  if (teleport) teleport.hidden=flying;
+  exploration?.update();
+  journeys?.update();
   const boxes: [number,number,number,number][] = [];
+  const editingMap=activeTab==='review' || element('travel-admin').dataset.pick==='target';
   for (const {project,button,width,height} of labels) {
     const position = project(view);
     button.hidden = !position?.visible;
     if (!position?.visible) continue;
     const boxAt = (y: number): [number,number,number,number] =>
       [position.x-width/2,y-height/2,position.x+width/2,y+height/2];
-    const offsets = button.dataset.photoPlace ? [0,-34,34,-68,68,-102,102] : [0];
+    const offsets = button.dataset.photoPlace ? [0,-36,36,-72,72,-108,108,-144,144,-180,180] :
+      editingMap ? [0,-34,34,-68,68,-102,102] : [0];
     const offset = offsets.find((candidate) => {
       const y = position.y + candidate;
       if (candidate && (y < 15 || y > labelLayer.clientHeight - 15)) return false;
@@ -682,7 +772,10 @@ function drawFlightPlan() {
   }));
 }
 
-function openFlightCourse() {
+let flightFromTab=false;
+function openFlightCourse(fromTab=false) {
+  flightFromTab=fromTab;
+  element('flight-course-start').textContent=fromTab?'前往南门并起飞':'开始比赛';
   const dialog=element<HTMLDialogElement>('flight-course-dialog');
   drawFlightPlan();
   dialog.returnValue='';
@@ -758,28 +851,6 @@ function entranceInteractionReady() {
     !view?.photographing && element('photo-map-step').hidden && element('scene-draw').hidden && !document.querySelector('dialog[open]');
 }
 
-function refreshMapActions() {
-  const place=selectedLandmark ?? selected;
-  const actions=element('map-interactions');
-  renderPlaceActions(actions,place,element('map-action-result'));
-  if (!place) return;
-  const sports=sportsButton('kind' in place ? landmarkBuilding(place) : place);
-  if (sports) actions.append(sports);
-  if (!actions.childElementCount) {
-    const button=document.createElement('button');
-    button.type='button';
-    button.textContent='地点资料';
-    button.addEventListener('click',()=>openPlace(place));
-    actions.append(button);
-  }
-  const target='kind' in place ? {landmarkId:place.id} : {buildingId:place.id};
-  const travel=travelButton(travelPoints.get(travelKey(target)),'kind' in place ? place.name : displayName(place),()=>{});
-  if (travel) {
-    travel.classList.add('map-teleport');
-    actions.append(travel);
-  }
-}
-
 function sportsButton(building: Building|null) {
   if (!building) return;
   const indoor=model.sportsGrounds?.filter(({buildingId})=>buildingId===building.id);
@@ -797,34 +868,38 @@ function sportsButton(building: Building|null) {
 }
 
 function nearbyAction(entrance: BuildingEntrance|null) {
-  if (entrance) return entrance.building;
+  if (entrance) return model.landmarks?.find(p=>p.id===entrance.landmarkId) ?? entrance.building;
   const statue = view?.canAct && model?.landmarks?.find((place)=>place.id===confuciusId);
   if (statue && statue.point && view && Math.hypot(statue.point[0]-view.position[0],statue.point[1]-view.position[1])<9) return statue;
   const active=selectedLandmark ?? selected;
-  return active && hasPlaceActions(active) ? active : null;
+  return view?.canAct ? active : null;
 }
 
-function openPlace(place: Building|Landmark, entrance?: BuildingEntrance, perform = false) {
-  if (!entranceInteractionReady() || !visitControls) return false;
-  const landmark='kind' in place;
-  const note=place.description || (landmark ? landmarkKinds[place.kind] : place.campus ? '校内建筑' : '校园周边建筑');
-  visitControls.openInteraction(place,landmark ? place.name : displayName(place),note,entrance,perform);
-  return true;
-}
-
-function openEntrance(entrance: BuildingEntrance) { return openPlace(entrance.building,entrance); }
-
-function interact(entrance: BuildingEntrance|null) {
-  if (entranceInteractionReady() && view?.nearFlightHost) return openFlightCourse();
+function interact(entrance:BuildingEntrance|null) {
+  if(!entranceInteractionReady() || !visitControls || !view?.canAct) return false;
+  if(view.nearFlightHost) {
+    visitControls.openInteraction('飞行领航员','选择赛道后可预览航线。',list=>{
+      for(const level of ['easy','challenge'] as const) list.append(actionButton(flightCourses[level].name,()=>{
+        visitControls?.closeInteraction(false);
+        flightCourseChoice.querySelector<HTMLInputElement>('input[value="'+level+'"]')!.checked=true;
+        openFlightCourse();
+      }));
+    });
+    return true;
+  }
   const place=nearbyAction(entrance);
-  return place ? openPlace(place,entrance ?? undefined,true) : false;
+  if(!place) return false;
+  visitControls.openInteraction(place.name || '地点',entrance?.label ?? '',(list,result)=>{
+    fillActions(list,result,place,entrance ?? undefined);
+  });
+  return true;
 }
 
 function pickInteractiveLandmark(point: Point) {
   if (!entranceInteractionReady()) return false;
-  const statue=model.landmarks?.find((place)=>place.id===confuciusId);
+  const statue=model.landmarks?.find(place=>place.id===confuciusId && place.point && Math.hypot(place.point[0]-point[0],place.point[1]-point[1])<=5);
   if (!statue?.point || Math.hypot(statue.point[0]-point[0],statue.point[1]-point[1])>5) return false;
-  selectLandmark(statue,false,!element('sidebar-content').hidden);
+  selectLandmark(statue,false);
   return true;
 }
 
@@ -833,11 +908,11 @@ function pickBuilding(building: Building, center: boolean) {
   if (parent) building = model.buildings.find(({id}) => id === parent) ?? building;
   const gate = gateForBuilding(model,building.id);
   if (gate) {
-    selectLandmark(gate,center,!element('sidebar-content').hidden);
+    selectLandmark(gate,center);
     return;
   }
   if (contribution?.pickBuilding(building) || (isAdmin && (travelAdmin?.pickBuilding(building) || review?.pickBuilding(building)))) return;
-  select(building, center && activeTab !== 'review',!element('sidebar-content').hidden);
+  select(building, center && activeTab !== 'review');
 }
 
 function setLabelsMode(kind: keyof typeof labelModes, mode: number) {
@@ -891,6 +966,7 @@ async function start() {
   const draftId = __CAMPUS_CONTRIBUTION__ && !__CAMPUS_BETA__ ? params.get('draft') : null;
   const versionId = __CAMPUS_CONTRIBUTION__ && !__CAMPUS_BETA__ ? params.get('version') : null;
   const preview = draftId || versionId;
+  previewingScene=!!preview;
   let published: SceneVersion | undefined;
   if (__CAMPUS_CONTRIBUTION__) {
     const path = draftId ? '/api/review/scene/drafts/' + encodeURIComponent(draftId)
@@ -918,11 +994,47 @@ async function start() {
       interact,showFlightEvent);
     const map=view;
     bindSeasons(map);
+    const tower=model.buildings.find(b=>b.id===beihengId);
+    if(tower) {
+      const open=bindStudyView(map,tower);
+      showStudy=()=>{
+        visitControls?.closeInteraction(false);
+        open();
+      };
+      const shortcut=element<HTMLButtonElement>('open-study');
+      shortcut.disabled=false;
+      shortcut.onclick=showStudy;
+    }
+    comparison=bindSatellite(model,map,()=>switchTab('guide'));
+    if(activeTab==='satellite') comparison.enter();
+    journeys=createJourneys(model,map,()=>travelConfig.points,()=>communityPanel);
+    for(const id of ['share-view','play-share']) {
+      const shareButton=element<HTMLButtonElement>(id);
+      shareButton.disabled=false;
+      shareButton.onclick=()=>{
+        visitControls?.closeInteraction(false);
+        journeys?.shareView();
+      };
+    }
+    exploration=bindExploration(model,map,journeys,()=>travelConfig.points,point=>{
+      if(!map.teleport(point.arrival)) return false;
+      campusRoom?.teleport(travelKey(point));
+      return true;
+    });
+    const flightButton=element<HTMLButtonElement>('open-flight');
+    flightButton.disabled=false;
+    flightButton.onclick=()=>{
+      visitControls?.closeInteraction(false);
+      element('play-status').textContent='';
+      openFlightCourse(true);
+    };
     setMapLoading(false);
-    visitControls=bindVisitControls(map,model,()=>travelConfig.points,(point)=>{
+    visitControls=bindVisitControls(map,model,()=>travelConfig.points,()=>journeys?.path(),(point)=>{
       if (!map.canLand(point.arrival) || map.photographing) return false;
+      if(activeTab==='satellite') switchTab('guide');
       if (map.viewMode==='drone') map.setViewMode('default');
       if (!map.teleport(point.arrival)) return false;
+      journeys?.stop();
       campusRoom?.teleport(travelKey(point));
       return true;
     });
@@ -935,13 +1047,26 @@ async function start() {
     fallback(model);
   }
   const focused = model.buildings.find(({id}) => id === params.get('building'));
-  if (focused) select(focused,true);
+  const landmark=model.landmarks?.find(p=>p.id===params.get('landmark'));
+  let arrival:string|undefined;
+  const meet=landmark ?? focused;
+  const pose=unpackView(params.get('view')) ?? (meet && params.has('meet')
+    ? journeys?.destination(meet,params.get('meet') || '') : undefined);
+  if(pose && view?.enterView(pose)) {
+    arrival=packView(pose);
+  } else {
+    if (landmark) selectLandmark(landmark);
+    else if (focused) select(focused,true);
+    if(params.has('view') || params.has('meet')) {
+      element('guide-feedback').textContent='分享位置无效或已不可通行，请重新选点。';
+    }
+  }
   if (__CAMPUS_CONTRIBUTION__ && published) {
     const pageVersion = published;
     const community = import('./community').then(({CommunityPanel}) => new CommunityPanel((point) => view?.lookAtGround(point)));
     const onlineMap = view;
     const room = onlineMap && import('./campus-room').then(({CampusRoom}) =>
-      campusRoom = new CampusRoom(onlineMap,model,pageVersion.revision));
+      campusRoom = new CampusRoom(onlineMap,model,pageVersion.revision,arrival));
     const manager = __CAMPUS_BETA__ ? null : import('./travel-admin');
     const loadTravel = manager?.then(({fetchTravel}) => fetchTravel()).then(setTravel)
       .catch((error) => console.warn('地点配置读取失败',error));
@@ -949,7 +1074,10 @@ async function start() {
       const response = await fetch('/api/auth/me');
       if (!response.ok) return;
       const { user, emailEnabled, chatModeration } = await response.json();
-      void community.then((panel) => panel.account(user ?? null,chatModeration));
+      void community.then((panel) => {
+        communityPanel=panel;
+        panel.account(user ?? null,chatModeration);
+      });
       void room?.then((client) => client.account(user?.id ?? null));
       isAdmin = !__CAMPUS_BETA__ && user?.role === 'admin';
       flightPilot=user?.displayName || '访客';
@@ -960,7 +1088,7 @@ async function start() {
       accountNote.textContent = user
         ? [user.role === 'admin' ? '管理员' : user.role === 'reviewer' ? '审核员' : '注册用户',
             user.verified ? '已认证' : emailEnabled ? '未认证' : ''].filter(Boolean).join(' · ')
-        : __CAMPUS_BETA__ ? '登录后可在校园公频发言' : '登录后可反馈问题和提交照片';
+        : __CAMPUS_BETA__ ? '登录后可在公频发言和向好友分享地点' : '登录后可反馈问题和提交照片';
       const canReview = !__CAMPUS_BETA__ && (user?.role === 'admin' || user?.role === 'reviewer');
       element('manage-people').hidden = !canReview;
       if (canReview && !sceneReview) {
@@ -1085,7 +1213,9 @@ search.addEventListener('keydown', (event) => {
     refreshPlaces();
   }
 });
+element('keys-open').onclick=()=>element<HTMLDialogElement>('keys-dialog').showModal();
 document.addEventListener('keydown', (event) => {
+  if (document.querySelector('dialog[open]')) return;
   if (event.key === '/' && !document.activeElement?.matches('input, textarea, [contenteditable]')) {
     event.preventDefault();
     setCollapsed(false);
@@ -1112,7 +1242,19 @@ element('drone-trail').addEventListener('click',()=>{
 const courseDialog=element<HTMLDialogElement>('flight-course-dialog');
 flightCourseChoice.addEventListener('change',drawFlightPlan);
 courseDialog.addEventListener('close',()=>{
-  if (courseDialog.returnValue==='start') view?.startFlightCourse(selectedDifficulty());
+  if (courseDialog.returnValue==='start' && view) {
+    if (flightFromTab) {
+      const gate=travelConfig.points.find(p=>p.landmarkId==='campus-gate');
+      if (!view.canAct || !gate || !view.teleport(gate.arrival)) {
+        element('play-status').textContent='请先回到步行模式，并确认南门传送点可用。';
+        return;
+      }
+      journeys?.stop();
+      campusRoom?.teleport(travelKey(gate));
+    }
+    if (!view.startFlightCourse(selectedDifficulty()) && flightFromTab)
+      element('play-status').textContent='请靠近南门领航员，按 F 起飞。';
+  }
   host.querySelector('canvas')?.focus({preventScroll:true});
 });
 element('flight-course-exit').addEventListener('click',()=>{

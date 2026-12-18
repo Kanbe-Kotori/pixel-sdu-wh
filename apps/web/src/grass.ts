@@ -1,3 +1,4 @@
+import {patchAt} from './vegetation';
 import * as THREE from 'three';
 import {groundHeight,insideRing,type CampusScene,type Point} from '../../../packages/contracts/scene';
 import {groundFinishes} from '../../../packages/contracts/ground';
@@ -31,14 +32,14 @@ function plantedGround(scene:CampusScene) {
     ...(scene.streets?.surfaces ?? []).filter(s=>s.hedgeHeight).map(s=>s.outline),
     ...scene.land.filter(l=>l.kind==='water').flatMap(l=>l.polygons.map(p=>p[0])),
   ]);
-  const cover=scene.groundCover;
+  const cover=scene.groundCover,vegetationAt=patchAt(cover);
   return (p:Point)=>{
     const [x,y]=p;
     const inside=({ring,west,east,north,south}:typeof beds[number])=>
       x>=west && x<=east && y>=south && y<=north && insideRing(p,ring);
     const patch=ground.at(p),bed=beds.some(inside);
     if(!bed && patch && patch.kind!=='lawn') return;
-    if(!patch && !bed) {
+    if(!patch && !bed && !vegetationAt(p)) {
       if(!cover) return;
       const [w,s,e,n]=cover.bounds,[cols,rows]=cover.size;
       const u=(x-w)/(e-w)*cols-.5,v=(n-y)/(n-s)*rows-.5;

@@ -127,7 +127,7 @@ try {
   const flightMap=await pageA.locator('#minimap').evaluate((canvas)=>canvas.toDataURL());
   await pageA.locator('.map-label[data-building="b-w286743242"]').dispatchEvent('click');
   assert.equal(await pageA.locator('#camera-mode').inputValue(),'drone');
-  await pageA.locator('#map-interactions').getByRole('link',{name:'座位预约'}).waitFor();
+  await pageA.locator('#place-details .place-actions').getByRole('link',{name:'座位预约'}).waitFor();
   await pageA.locator('#map-canvas canvas').focus();
   await pageA.keyboard.press('Escape');
   await pageA.locator('#flight-controls').waitFor({state:'hidden'});
@@ -193,6 +193,19 @@ try {
 
   await post(first,'contacts/'+b.id,{action:'request'});
   await post(second,'contacts/'+a.id,{action:'accept'});
+  await pageA.locator('#share-view').click();
+  await pageA.locator('#share-note').fill('约在这里见');
+  await pageA.locator('#share-use-time').check();
+  await pageA.locator('#share-time').fill('2027-04-01T11:30');
+  await pageA.locator('#share-friend').selectOption(b.id);
+  await pageA.locator('#send-place').click();
+  await pageA.locator('#share-status').filter({hasText:'已发送给'}).waitFor();
+  await pageA.keyboard.press('Escape');
+  await pageB.locator('#chat-contacts').click();
+  await pageB.locator('#chat-friends').getByText('新地点').click();
+  await pageB.locator('#chat-messages').getByText('打开地点').waitFor();
+  assert.match(await pageB.locator('#chat-messages').innerText(),/约在这里见[\s\S]*2027-04-01 11:30/);
+  await pageB.locator('#chat-public').click();
   await post(first,'contacts/'+b.id,{action:'share'});
   assert.equal((await contacts(first,b.id)).position,undefined);
   await post(second,'contacts/'+a.id,{action:'share'});
@@ -204,7 +217,8 @@ try {
   for (let i=0;i<3;i++) await post(first,'messages',{text:'私信 '+i,peer:b.id},201);
   await post(first,'messages',{text:'第四条私信',peer:b.id},429);
   const inbox=await (await second.request.get(url('messages?peer='+a.id))).json();
-  assert.equal(inbox.messages.length,3);
+  assert.equal(inbox.messages.length,4);
+  assert.equal(inbox.messages[0].place.meetAt,'2027-04-01T11:30');
   await post(first,'messages',{text:'阅读后可以再发',peer:b.id},201);
   await post(second,'contacts/'+a.id,{action:'remove'});
   assert.equal((await contacts(first,b.id)).relationship,'past');
@@ -221,6 +235,26 @@ try {
   assert.equal(inspected.text,'已核验用户可以发言');
   await post(adminContext,reportPath,{action:'mute',reason:'测试禁言',minutes:5});
   assert.match((await post(first,'messages',{text:'禁言测试'},403)).error,/秒/);
+  // Page B already has a saved room position. A shared link takes priority on
+  // the first join and must preserve the camera after authoritative sync.
+  await pageA.locator('#camera-mode').selectOption('first-person');
+  await pageA.locator('#map-canvas canvas').focus();
+  await pageA.keyboard.press('q');
+  await pageA.locator('#pitch-up').click();
+  await pageA.locator('#share-view').click();
+  const shared=new URL(await pageA.locator('#share-url').inputValue());
+  assert.ok(shared.searchParams.has('view'));
+  const previous=updates.length;
+  await pageB.goto(shared.href);
+  await pageB.locator('#map-canvas canvas[data-remote-players="1"]').waitFor();
+  assert.equal(await pageB.locator('#camera-mode').inputValue(),'first-person');
+  const joined=updates.slice(previous).find(m=>m.type==='joined');
+  const [east,north,floor,yaw]=shared.searchParams.get('view').split(',').map(Number);
+  assert.deepEqual(joined.restored.point,[east,north]);
+  assert.ok(Math.abs(joined.restored.floor-floor)<.001);
+  assert.equal(joined.restored.yaw,yaw);
+  await pageB.locator('#share-view').click();
+  assert.equal(await pageB.locator('#share-url').inputValue(),shared.href);
   await pageB.close();
   await pageA.locator('#map-canvas canvas[data-remote-players="0"]').waitFor();
 

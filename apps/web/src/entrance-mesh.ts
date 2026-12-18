@@ -73,13 +73,18 @@ export function createEntranceMesh(scene: CampusScene) {
       }
     }
     if (canopy) {
-      const glazed=typeof canopy==='object';
-      const depth=glazed ? canopy.depth : canopy;
-      const right=glazed ? canopy.width/2 : half+.38, left=-right;
+      const glazed=typeof canopy==='object' && 'bays' in canopy;
+      const depth=typeof canopy==='number' ? canopy : canopy.depth;
+      const right=typeof canopy==='number' ? half+.38 : canopy.width/2, left=-right;
       const y=height+(portal ? .06 : .21);
       const plate=color(glazed ? 0x708f87 : 0x687779);
       geometry.quad(at(left,y,-.08),at(right,y,-.08),at(right,y,depth),at(left,y,depth),plate);
       geometry.quad(at(left,y,depth),at(right,y,depth),at(right,y+.15,depth),at(left,y+.15,depth),frame);
+      if (typeof canopy==='object' && 'rise' in canopy) {
+        const tile=color(parseInt(canopy.tint.slice(1),16)), edge=y+.15, peak=edge+canopy.rise;
+        geometry.quad(at(left,edge,depth),at(right,edge,depth),at(right,peak,0),at(left,peak,0),tile);
+        for (const u of [left,right]) geometry.triangle(at(u,y,0),at(u,peak,0),at(u,edge,depth),tile);
+      }
       if (glazed) for (let i=0;i<=canopy.bays;i++) {
         const u=left+(right-left)*i/canopy.bays;
         geometry.quad(at(u-.05,y-.085,0),at(u+.05,y-.085,0),at(u+.05,y-.085,depth),at(u-.05,y-.085,depth),frame);

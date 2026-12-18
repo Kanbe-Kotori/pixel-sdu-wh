@@ -1,13 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import type { CampusContact } from '../../packages/contracts/community.ts';
+import { packView, unpackView } from '../../packages/contracts/shared-view.ts';
+import { validMeetingTime, type CampusContact, type SharedPlace } from '../../packages/contracts/community.ts';
 import { ApiError, audit, body, uuid, type User } from './auth.ts';
 import type { CampusDatabase, Queryable } from './db.ts';
 import type { registerPresence } from './presence.ts';
 
 const blockedPair = `SELECT 1 FROM campus_blocks
   WHERE (blocker_id=$1 AND blocked_id=$2) OR (blocker_id=$2 AND blocked_id=$1)`;
-const contactSql = `SELECT u.id,u.display_name,f.accepted,f.requested_by,f.first_id,f.first_shares,f.second_shares
+const contactSql = `SELECT u.id,u.display_name,f.accepted,f.requested_by,f.first_id,f.first_shares,f.second_shares,
+  EXISTS (SELECT 1 FROM campus_messages m WHERE m.recipient_id=$1 AND m.sender_id=u.id AND m.read_at IS NULL
+    AND m.place IS NOT NULL AND m.created_at>now()-interval '90 days') AS unread
   FROM campus_friends f JOIN users u ON u.id=CASE WHEN f.first_id=$1 THEN f.second_id ELSE f.first_id END
   WHERE f.first_id=$1 OR f.second_id=$1`;
 
@@ -15,6 +18,18 @@ function messageText(value: unknown, maximum: number) {
   const text = typeof value === 'string' ? value.trim().replace(/\s+/g,' ') : '';
   if (!text || text.includes('\0') || [...text].length > maximum) throw new ApiError(400,`请输入 1 至 ${maximum} 字。`);
   return text;
+}
+
+function sharedPlace(value:unknown): SharedPlace {
+  if (!value || typeof value!=='object' || !('view' in value)) throw new ApiError(400,'地点格式无效。');
+  const pose=unpackView(value.view);
+  if (!pose || pose.point.some(n=>Math.abs(n)>10000) || Math.abs(pose.floor)>10000) throw new ApiError(400,'地点坐标无效。');
+  const place: SharedPlace={view:packView(pose)};
+  if ('meetAt' in value) {
+    if (!validMeetingTime(value.meetAt)) throw new ApiError(400,'相约时间无效。');
+    place.meetAt=value.meetAt;
+  }
+  return place;
 }
 
 function messageId(value: unknown) {
@@ -28,7 +43,7 @@ async function lockAccounts(tx: Queryable, first: string, second = first) {
 }
 
 function registerContacts(app: FastifyInstance, db: CampusDatabase,
-  requireUser: (request: FastifyRequest, reviewer?: boolean) => Promise<User>, presence: ReturnType<typeof registerPresence>) {
+  requireUser: (request: FastifyRequest, reviewer?: boolean) => Promise<User>, presence: ReturnType<typeof registerPresence>, beta:boolean) {
   app.get<{Querystring:{q?:string}}>('/api/community/find',async (request) => {
     const user = await requireUser(request);
     const query = messageText(request.query.q,60);
@@ -42,14 +57,14 @@ function registerContacts(app: FastifyInstance, db: CampusDatabase,
   app.get('/api/community/contacts',async (request) => {
     const user = await requireUser(request);
     const {rows} = await db.query<{id:string;display_name:string;accepted:boolean;requested_by:string;
-      first_id:string;first_shares:boolean;second_shares:boolean}>(contactSql,[user.id]);
+      first_id:string;unread:boolean;first_shares:boolean;second_shares:boolean}>(contactSql,[user.id]);
     const contacts: CampusContact[] = rows.map((row) => {
       const friend = row.accepted ? presence.visible(row.id) : undefined;
       const me = row.first_id === user.id;
-      const position = friend?.revision === presence.visible(user.id)?.revision && row.first_shares && row.second_shares
+      const position = !beta && friend?.revision === presence.visible(user.id)?.revision && row.first_shares && row.second_shares
         ? friend?.motion?.point : undefined;
       return {id:row.id,name:row.display_name,relationship:row.accepted ? 'friend' : row.requested_by===user.id ? 'outgoing' : 'incoming',
-        online:!!friend,sharing:me ? row.first_shares : row.second_shares,position};
+        online:!!friend,unreadPlace:row.unread,sharing:!beta && (me ? row.first_shares : row.second_shares),position};
     });
     const {rows:blocked} = await db.query<{id:string;name:string}>(`SELECT u.id,u.display_name AS name
       FROM campus_blocks b JOIN users u ON u.id=b.blocked_id WHERE b.blocker_id=$1`,[user.id]);
@@ -57,6 +72,7 @@ function registerContacts(app: FastifyInstance, db: CampusDatabase,
     const {rows:past} = await db.query<{id:string;name:string}>(`SELECT DISTINCT u.id,u.display_name AS name
       FROM campus_messages m JOIN users u ON u.id=CASE WHEN m.sender_id=$1 THEN m.recipient_id ELSE m.sender_id END
       WHERE (m.sender_id=$1 OR m.recipient_id=$1) AND m.recipient_id IS NOT NULL
+        ${beta ? 'AND m.place IS NOT NULL' : ''}
         AND m.created_at>now()-interval '90 days'
         AND m.id>coalesce((SELECT through_id FROM campus_conversation_clears WHERE owner_id=$1 AND partner_id=u.id),0)
         AND NOT EXISTS (SELECT 1 FROM campus_blocks b WHERE b.blocked_id=$1 AND b.blocker_id=u.id)
@@ -93,6 +109,7 @@ function registerContacts(app: FastifyInstance, db: CampusDatabase,
       } else if (action === 'remove') {
         await tx.query('DELETE FROM campus_friends WHERE first_id=$1 AND second_id=$2',[first,second]);
       } else if (action === 'share' || action === 'unshare') {
+        if (beta) throw new ApiError(403,'内测期间不开放实时位置共享。');
         const column = first === user.id ? 'first_shares' : 'second_shares';
         const changed = await tx.query(`UPDATE campus_friends SET ${column}=$3 WHERE first_id=$1 AND second_id=$2 AND accepted
           RETURNING first_id`,[first,second,action === 'share']);
@@ -118,15 +135,14 @@ function registerContacts(app: FastifyInstance, db: CampusDatabase,
 
 export function registerCommunity(app: FastifyInstance, db: CampusDatabase,
   requireUser: (request: FastifyRequest, reviewer?: boolean) => Promise<User>, presence: ReturnType<typeof registerPresence>,
-  {publicOnly = false, moderation = true} = {}) {
-  const canPostPublic = (user:User) => publicOnly || !!user.verified_at;
-  if (!publicOnly) registerContacts(app,db,requireUser,presence);
+  {beta = false, moderation = true} = {}) {
+  const canPostPublic = (user:User) => beta || !!user.verified_at;
+  registerContacts(app,db,requireUser,presence,beta);
   app.get<{Querystring:{after?:string;peer?:string}}>('/api/community/messages',async (request) => {
     const user = await requireUser(request);
     const after = messageId(request.query.after ?? '0');
     const peer = request.query.peer ? uuid(request.query.peer) : null;
-    if (peer && publicOnly) throw new ApiError(403,'内测期间仅开放公频。');
-    const fields = `SELECT m.id::text,m.sender_id AS "senderId",u.display_name AS name,m.body AS text,m.created_at AS at
+    const fields = `SELECT m.id::text,m.sender_id AS "senderId",u.display_name AS name,m.body AS text,m.created_at AS at,m.place
       FROM campus_messages m JOIN users u ON u.id=m.sender_id`;
     if (!peer) {
       const {rows} = await db.query(`${fields} WHERE m.recipient_id IS NULL AND m.id>$2 AND m.created_at >= $3
@@ -140,6 +156,7 @@ export function registerCommunity(app: FastifyInstance, db: CampusDatabase,
       if ((await tx.query(blockedPair,[user.id,peer])).rows.length) throw new ApiError(403,'当前无法查看该会话。');
       const {rows} = await tx.query<{id:string}>(`${fields}
         WHERE ((m.sender_id=$1 AND m.recipient_id=$2) OR (m.sender_id=$2 AND m.recipient_id=$1))
+        ${beta ? 'AND m.place IS NOT NULL' : ''}
         AND m.id>greatest($3,coalesce((SELECT through_id FROM campus_conversation_clears WHERE owner_id=$1 AND partner_id=$2),0))
         AND m.created_at>now()-interval '90 days' ORDER BY m.id LIMIT 100`,[user.id,peer,after]);
       if (rows.length) await tx.query(`UPDATE campus_messages SET read_at=now() WHERE sender_id=$2 AND recipient_id=$1
@@ -151,9 +168,11 @@ export function registerCommunity(app: FastifyInstance, db: CampusDatabase,
   app.post('/api/community/messages',async (request,reply) => {
     const user = await requireUser(request);
     const input = body(request), peer = input.peer ? uuid(input.peer) : null;
-    if (peer && publicOnly) throw new ApiError(403,'内测期间仅开放公频。');
+    if (!peer && input.place!==undefined) throw new ApiError(400,'地点只能发给好友。');
+    const place=input.place===undefined ? null : sharedPlace(input.place);
+    if (peer && beta && !place) throw new ApiError(403,'内测期间仅向好友发送地点。');
     if (!peer && !canPostPublic(user)) throw new ApiError(403,'完成校内身份认证后即可在公频发言。');
-    const text = messageText(input.text,peer ? 500 : 100);
+    const text = messageText(input.text,place ? 48 : peer ? 500 : 100);
     if (peer === user.id) throw new ApiError(400,'请选择其他同学。');
     const id = await db.transaction(async (tx) => {
       await lockAccounts(tx,user.id,peer ?? user.id);
@@ -172,14 +191,15 @@ export function registerCommunity(app: FastifyInstance, db: CampusDatabase,
       } else {
         if ((await tx.query(blockedPair,[user.id,peer])).rows.length || !(await tx.query(
           'SELECT 1 FROM campus_friends WHERE first_id=$1 AND second_id=$2 AND accepted',[user.id,peer].sort(),
-        )).rows.length) throw new ApiError(403,'仅可向好友发送私信。');
+        )).rows.length) throw new ApiError(403,'仅可向好友发送消息。');
         const {rows:[rate]} = await tx.query<{total:number}>(`SELECT count(*)::int AS total FROM campus_messages
           WHERE sender_id=$1 AND recipient_id=$2 AND id>coalesce((SELECT max(id) FROM campus_messages
             WHERE (sender_id=$1 AND recipient_id=$2 AND read_at IS NOT NULL) OR (sender_id=$2 AND recipient_id=$1)),0)`,[user.id,peer]);
         if (rate.total >= 3) throw new ApiError(429,'对方有 3 条未读消息，请等对方查看后再发送。');
       }
       const {rows:[saved]} = await tx.query<{id:string}>(
-        'INSERT INTO campus_messages (sender_id,recipient_id,body) VALUES ($1,$2,$3) RETURNING id::text',[user.id,peer,text]);
+        'INSERT INTO campus_messages (sender_id,recipient_id,body,place) VALUES ($1,$2,$3,$4::jsonb) RETURNING id::text',
+        [user.id,peer,text,place ? JSON.stringify(place) : null]);
       return saved.id;
     });
     if (!peer) presence.speak(user.id,text);

@@ -2,7 +2,7 @@ import type {SeasonChange} from './environment/seasons';
 import * as THREE from 'three';
 import {siteGroundPainter} from './site-paving';
 import {pedestrianPaint,roadsideIntervals} from './road-layout';
-import {asphaltAprons} from './apron-layout';
+import {asphaltAprons,insetPaving} from './apron-layout';
 import {nearMotorRoad,roadRise} from '../../../packages/contracts/roads';
 import {groundHeight, type CampusScene, type Point, type StreetDetails} from '../../../packages/contracts/scene';
 import {groundPainter, stroke} from './ground-painter';
@@ -225,10 +225,10 @@ export function createStreetDetails(scene: CampusScene, seasonal: SeasonChange[]
     const paint = material==='asphalt' ? floor : pedestrianPaint(scene,floor);
     for (const face of pieces ?? triangulate([[...outline,outline[0]]])) paint([...face],rise,color(0xffffff));
   }
-  const aprons=asphaltAprons(scene);
+  const aprons=asphaltAprons(scene),insets=insetPaving(data.surfaces);
   for (const surface of data.surfaces) {
     const {outline,material,rise,hedgeHeight=0}=surface;
-    pave(outline,material,rise+hedgeHeight,hedgeHeight > 0,aprons.get(surface));
+    pave(outline,material,rise+hedgeHeight,hedgeHeight > 0,aprons.get(surface) ?? insets.get(surface));
     // Parking aprons cut the asphalt below them. Close the exposed step at a sloping entrance.
     if (material==='asphalt' && rise>roadRise && nearMotorRoad(scene,outline).length) {
       const side=color(0x49504e);

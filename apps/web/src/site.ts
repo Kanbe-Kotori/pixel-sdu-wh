@@ -271,11 +271,15 @@ export function createSiteMesh(scene: CampusScene, seasonal: SeasonChange[]) {
       for (let j=0;j<bays;j++) {
         const start=interpolate(a,b,j/bays), end=interpolate(a,b,(j+1)/bays);
         const low=floorAt(start,j/bays), high=floorAt(end,(j+1)/bays);
-        function rail(rise: number, width: number, thickness: number, tint: Color) {
+        function rail(rise: number, width: number, thickness: number, tint: Color, target=mesh) {
           const [p,q,r,s] = stroke(start,end,width);
-          mesh.quad(vertex(p,low+rise),vertex(q,high+rise),vertex(r,high+rise),vertex(s,low+rise),tint);
-          mesh.quad(vertex(p,low+rise-thickness),vertex(q,high+rise-thickness),vertex(q,high+rise),vertex(p,low+rise),tint);
-          mesh.quad(vertex(s,low+rise-thickness),vertex(r,high+rise-thickness),vertex(r,high+rise),vertex(s,low+rise),tint);
+          target.quad(vertex(p,low+rise),vertex(q,high+rise),vertex(r,high+rise),vertex(s,low+rise),tint);
+          target.quad(vertex(p,low+rise-thickness),vertex(q,high+rise-thickness),vertex(q,high+rise),vertex(p,low+rise),tint);
+          target.quad(vertex(s,low+rise-thickness),vertex(r,high+rise-thickness),vertex(r,high+rise),vertex(s,low+rise),tint);
+        }
+        if ('wallHeight' in railing && railing.wallHeight) {
+          rail(.01,.42,railing.wallHeight,color(0xffffff),retainingWalls);
+          rail(.09,.52,.17,color(0xbcb5a5));
         }
         rail(height+.045,perimeter ? .16 : timber ? .15 : courtScreen ? .07 : .095,.065,
           perimeter ? fenceIron : slatColor ?? handrailTint ?? (courtScreen ? iron : cap));

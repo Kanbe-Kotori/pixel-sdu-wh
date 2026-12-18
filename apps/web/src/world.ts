@@ -1,3 +1,4 @@
+import {vegetationMask,patchAt} from './vegetation';
 import {climate,type Season, type SeasonChange} from './environment/seasons';
 import {installSky} from './environment/sky';
 import {facadeMaterial} from './environment/architecture';
@@ -84,13 +85,7 @@ function createTerrain(scene: CampusScene) {
     }
   }
   if (!cover) return mesh.chunked();
-  const [width,height] = cover.size;
-  // Interpolate a categorical forest mask, not the actual colours. The
-  // material sharpens the transition and keeps the tree line stable in snow.
-  const mask = new Uint8Array(width*height);
-  for (const [row,line] of cover.rows.entries()) {
-    for (let col=0;col<width;col++) mask[row*width+col]=line[col]==='w' ? 255 : 0;
-  }
+  const {mask,width,height}=vegetationMask(cover);
   const texture=new THREE.DataTexture(mask,width,height,THREE.RedFormat);
   texture.magFilter=texture.minFilter=THREE.LinearFilter;
   texture.unpackAlignment=1;
@@ -238,6 +233,25 @@ function createGroundDetails(scene: CampusScene) {
     for (let i = 1; i < circle.length; i++) groundStripe(mesh, scene, circle[i - 1], circle[i], 0.6, 1, stripe);
   }
   for (const detail of scene.groundDetails ?? []) {
+    if(detail.kind==='paver-medallion') {
+      // Alternating radial pavers on the dorm 24 forecourt.
+      const [x,y]=detail.points[0],radius=detail.width/2;
+      const palette=[0xbe986a,0x969692,0xaaa69f,0x777e81,0xa8a39a,0xbbada2,0x9c6556,0xb9b1a6,0x898884,0x879fa0,0xbdb6aa,0xa5a09e].map(color);
+      const bands=Math.ceil(radius/.29);
+      for(let band=0;band<bands;band++) {
+        const count=Math.min(48,6*(band+1));
+        const corner=(k:number,j:number):Point=>[
+          x+Math.cos((k+band*.37)*2*Math.PI/count)*radius*j/bands,
+          y+Math.sin((k+band*.37)*2*Math.PI/count)*radius*j/bands,
+        ];
+        for(let k=0;k<count;k++) {
+          const tile=[corner(k,band+1),corner(k+1,band+1),corner(k+1,band)];
+          if(band) tile.push(corner(k,band));
+          pedestrian(tile,detail.rise+band*.00012,palette[band%palette.length].clone().multiplyScalar(k%3===1 ? .89 : 1));
+        }
+      }
+      continue;
+    }
     if (detail.kind === 'paving' || drawPathFinish(mesh,scene.terrain,detail,pedestrian)) continue;
     const {kind,points,width} = detail;
     for (let i = 1; i < points.length; i++) {
@@ -376,6 +390,7 @@ function createTrees(scene: CampusScene, seasonal: SeasonChange[], canopies:Cano
     }));
   const replacedPitch = new Set(scene.sportSurfaceLandIds);
   const noPlanting = scene.land.filter((land) => ['water', 'pitch', 'coast', 'sand'].includes(land.kind) && !replacedPitch.has(land.id));
+  const enclosures=(scene.sportsGrounds ?? []).flatMap(g=>g.treeExclusion ? [g.treeExclusion] : []);
   const sports = (scene.sportsGrounds ?? []).filter(({buildingId}) => !buildingId)
     .map(({plan,kind}) => ({ring:boxRing(plan),kind}));
   const woods = scene.land.filter((land) => land.kind === 'wood');
@@ -408,7 +423,7 @@ function createTrees(scene: CampusScene, seasonal: SeasonChange[], canopies:Cano
     ...(scene.site?.stonePaths ?? []).map(p => ({
       points:p.points,radius:p.width*(p.shape?.startsWith('paired') ? 1.13 : .5)+.65,
     })),
-    ...(scene.site?.railings ?? []).map(p => ({points:p.points,radius:.78})),
+    ...(scene.site?.railings ?? []).map(p => ({points:p.points,radius:p.wallHeight ? 4 : .78})),
     ...(scene.site?.stairs ?? []).map(p => ({points:[p.lower,p.upper],radius:p.width/2+.35})),
     ...(scene.site?.walkways ?? []).map(p => ({points:p.points.map(([x,y]):Point=>[x,y]),radius:p.width/2+.38})),
   ]);
@@ -432,12 +447,16 @@ function createTrees(scene: CampusScene, seasonal: SeasonChange[], canopies:Cano
     // plaza. Keep respecting walls, paths, stair flights and fixtures.
     const bed = surface?.material==='planting' || planted;
     const inBed=planted || bank;
+    // A surveyed planter can occupy a cutout in a stair flight. Keep the
+    // normal clearance around the remaining treads for all other trees.
+    const raisedPlanter = inPlanter && (planterAt(point)?.height ?? 0) > .2;
     return !buildings.some(b => point[0] >= b.west && point[0] <= b.east && point[1] >= b.south && point[1] <= b.north && inPolygons(point,[b.polygon])) &&
       !noPlanting.some((land) => inPolygons(point, land.polygons)) &&
+      !enclosures.some(ring=>insideRing(point,ring)) &&
       !sports.some(({ring,kind}) => (!bed || kind!=='surface') && insideRing(point, ring)) &&
       // The rectangular clearance of a wide curved stair also covers the
       // raised planters between flights. Their own outline confines shrubs.
-      (clearOfPaths(point) || type==='topiary' && plantedTerraces.some(t=>
+      (clearOfPaths(point) || raisedPlanter || type==='topiary' && plantedTerraces.some(t=>
         t.hedgeHeight && insideRing(point,t.outline))) && !fixtureBases.some(r => insideRing(point,r)) &&
       (inBed || !(courtyard && insideRing(point, courtyard.points)) &&
       !pavedAreas.some(({points}) => insideRing(point, points)) &&
@@ -460,7 +479,32 @@ function createTrees(scene: CampusScene, seasonal: SeasonChange[], canopies:Cano
       distance -= length;
     }
   }
+  const sightlines=(scene.fixtures ?? []).filter(f=>f.inscription && f.kind!=='inspection-cover').map(f=>{
+    const angle=(f.bearing ?? 0)*Math.PI/180;
+    const span=f.kind==='granite' ? 8 : 4;
+    return boxRing([f.at[0]+Math.sin(angle)*span/2,f.at[1]-Math.cos(angle)*span/2,
+      f.width+1.6,span+f.depth+1,f.bearing]);
+  });
+  const obscuresText=(point:Point)=>sightlines.some(r=>insideRing(point,r));
+  for(let i=points.length-1;i>=0;i--) {
+    if(obscuresText(points[i].point)) points.splice(i,1);
+  }
   const planted = points.slice();
+  // Bin trunks so the infill pass only checks trees within one cell.
+  const trunks=new Map<string,Point[]>();
+  function register(point:Point) {
+    const key=Math.floor(point[0]/5)+','+Math.floor(point[1]/5);
+    if(!trunks.has(key)) trunks.set(key,[]);
+    trunks.get(key)!.push(point);
+  }
+  function crowded(point:Point) {
+    const x=Math.floor(point[0]/5),y=Math.floor(point[1]/5);
+    for(let i=x-1;i<=x+1;i++) for(let j=y-1;j<=y+1;j++) {
+      if(trunks.get(i+','+j)?.some(q=>closeTo(q,point)<5)) return true;
+    }
+    return false;
+  }
+  for(const tree of planted) register(tree.point);
   // The cover raster describes crowns. Give generated woodland a crown radius
   // beyond campus walls while preserving individually placed trees.
   const decks=scene.buildings.flatMap(b=>(b.model?.volumes ?? [])
@@ -472,25 +516,37 @@ function createTrees(scene: CampusScene, seasonal: SeasonChange[], canopies:Cano
     ...decks.map(points=>({points,radius:8})),
   ]);
   const cover = scene.groundCover;
-  const step = cover ? 9.6 : 13.5;
-  for (let x = west + 26; x < east - 26; x += step) {
-    for (let y = south + 26; y < north - 26; y += step) {
-      const point: Point = [x + random(x, y) * step, y + random(y, x) * step];
-      const ground = groundHeight(scene.terrain, ...point);
-      if (ground < 2 || random(y * 2, x) < .22) continue;
-      const [column, row] = cover ? groundCoverAt(cover, ...point).map(Math.round) : [0, 0];
-      const wooded = cover ? cover.rows[row]?.[column] === 'w' : woods.some((land) => inPolygons(point, land.polygons));
-      if (!wooded) continue;
-      // A classified forest cell can overlap a recently landscaped courtyard.
-      if (surfaceAt(point) || plantedTerraces.some(t => insideRing(point,t.outline))) continue;
-      const type = random(y, x) < .34 ? 'conifer' : 'deciduous';
-      if (!canPlant(point, type) || planted.some((tree) => closeTo(point, tree.point) < 5)) continue;
-      // Adjacent wooded cells support a closed canopy. Keep scattered edge trees smaller.
-      const interior = cover && [[-1,0],[1,0],[0,-1],[0,1]].every(
-        ([dx,dy]) => cover.rows[row+dy]?.[column+dx] === 'w');
-      const size=(interior ? 4.8 : 3.3) + 1.7 * random(x,-y);
-      if (clearOfStructures(point,8-size*1.2) && !decks.some(r=>insideRing(point,r))) {
-        points.push({point,type,size});
+  const vegetationAt=patchAt(cover);
+  // Preserve the original forest outside the surveyed strips. Regenerate
+  // woodland inside them with tighter spacing and a gap between trunks.
+  for(const infill of [false,true]) {
+    if(infill) for(let i=planted.length;i<points.length;i++) register(points[i].point);
+    const step = infill ? 6.35 : cover ? 9.6 : 13.5;
+    for (let x = west + 26; x < east - 26; x += step) {
+      for (let y = south + 26; y < north - 26; y += step) {
+        const point: Point = [x + random(x, y) * step, y + random(y, x) * step];
+        const patch=vegetationAt(point);
+        if (infill ? patch!=='wood' : !!patch) continue;
+        const ground = groundHeight(scene.terrain, ...point);
+        if (ground < 2 || (!infill && random(y * 2, x) < .22)) continue;
+        const [column, row] = cover ? groundCoverAt(cover, ...point).map(Math.round) : [0, 0];
+        const wooded = cover ? cover.rows[row]?.[column] === 'w' : woods.some((land) => inPolygons(point, land.polygons));
+        if (!wooded && !infill) continue;
+        if(obscuresText(point)) continue;
+        if(crowded(point)) continue;
+        if(infill && (finishes.at(point) || siteFloor(point)!==undefined)) continue;
+        // A classified forest cell can overlap a recently landscaped courtyard.
+        if (surfaceAt(point) || plantedTerraces.some(t => insideRing(point,t.outline))) continue;
+        const type = random(y, x) < .34 ? 'conifer' : 'deciduous';
+        if (!canPlant(point, type)) continue;
+        // Adjacent wooded cells support a closed canopy. Keep scattered edge trees smaller.
+        const interior = cover && [[-1,0],[1,0],[0,-1],[0,1]].every(
+          ([dx,dy]) => cover.rows[row+dy]?.[column+dx] === 'w');
+        const size=(interior ? 4.8 : 3.3) + 1.7 * random(x,-y);
+        if (clearOfStructures(point,8-size*1.2) && !decks.some(r=>insideRing(point,r))) {
+          points.push({point,type,size});
+          if(infill) register(point);
+        }
       }
     }
   }

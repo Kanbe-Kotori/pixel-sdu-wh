@@ -14,7 +14,8 @@ export interface EntranceSpec {
   estimated?: boolean;
   landmarkId?: string;
   recess?: number;
-  canopy?: number | {depth:number; width:number; bays:number};
+  canopy?: number | {depth:number; width:number; bays:number}
+    | {depth:number; width:number; rise:number; tint:string};
   portal?: EntrancePortal;
 }
 

@@ -1,3 +1,4 @@
+import {resolveView,type SharedView} from '../../../packages/contracts/shared-view';
 import * as THREE from 'three';
 import type {CampusScene, Point} from '../../../packages/contracts/scene';
 import {moveHeight, createWalkable, createWalkElevation} from '../../../packages/contracts/navigation';
@@ -110,6 +111,11 @@ export class CampusWalker {
     this.release();
     this.waveUntil = 0;
     this.place();
+  }
+
+  resolveView(scene:CampusScene,point:Point,yaw:number,pitch:number,floor?:number) {
+    const candidate:SharedView={point,yaw:yaw%(Math.PI*2),pitch,floor:floor ?? this.elevation(point)};
+    return resolveView(scene,this.permits,this.elevation,candidate);
   }
 
   teleport(point: Point, floor?:number) {

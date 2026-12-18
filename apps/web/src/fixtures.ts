@@ -1,5 +1,5 @@
-import {CanvasTexture, Color, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace} from 'three';
-import {boxRing, type CampusFixture, type CampusSign} from '../../../packages/contracts/architecture';
+import {Group, CanvasTexture, Color, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace} from 'three';
+import {boxRing, modelScale, type CampusFixture, type CampusSign} from '../../../packages/contracts/architecture';
 import {groundHeight, insideRing, type CampusScene, type Point} from '../../../packages/contracts/scene';
 import {MeshBuilder, color, interpolate, vertex, type Vertex} from './mesh';
 import {avatarParts} from './avatar';
@@ -60,8 +60,48 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
     }
     return;
   }
+  if(prop.kind==='bamboo') {
+    for(let i=0;i<9;i++) {
+      const a=i*2.4, u=w*Math.cos(a)*.78, v=d*Math.sin(a)*.72, z=h*(.74+.03*i);
+      block(u-.038,u+.038,-.12,z,v-.038,v+.038,color(i%2 ? 0x888747 : 0xa99c5f));
+      for(let j=0;j<5;j++) {
+        const angle=a+j*2.34, x=Math.cos(angle), y=Math.sin(angle), start=z*(.54+j*.11);
+        const leaf=color([0x54764a,0x699347,0x7ba454][(i+j)%3]);
+        const mid=at(u+x*.47,v+y*.47,start+.39);
+        const tip=at(u+x*.92,v+y*.92,start+.26);
+        for(const k of [-1,1]) {
+          const flank=at(u+.52*x+k*.29*y,v+.52*y-k*.29*x,start+.21);
+          mesh.triangle(at(u,v,start),flank,mid,leaf);
+          mesh.triangle(mid,flank,tip,leaf);
+        }
+      }
+    }
+    return;
+  }
+  if(prop.kind==='condenser') {
+    block(-w,w,0,h,-d,d,color(0xbec6c3));
+    for(let z=.16;z<h-.13;z+=.14) block(-w+.08,w-.08,z,z+.072,-d-.024,-d,color(0x566067));
+    // Twin fans on the narrow roof. Keep the grille raised above the casing.
+    const radius=Math.min(w*.455,d*.81);
+    for(const mid of [-w*.5,w*.5]) {
+      const ring=(k:number,r:number,z:number)=>at(mid+radius*r*Math.cos(k*Math.PI/6),
+        radius*r*Math.sin(k*Math.PI/6),h+z);
+      for(let k=0;k<12;k++) {
+        mesh.quad(ring(k,1,.01),ring(k+1,1,.01),ring(k+1,.96,.115),ring(k,.96,.115),color(0x363b3c));
+        mesh.triangle(at(mid,0,h+.115),ring(k,.96,.115),ring(k+1,.96,.115),color(0x4c5150));
+        mesh.quad(ring(k,.21,.124),ring(k,.94,.124),ring(k+.11,.94,.124),ring(k+.32,.21,.124),color(0x262a2a));
+        mesh.triangle(at(mid,0,h+.142),ring(k,.22,.125),ring(k+1,.22,.125),color(0xadb1ab));
+      }
+    }
+    return;
+  }
+  if(prop.kind==='speed-board') {
+    block(-.075,.075,0,h,-.08,.08,color(0x878b84));
+    block(-w,w,h-.82,h,-d,d,color(0x353939));
+    return lettering('– –  km/h',d+.013,h-.41,[w*1.82,.44]);
+  }
   if(prop.kind==='silver-bud' || prop.kind==='silver-ribbon') {
-    const bud=prop.kind==='silver-bud', pedestal=bud ? .38 : .21;
+    const bud=prop.kind==='silver-bud', pedestal=bud ? .38 : .33;
     block(-w*.72,w*.72,0,h*pedestal,-d*.78,d*.78,prop.tint ? tint : color(bud ? 0xa19a8a : 0x88735e));
     if(bud) for(let i=0;i<8;i++) {
       const equator=(j:number)=>at(w*.32*Math.cos(j*Math.PI/4),d*.36*Math.sin(j*Math.PI/4),h*.72);
@@ -77,10 +117,10 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
         }
         const tall=ribbon===0;
         return at(w*r*(cos*(tall ? .48 : .63)+sin*(tall ? .54 : -.26)),front+d*ribbon*.21,
-          h*((tall ? .61 : .44)+r*(tall ? .38 : .17)*sin));
+          h*((tall ? .66 : .46)+r*(tall ? .33 : .15)*sin));
       };
       for(let i=0;i<20;i++) {
-        const silver=color([0xb4b8ad,0xd2d3c5,0x9caaa5,0x899692][Math.floor(i/5)]);
+        const silver=color((bud ? [0xb4b8ad,0xd2d3c5,0x9caaa5,0x899692] : [0xcab88a,0xd3c89d,0xaa996b,0x978455])[Math.floor(i/5)]);
         for(const f of [-.06,.06]) mesh.quad(knot(i,1,f),knot(i+1,1,f),knot(i+1,.71,f),knot(i,.71,f),silver);
         mesh.quad(knot(i,1,-.06),knot(i+1,1,-.06),knot(i+1,1,.06),knot(i,1,.06),silver);
       }
@@ -458,13 +498,26 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
   }
   if (prop.kind === 'stand-canopy') {
     const post=color(0x74797b), cover=color(0xebe6d8);
-    block(-w,w,0,h*.66,d*.91,d,color(0x698da0));
+    // The turquoise fascia spans the retaining wall in front of the stage.
+    block(-w,w,-2.87,.14,-d-.58,-d-.48,prop.tint ? tint : color(0x82a8b6));
+    for(const z of [-2.85,-1.4,.14]) block(-w,w,z,z+.067,-d-.62,-d-.48,color(0x516b75));
+    for(const u of [-w+.05,-w/3,w/3,w-.05])
+      block(u-.055,u+.055,-2.86,.17,-d-.64,-d-.48,post);
+    for(const side of [-1,1]) {
+      const mid=(w+1.1)*side;
+      block(mid-.82,mid+.82,-2.99,-.49,-d-.56,-d-.46,color(0x324d59));
+      block(mid-.92,mid+.92,-.49,-.3,-d-1.18,-d+.03,color(0xb9bec1));
+      block(mid-.041,mid+.041,-2.99,-.49,-d-.58,-d-.55,post);
+    }
+    block(-w,w,0,h*.66,d*.91,d,color(0x8db7cb));
+    block(-w,w,h*.35,h*.38,d*.87,d,color(0x567487));
+    block(-w,w,h*.69,h*.76,-d-1.4,-d-1.22,cover);
     for (let i=0;i<=3;i++) {
       const u=w*(2*i/3-1);
       for (const v of [-d+.12,d-.12]) block(u-.075,u+.075,0,h*.79,v-.075,v+.075,post);
       if (i===3) break;
       const end=u+2*w/3, crest=at((u+end)/2,0,h);
-      const rim=[at(u,-d,h*.76),at(end,-d,h*.76),at(end,d,h*.76),at(u,d,h*.76)];
+      const rim=[at(u,-d-1.4,h*.76),at(end,-d-1.4,h*.76),at(end,d,h*.76),at(u,d,h*.76)];
       for (let edge=0;edge<4;edge++) {
         const a=rim[edge],b=rim[(edge+1)%4];
         mesh.triangle(a,b,crest,cover);
@@ -495,7 +548,7 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
       const u=-w+pitch*column;
       for (let row=0;row<4;row++) {
         const z=h*(.075+row*.216);
-        block(u+.014,u+pitch-.014,z,z+h*.2,-d-.025,-d,color(row%3 ? 0xc2c1b7 : 0x9ea79f));
+        block(u+.014,u+pitch-.014,z,z+h*.2,-d-.025,-d,prop.tint ? tint.clone().multiplyScalar(row%2 ? 1.37 : 1.14) : color(row%3 ? 0xc2c1b7 : 0x9ea79f));
       }
     }
     return;
@@ -540,23 +593,90 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
     }
     return;
   }
+  // Mount lettering on the actual face, including any change in finished grade.
+  function lettering(text:string, offset:number, elevation:number, size:Point, vertical=false) {
+    return signMesh({at:[x+offset*s,y-offset*c],elevation,size,text,vertical,
+      bearing:(prop.bearing ?? 0)+(offset<0 ? 180 : 0),ink:prop.ink ?? '#9a3028'},base);
+  }
+  if(prop.kind==='direction-post') {
+    const arms=new Group();
+    // The two lower blades clamp to the round post. The street name caps it.
+    for (let i=0;i<10;i++) {
+      const pole=(j:number,z:number,r:number)=>at(r*Math.cos(j*Math.PI/5),r*Math.sin(j*Math.PI/5),z);
+      for (const [bottom,top,r] of [[0,h-.44,.089],[0,.14,.122],[h-1.41,h-.48,.112]]) {
+        const silver=color(0xb5b9ba).multiplyScalar(.94+.19*Math.sin(i*Math.PI/5));
+        mesh.quad(pole(i,bottom,r),pole(i+1,bottom,r),pole(i+1,top,r),pole(i,top,r),silver);
+      }
+    }
+    const roads=['Zhiyuan Road','Caihuai Road','Linglong Road'];
+    for(const [index,label] of (prop.inscription ?? '').split('\n').entries()) {
+      const angle=((prop.bearing ?? 0)-(index===1 ? 90 : 0))*Math.PI/180;
+      const dx=Math.cos(angle), dy=Math.sin(angle), side=index===1 ? 1 : -1;
+      const z=base+h-.24-index*.48;
+      const point=(u:number,d:number,height:number)=>vertex([x+dx*u+dy*d,y+dy*u-dx*d],z+height);
+      const mid=index===0 ? 0 : side*(w+.04),a=mid-w,b=mid+w;
+      const panel=index ? tint : color(0x623253);
+      // Only the free bottom corner of each projecting blade is rounded.
+      const outline:Point[]=[[a,.2],[b,.2]];
+      if(index===1) outline.push([b,-.06],[b-.04,-.16],[b-.14,-.2]);
+      else outline.push([b,-.2]);
+      if(index===2) outline.push([a+.14,-.2],[a+.04,-.16],[a,-.06]);
+      else outline.push([a,-.2]);
+      outline.forEach(([u,v],i)=>{
+        const [to,top]=outline[(i+1)%outline.length];
+        for(const face of [d,-d]) mesh.triangle(point(mid,face,0),point(u,face,v),point(to,face,top),panel);
+        mesh.quad(point(u,d,v),point(to,d,top),point(to,-d,top),point(u,-d,v),panel);
+      });
+      arms.add(signMesh({text:label,at:[x+dx*mid+dy*(d+.01),y+dy*mid-dx*(d+.01)],
+        bearing:angle*180/Math.PI,elevation:z-base,size:[prop.width*.94,.37],ink:'#fff8ea'},base,roads[index]));
+    }
+    return arms;
+  }
   if (prop.kind === 'road-sign') {
     for (const u of [-w*.8,w*.8]) block(u-.035,u+.035,0,h,-.042,.042,color(0x60645c));
     block(-w,w,h*.54,h,-d,d,tint);
+    if(prop.inscription) return lettering(prop.inscription,d+.012,h*.77,[w*1.47,h*.29]);
     return;
   }
-  if (prop.kind === 'loop') {
-    block(-w*.64,w*.64,0,h*.16,-d,d,color(0x92928c));
-    for (const [tilt,tone] of [[-.65,0xce8c2a],[.65,0x9b4654]] as const) {
-      const knot=(i:number,inset:number,edge:number)=>{
-        const t=i*Math.PI/6, u=Math.cos(t)*w*inset, z=Math.sin(t)*h*.37*inset;
-        return at(u*Math.cos(tilt)-z*Math.sin(tilt),edge*d*.21+tilt*d*.2,h*.56+u*Math.sin(tilt)+z*Math.cos(tilt));
+  if (prop.kind === 'wisdom-star') {
+    const granite=color(0x99877c);
+    block(-w,w,0,.14,-d,d,granite);
+    block(-w*.86,w*.86,.14,.61,-d*.86,d*.86,color(0x865342));
+    block(-w*.9,w*.9,.61,.69,-d*.9,d*.9,granite);
+    // Work in radial / tangential coordinates. Neighbouring hands and feet
+    // share a vertex on the bisector between the two figures.
+    const radius=Math.min(w,d)*.78, scale=h-.69;
+    for(const [i,tone] of [0xe1a526,0xb73748,0x285ba3].entries()) {
+      const a=i*2*Math.PI/3-Math.PI*.64;
+      const point=(r:number,t:number,z:number)=>at(radius*(r*Math.cos(a)-t*Math.sin(a)),
+        radius*(r*Math.sin(a)+t*Math.cos(a)),.69+scale*z);
+      // Cross sections run along a curved cast limb. Width tapers at the joints.
+      function casting(sections:number[][],paint:number) {
+        const rings=sections.map(([r,t,z,dr,dt,dz])=>Array.from({length:8},(_,k)=>{
+          const p=k*Math.PI/4;
+          return point(r+dr*Math.cos(p),t+dt*Math.sin(p),z+dz*Math.sin(p));
+        }));
+        for(let j=1;j<rings.length;j++) for(let k=0;k<8;k++) {
+          const u=rings[j-1],v=rings[j],next=(k+1)%8;
+          mesh.quad(u[k],u[next],v[next],v[k],color(paint).multiplyScalar(.84+.18*Math.cos(k*Math.PI/4)));
+        }
+      }
+      casting([[.88,0,.4,.13,.18,0],[1,0,.55,.14,.28,0],[1,0,.64,.14,.24,0],
+        [.97,0,.71,.08,.09,0],[.93,0,.76,.045,.04,0]],tone);
+      for(const sign of [-1,1]) {
+        casting([[.5,.866*sign,0,.08,.13,0],[.79,.56*sign,.22,.1,.13,0],
+          [.94,.12*sign,.47,.14,.16,0],[1,0,.56,.11,.1,0]],tone);
+        casting([[1,0,.59,.14,0,.086],[.89,.4*sign,.56,.14,0,.08],
+          [.5,.866*sign,.57,.12,0,.057]],tone);
+      }
+      // A folded silver star caps each figure, pointing in its own direction.
+      const tip=(j:number)=>{
+        const angle=j*Math.PI/5, length=j%2 ? .39 : 1;
+        const z=length*Math.cos(angle);
+        return point(.88-.21*z,.53*length*Math.sin(angle),.82+.18*z);
       };
-      for (let i=0;i<12;i++) {
-        for (const side of [-1,1]) mesh.quad(knot(i,1,side),knot(i+1,1,side),
-          knot(i+1,.72,side),knot(i,.72,side),color(tone));
-        for (const radius of [.72,1]) mesh.quad(knot(i,radius,-1),knot(i+1,radius,-1),
-          knot(i+1,radius,1),knot(i,radius,1),color(tone).multiplyScalar(.81));
+      for(let j=0;j<10;j++) for(const side of [-1,1]) {
+        mesh.triangle(point(.88+side*.17,0,.82),tip(j),tip(j+1),color(j%2 ? 0xb6c6cc : 0xeff4f5));
       }
     }
     return;
@@ -598,10 +718,38 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
   if (prop.kind === 'motto' || prop.kind === 'tablet') {
     block(-w*1.08,w*1.08,0,h*0.15,-d*1.15,d*1.15,color(0x908980));
     block(-w,w,h*0.14,h,-d,d,tint);
-    return;
+    if(!prop.inscription) return;
+    const faces=new Group();
+    faces.add(lettering(prop.inscription,d+.016,prop.kind==='motto' ? h*.63 : h*.57,[w*1.81,h*.62]));
+    if(prop.reverseInscription) faces.add(lettering(prop.reverseInscription,-d-.016,h*.57,[w*1.81,h*.8]));
+    return faces;
   }
   if (prop.kind === 'pierced-stone') {
     block(-w,w,0,h*.13,-d,d,color(0x797771));
+    if(prop.inscription) {
+      // Relief front with three separate ridges and sky between the peaks.
+      const rim:Point[]=[[-.68,.13],[.76,.13],[.73,.28],[.9,.36],[.76,.49],[.58,.53],[.45,.49],[.26,.55],[.03,.5],[-.18,.53],[-.39,.49],[-.75,.53],[-.83,.39],[-.61,.29]];
+      const point=([u,z]:Point,v:number)=>at(w*u,d*v,z*h);
+      for(let i=0;i<rim.length;i++) {
+        const a=rim[i],b=rim[(i+1)%rim.length];
+        for(const face of [-.72,.72]) mesh.triangle(point(a,face),point(b,face),at(0,d*face,h*.36),tint.clone().multiplyScalar(.83+.04*(i%5)));
+        mesh.quad(point(a,-.72),point(b,-.72),point(b,.72),point(a,.72),tint.clone().multiplyScalar(.78));
+      }
+      for(const [u,peak,lean] of [[-.67,.96,.25],[-.15,1,.21],[.43,.87,-.06]]) {
+        const section=(i:number,j:number)=>{
+          const t=i*Math.PI/4+j*.45;
+          const r=[.27,.156,.258,.153,.078][j]*(1+.21*Math.sin(i*4.62+j*3.43+u*6));
+          const center=u+lean*j/4+.11*Math.sin(u*3.1+j*1.74);
+          return at(w*(center+r*Math.cos(t)),d*(r*2.45*Math.sin(t)+.06),h*(.43+(peak-.43)*j/4+.027*Math.sin(i*5.2+j)));
+        };
+        for(let i=0;i<8;i++) {
+          for(let j=0;j<4;j++) mesh.quad(section(i,j),section(i+1,j),section(i+1,j+1),section(i,j+1),
+            tint.clone().multiplyScalar(.64+.06*((i+3*j)%7)));
+          mesh.triangle(section(i,4),section(i+1,4),at(w*(u+lean),0,h*(peak+.01)),tint);
+        }
+      }
+      return lettering(prop.inscription,d*.72+.014,h*.35,[w*1.05,h*.26]);
+    }
     // Matching rings form the irregular opening and its recessed stone reveal.
     const outline: Point[] = [[-.90,.13],[.84,.13],[.75,.40],[.96,.65],[.79,.93],[.14,1],[-.70,.96],[-.99,.67]];
     const hole: Point[] = [[-.53,.49],[.34,.48],[.52,.54],[.55,.65],[.37,.70],[.04,.68],[-.43,.73],[-.63,.62]];
@@ -632,9 +780,9 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
         mesh.quad(a,rear,next,b,tint.clone().multiplyScalar(.76+.054*(i%4)));
         mesh.triangle(at(0,d*.64,h*.46),next,rear,tint.clone().multiplyScalar(.84));
       }
-      const offset = -face+.007;
-      return signMesh({at:[x+offset*s,y-offset*c],elevation:h*.51,size:[prop.width*.22,h*.74],
-        text:prop.inscription,bearing:prop.bearing,ink:'#a54238',vertical:true},base);
+      return prop.horizontal
+        ? lettering(prop.inscription,-face+.012,h*.46,[w*1.23,h*.52])
+        : lettering(prop.inscription,-face+.012,h*.49,[w*.57,h*.72],true);
     }
     const foot = boxRing([0,0,w*2,d*2]).slice(0,-1);
     const bottom = prop.kind === 'bust' ? h*0.45 : 0;
@@ -714,23 +862,47 @@ function mapBoardFace(scene:CampusScene,board:CampusFixture,floor:number) {
   return face;
 }
 
-function signMesh(sign: CampusSign, base: number) {
+function signMesh(sign: CampusSign, base: number, subtitle?:string) {
   const [width,height] = sign.size;
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(width*48);
-  canvas.height = Math.round(height*48);
+  canvas.width = subtitle ? 512 : Math.max(64,Math.round(width*48));
+  canvas.height = subtitle ? 108 : Math.max(48,Math.round(height*48));
   const ctx = canvas.getContext('2d')!;
   if (sign.backing) {
     ctx.fillStyle = sign.backing;
     ctx.fillRect(0,0,canvas.width,canvas.height);
   }
-  const lines = sign.vertical ? [...sign.text] : [sign.text];
+  const lines = sign.vertical ? [...sign.text] : sign.text.split('\n');
   const lineHeight = canvas.height/lines.length;
   ctx.font = `bold ${Math.floor(lineHeight*.76)}px KaiTi, SimSun, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = sign.ink;
-  lines.forEach((line,i) => ctx.fillText(line,canvas.width/2,(i+.5)*lineHeight,canvas.width*.96));
+  if(subtitle) {
+    const direction=sign.text.startsWith('←') ? -1 : sign.text.endsWith('→') ? 1 : 0;
+    ctx.font = 'bold 56px Microsoft YaHei, sans-serif';
+    ctx.fillText(sign.text.replace(/[←→]|南 ◀|▶ 北/g,'').trim(),256,37,310);
+    ctx.font = '26px Arial, sans-serif';
+    ctx.fillText(subtitle,256,88,312);
+    if(direction) {
+      ctx.translate(256+direction*167,53);
+      ctx.scale(direction,1);
+      ctx.strokeStyle=sign.ink;
+      ctx.lineWidth=4;
+      ctx.beginPath();
+      ctx.arc(0,0,36,0,Math.PI*2);
+      ctx.moveTo(-19,0); ctx.lineTo(19,0);
+      ctx.moveTo(4,-16); ctx.lineTo(20,0); ctx.lineTo(4,16);
+      ctx.stroke();
+    } else {
+      ctx.font='bold 31px Microsoft YaHei, sans-serif';
+      ctx.fillText('南 ◀',68,38);
+      ctx.fillText('▶ 北',444,38);
+      ctx.font='22px Arial, sans-serif';
+      ctx.fillText('S',49,82);
+      ctx.fillText('N',463,82);
+    }
+  } else lines.forEach((line,i) => ctx.fillText(line,canvas.width/2,(i+.5)*lineHeight,canvas.width*.96));
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   texture.magFilter = NearestFilter;
@@ -753,6 +925,35 @@ function signMesh(sign: CampusSign, base: number) {
   return signFace;
 }
 
+// Fold one UV strip over the risers and treads so the lettering follows the
+// stair profile from the plaza, the side and above, even on a scaled building.
+function stairLettering(scene: CampusScene, group:Group) {
+  for(const building of scene.buildings) {
+    if(!building.model || building.status==='demolished' || building.duplicateOf) continue;
+    const {volumes}=building.model;
+    for(const [index,first] of volumes.entries()) {
+      if(!first.stairInscription || !first.box) continue;
+      const {text,rows,width}=first.stairInscription, scale=modelScale(building);
+      const sign=signMesh({text,at:[0,0],size:[width,rows*.82],ink:'#fff1ca',elevation:0},0);
+      const sheet=new PlaneGeometry(width,1,1,rows*2);
+      const {position,uv}=sheet.attributes;
+      for(let line=0;line<=rows*2;line++) {
+        const i=Math.min(rows-1,Math.floor(line/2));
+        const tread=volumes[index+i], [x,y,,depth]=tread.box!;
+        const z=building.base+scale*(line===rows*2 || line%2 ? tread.top : volumes[index+i-1].top);
+        for(let side=0;side<2;side++) {
+          const v=(rows*2-line)*2+side;
+          position.setXYZ(v,x+(side-.5)*width,z+.015,-y+(line===rows*2 ? -.5 : .5)*depth+.014);
+          uv.setXY(v,side,line/(rows*2));
+        }
+      }
+      sign.geometry.dispose();
+      sign.geometry=sheet;
+      group.add(sign);
+    }
+  }
+}
+
 export function createFixtures(scene: CampusScene) {
   const mesh = new MeshBuilder();
   const elevation=createPavedElevation(scene);
@@ -761,8 +962,26 @@ export function createFixtures(scene: CampusScene) {
     return lettering ? [lettering] : [];
   });
   const group = mesh.chunked();
+  stairLettering(scene,group);
   for (const inscription of inscriptions) group.add(inscription);
   for(const board of scene.fixtures ?? []) if(board.kind==='map-board') group.add(mapBoardFace(scene,board,elevation(board.at,.12,board.rise)));
+  // Read left to right from inside the field. Use arc length so a vertex
+  // added to smooth the fence cannot change the spacing or order.
+  for(const {points,floor,lettering} of scene.site?.railings ?? []) {
+    if(!lettering || floor===undefined) continue;
+    const letters=[...lettering].reverse();
+    const lengths=points.slice(1).map(([x,y],i)=>Math.hypot(x-points[i][0],y-points[i][1]));
+    const length=lengths.reduce((a,b)=>a+b,0);
+    let j=0,start=0;
+    for(const [i,text] of letters.entries()) {
+      const distance=length*(i+1)/(letters.length+1);
+      while(start+lengths[j]<distance) start+=lengths[j++];
+      const a=points[j],b=points[j+1], [x,y]=interpolate(a,b,(distance-start)/lengths[j]);
+      const angle=Math.atan2(b[1]-a[1],b[0]-a[0]);
+      group.add(signMesh({at:[x-.12*Math.sin(angle),y+.12*Math.cos(angle)],
+        elevation:1.82, bearing:180+angle*180/Math.PI,text,size:[2.18,2.18],ink:'#286aaa',backing:'#f1f1df'},floor));
+    }
+  }
   for (const sign of scene.signs ?? []) {
     const building = sign.buildingId && scene.buildings.find(({id}) => id === sign.buildingId);
     group.add(signMesh(sign,building ? building.base : groundHeight(scene.terrain,...sign.at)));

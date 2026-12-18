@@ -1,4 +1,5 @@
-import type { CampusContact, CampusMessage } from '../../../packages/contracts/community';
+import type { CampusContact, CampusMessage, SharedPlace } from '../../../packages/contracts/community';
+import { unpackView } from '../../../packages/contracts/shared-view';
 import type { Point } from '../../../packages/contracts/scene';
 
 type Account = {id:string; role:string; displayName:string; verified:boolean};
@@ -70,28 +71,39 @@ export class CommunityPanel {
     setInterval(() => { void this.poll(); },1000);
   }
 
+  async shareFriends() {
+    if (!this.user) return;
+    const {contacts}=await api<{contacts:CampusContact[]}>('contacts');
+    return contacts.filter(c=>c.relationship==='friend');
+  }
+
+  async sendPlace(peer:string,text:string,place:SharedPlace) {
+    await api('messages',{peer,text,place});
+    if (this.peer?.id===peer) void this.poll();
+  }
+
   account(user: Account | null, moderation: boolean) {
     const changed = this.user?.id !== user?.id || this.moderation !== moderation;
     this.user = user;
     this.moderation = moderation;
     this.canPostPublic = !!user && (__CAMPUS_BETA__ || user.verified);
     const canReview = !!user && moderation && user.role !== 'registered';
-    element('chat-tabs').hidden = !user || (__CAMPUS_BETA__ && !canReview);
-    element('chat-contacts').hidden = __CAMPUS_BETA__;
+    element('chat-tabs').hidden = !user;
+    if (__CAMPUS_BETA__) element('chat-contacts').textContent='好友与地点';
     element('chat-moderate').hidden = !canReview;
     if (changed || !user || (!canReview && this.mode==='reports')) this.show('public');
     else if (this.mode==='public') this.paintComposer();
   }
 
   private status() {
-    if (!this.user) return __CAMPUS_BETA__ ? '登录后可在校园公频发言。' : '登录后可使用公频和私信。';
-    if (this.mode==='private') return '与 '+this.peer?.name+' 的私信';
+    if (!this.user) return __CAMPUS_BETA__ ? '登录后可在公频发言，也可添加好友分享地点。' : '登录后可使用公频和私信。';
+    if (this.mode==='private') return '与 '+this.peer?.name+(__CAMPUS_BETA__ ? ' 分享的地点' : ' 的私信');
     if (this.mode==='public') return this.canPostPublic ? '校园公频' : '完成校内身份认证后即可在公频发言。';
     return '';
   }
 
   private paintComposer() {
-    element('chat-form').hidden = this.mode==='private' ? this.peer?.relationship!=='friend' : !this.canPostPublic;
+    element('chat-form').hidden = this.mode==='private' ? __CAMPUS_BETA__ || this.peer?.relationship!=='friend' : !this.canPostPublic;
     this.state.textContent = this.status();
   }
 
@@ -105,7 +117,7 @@ export class CommunityPanel {
     this.text.value='';
     element('chat-search-results').replaceChildren();
     element('chat-feed').hidden = !this.user || (mode!=='public' && mode!=='private');
-    element('chat-private-note').hidden = mode!=='private';
+    element('chat-private-note').hidden = mode!=='private' || !this.moderation;
     element('chat-clear').hidden = mode!=='private';
     this.text.maxLength = mode==='private' ? 500 : 100;
     element('chat-contacts-panel').hidden = !this.user || mode!=='contacts';
@@ -165,6 +177,15 @@ export class CommunityPanel {
       const name=document.createElement('strong');
       name.textContent=message.name+' ';
       line.append(name,document.createTextNode(message.text));
+      const place=message.place;
+      if (place && unpackView(place.view)) {
+        const when=document.createElement('small');
+        when.textContent=new Date(message.at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})+' 发送'
+          +(place.meetAt?' · 约在 '+place.meetAt.replace('T',' ')+' 见面':'')+'（北京时间）';
+        line.append(when,button('打开地点',()=>{
+          location.search=new URLSearchParams({view:place.view}).toString();
+        }));
+      }
       if (this.moderation && message.senderId!==this.user?.id) line.append(button('举报',() => {
         const reason=prompt('举报原因');
         if (reason?.trim()) void this.run(async () => {
@@ -215,8 +236,8 @@ export class CommunityPanel {
       row.textContent=name+' ';
       const add=(label:string, action:string) => row.append(button(label,() => this.change(id,action)));
       if (relationship==='friend') {
-        row.append(online ? '在线 ' : '离线 ',button('私信',() => this.show('private',contact)));
-        add(sharing ? '停止共享位置' : '允许共享位置',sharing ? 'unshare' : 'share');
+        row.append(online ? '在线 ' : '离线 ',button(contact.unreadPlace?'新地点':__CAMPUS_BETA__?'地点':'私信',() => this.show('private',contact)));
+        if (!__CAMPUS_BETA__) add(sharing ? '停止共享位置' : '允许共享位置',sharing ? 'unshare' : 'share');
         if (position) row.append(button('看位置',() => {
           const latest=this.contacts.get(id)?.position;
           if (latest) this.locate(latest);

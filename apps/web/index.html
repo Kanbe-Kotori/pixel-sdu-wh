@@ -55,8 +55,11 @@
           <div class="directory-tab-row" id="sidebar-tab-row">
           <button type="button" class="tab-scroll" id="tabs-left" aria-label="向左滚动标签" aria-controls="sidebar-tabs" hidden>‹</button>
           <div class="directory-tabs" id="sidebar-tabs" role="tablist" aria-label="校园功能">
-            <button type="button" id="guide-tab" role="tab" aria-controls="guide" aria-selected="true">导览与传送</button>
-            <button type="button" id="building-tab" role="tab" aria-controls="building" aria-selected="false" tabindex="-1">地点资料</button>
+            <button type="button" id="guide-tab" role="tab" aria-controls="guide" aria-selected="true">导览</button>
+            <button type="button" id="services-tab" role="tab" aria-controls="services" aria-selected="false" tabindex="-1">办事</button>
+            <button type="button" id="play-tab" role="tab" aria-controls="play" aria-selected="false" tabindex="-1">探索</button>
+            <button type="button" id="satellite-tab" role="tab" aria-controls="satellite" aria-selected="false" tabindex="-1">卫星</button>
+            <button type="button" id="building-tab" role="tab" aria-controls="building" aria-selected="false" tabindex="-1" hidden>地点资料</button>
             <button type="button" id="review-tab" role="tab" aria-controls="review" aria-selected="false" tabindex="-1" hidden>地图核对</button>
             <button type="button" id="travel-admin-tab" role="tab" aria-controls="travel-admin" aria-selected="false" tabindex="-1" hidden>地点管理</button>
           </div>
@@ -68,14 +71,42 @@
           <section id="guide" role="tabpanel" aria-labelledby="guide-tab">
           <label class="search">
             <span class="magnifier" aria-hidden="true"></span>
-            <input id="search" type="search" placeholder="搜索建筑或地标" aria-label="搜索建筑或地标" autocomplete="off">
+            <input id="search" type="search" placeholder="搜地点、食堂、自习、约球…" aria-label="搜索建筑或地标" autocomplete="off">
             <kbd id="search-key">/</kbd>
           </label>
           <div id="place-results" class="places" aria-live="polite"></div>
           <p id="guide-feedback" class="empty" role="status"></p>
           </section>
+          <section id="services" class="journey" role="tabpanel" aria-labelledby="services-tab" hidden>
+            <h2>校园办事</h2>
+            <p>在校方网站登录和办理。可扫码预约场馆，或直接在线预约。</p>
+            <div class="place-actions" id="service-links"></div>
+          </section>
+          <section id="satellite" role="tabpanel" class="journey" aria-labelledby="satellite-tab" hidden>
+            <h2>卫星对照</h2>
+            <p id="satellite-status" role="status">正在准备地图…</p>
+            <div class="journey-actions" id="satellite-prompt" hidden>
+              <button type="button" id="satellite-load">确认下载并查看</button>
+              <button type="button" id="satellite-cancel">取消</button>
+            </div>
+            <p>两幅图均为正北朝上。拖动平移，滚轮或双指缩放，在主画面左上角切换图层。切换时保留位置和比例。</p>
+            <details id="satellite-tools">
+              <summary>使用本地影像</summary>
+              <label>一起选择图片和范围 JSON，文件只在本机打开<input id="satellite-files" type="file" accept=".json,.png,.jpg,.webp,.jpeg" multiple></label>
+              <button id="satellite-default" type="button" hidden>恢复默认影像</button>
+            </details>
+          </section>
+          <section id="play" role="tabpanel" aria-labelledby="play-tab" hidden>
+            <h2>探索校园</h2>
+            <button id="open-quiz" disabled><strong>山威图寻</strong><small>看景识地 · 每日三题</small></button>
+            <button id="open-album" disabled><strong>探索图鉴</strong><small>认剪影 · 收集校园印记</small></button>
+            <button id="open-run" disabled><strong>定向越野</strong><small>跟随指引 · 计时打卡</small></button>
+            <button id="open-flight" disabled><strong>无人机飞行赛</strong><small>双湖练习赛 · 第一赛季</small></button>
+            <button id="open-study" aria-haspopup="dialog" disabled><strong>网红自习室</strong><small>登上北衡楼 · 窗边看校园</small></button>
+            <button id="play-share" aria-haspopup="dialog" disabled><strong>地点分享</strong><small>选个角度 · 做一张地点卡</small></button>
+            <p id="play-status" role="status"></p>
+          </section>
           <section id="building" role="tabpanel" aria-labelledby="building-tab" hidden>
-          <p id="building-empty" class="empty">在地图上点选建筑或地标，也可以从导览中查找。</p>
           <div id="place-details" class="details" hidden></div>
           </section>
           <section id="travel-admin" class="travel-admin" role="tabpanel" aria-labelledby="travel-admin-tab" hidden></section>
@@ -181,8 +212,6 @@
         <div class="map-title"><span class="live-dot"></span><b id="map-title">校园游览</b></div>
         <div class="map-actions-area">
           <button type="button" id="nearby-entrance" class="nearby-entrance" hidden><kbd>F</kbd><span></span></button>
-          <div id="map-interactions" class="place-actions" aria-label="地点操作" hidden></div>
-          <p id="map-action-result" class="place-action-result" role="status" hidden></p>
           <section id="place-interaction" class="place-interaction" aria-labelledby="place-interaction-title" hidden>
             <div><strong id="place-interaction-title"></strong><button type="button" id="place-interaction-close" aria-label="结束地点交互">×</button></div>
             <p id="place-interaction-note" hidden></p>
@@ -190,6 +219,18 @@
             <p id="place-interaction-result" role="status" hidden></p>
             <small id="place-interaction-help">↑ ↓ 选择 · Enter / F 使用 · Esc 退出</small>
           </section>
+        </div>
+        <output id="album-notice" hidden></output>
+        <output id="run-clock" hidden></output>
+        <aside id="wayfinder" hidden>
+          <span id="way-arrow" aria-hidden="true">↑</span>
+          <div><b id="way-name"></b><small id="way-distance"></small></div>
+          <button id="way-stop" aria-label="结束引导">×</button>
+        </aside>
+        <div id="compare-layers" role="group" aria-label="卫星对照" hidden>
+          <button id="satellite-toggle" aria-pressed="false">卫星图</button>
+          <button id="model-toggle" aria-pressed="false">模型俯视</button>
+          <button id="compare-exit" aria-label="退出卫星对照" title="退出卫星对照">×</button>
         </div>
         <div id="map-labels" class="map-labels"></div>
         <span id="flight-host-label" class="flight-host-label" hidden>飞行领航员</span>
@@ -227,7 +268,8 @@
           </div>
         </div>
         <div class="map-bottom">
-          <span id="imagery-credit" class="credit" hidden>本地参考影像 · Esri World Imagery</span>
+          <span id="comparison-credit" class="credit" hidden></span>
+          <span id="imagery-credit" class="credit" hidden>Esri World Imagery</span>
         </div>
         <div id="walk-controls" class="walk-controls" aria-label="移动方向" hidden>
           <button type="button" data-walk="up" aria-label="向前">↑</button>
@@ -299,20 +341,106 @@
         </section>
       </section>
     </main>
+    <dialog id="directions" class="contribution-dialog journey" aria-labelledby="route-title">
+      <header><h2 id="route-title">步行导航</h2><button aria-label="关闭">×</button></header>
+      <div id="route-options">
+      <label>从哪里出发<select id="route-start"></select></label>
+      <label>目的地<select id="route-end"></select></label>
+      <canvas id="route-map" width="780" height="500" aria-label="步行路线预览"></canvas>
+      <p id="route-summary" role="status"></p>
+      </div>
+      <div class="journey-actions"><button id="route-go">开始引导</button><button id="route-share">地点分享</button></div>
+    </dialog>
+    <dialog id="external-dialog" class="contribution-dialog" aria-labelledby="external-title">
+      <h2 id="external-title">即将跳转至外部网站</h2>
+      <strong id="external-site"></strong>
+      <p id="external-url" dir="ltr"></p>
+      <p>该网站由第三方运营。请核对网址，谨慎填写账号、密码和个人信息。</p>
+      <form method="dialog"><button autofocus>取消</button><button type="button" id="external-confirm">在新标签页打开 ↗</button></form>
+    </dialog>
+    <dialog id="venue-qr-dialog" class="contribution-dialog journey" aria-labelledby="venue-qr-title">
+      <header><h2 id="venue-qr-title">场馆预约</h2><form method="dialog"><button aria-label="关闭">×</button></form></header>
+      <img src="./src/media/venue-code.png" alt="山东大学（威海）场馆预约二维码" width="240" height="240">
+      <p>扫码进入校区场馆预约平台</p>
+      <div class="place-actions"><a id="venue-qr-link" target="_blank" rel="noopener noreferrer">场馆在线预约 ↗</a></div>
+    </dialog>
+    <dialog id="share-dialog" class="contribution-dialog journey" aria-labelledby="share-title">
+      <header><h2 id="share-title">地点分享</h2><button aria-label="关闭">×</button></header>
+      <div class="share-grid">
+        <section>
+          <h3>站位与视线</h3>
+          <div class="share-tools">
+            <button id="share-self">套用当前视角</button>
+            <button id="share-center">镜头中心</button>
+          </div>
+          <label hidden>选择入口<select id="share-door"></select></label>
+          <div class="share-plan">
+            <canvas id="share-map" width="770" height="576" aria-label="点击地图选择地点，拖动平移，滚轮或双指缩放"></canvas>
+            <div class="share-tools">
+              <span>点击地图选择地点</span>
+              <button id="share-minus" aria-label="缩小地图">−</button>
+              <button id="share-plus" aria-label="放大地图">＋</button>
+              <button id="share-fit">全校</button>
+            </div>
+          </div>
+          <p id="share-help" role="status"></p>
+          <label hidden>站立层面<select id="share-floor"></select></label>
+          <label class="share-angle">方位<input type="range" id="share-bearing" min="0" max="360"><output for="share-bearing" id="bearing-text"></output></label>
+          <label class="share-angle">俯仰<input type="range" id="share-pitch" min="-89" max="89"><output for="share-pitch" id="pitch-text"></output></label>
+          <label id="view-import" hidden>打开离线位置码<input id="view-code" placeholder="粘贴位置码后回车"></label>
+        </section>
+        <section>
+          <h3>第一人称地点卡</h3>
+          <canvas id="meeting-image" width="1200" height="1035" aria-label="截图、留言、相约时间与二维码预览"></canvas>
+          <div class="share-fields">
+            <label>留言<input id="share-note" type="text" maxlength="48" placeholder="写一句留言（选填）" autocomplete="off"></label>
+            <div class="share-schedule">
+              <label><input id="share-use-time" type="checkbox">相约时间（北京时间）</label>
+              <input id="share-time" type="datetime-local" step="60" aria-label="相约时间（北京时间）" required disabled>
+            </div>
+          </div>
+          <div class="journey-actions"><button id="save-meeting">保存地点卡</button><button id="copy-share">复制链接</button><button id="copy-local-link" hidden>复制本机链接</button></div>
+          <input id="share-url" type="text" hidden readonly aria-label="地点链接或位置码">
+          <p id="share-hint"></p>
+          <div class="share-tools" id="share-recipients" hidden>
+            <select id="share-friend" aria-label="选择好友"></select>
+            <button id="send-place" disabled>发给好友</button>
+          </div>
+          <p id="share-account"></p>
+          <p id="share-status" role="status"></p>
+        </section>
+      </div>
+    </dialog>
+    <dialog id="study-room" class="contribution-dialog journey" aria-labelledby="study-title">
+      <header><h2 id="study-title">北衡楼 · 网红自习室</h2><button aria-label="离开自习室">×</button></header>
+      <div class="study-scene">
+        <canvas tabindex="0" aria-label="窗边视角，拖动或按方向键转动，滚轮缩放"></canvas>
+        <span id="study-bearing"></span>
+      </div>
+      <div class="study-tools">
+        <button data-yaw="99">西窗</button><button data-yaw="50">西北角</button><button data-yaw="6">北窗</button>
+        <button id="study-out" aria-label="拉远视角">−</button><button id="study-in" aria-label="拉近视角">＋</button>
+      </div>
+      <small>拖动或按方向键看窗外。离开后回到原来的视角。</small>
+    </dialog>
+    <dialog id="explore" class="contribution-dialog journey" aria-labelledby="explore-title">
+      <header><h2 id="explore-title"></h2><button aria-label="关闭">×</button></header>
+      <div id="explore-body"></div>
+    </dialog>
     <dialog id="flight-course-dialog" class="contribution-dialog flight-course-dialog" aria-labelledby="flight-course-title">
       <h2 id="flight-course-title">环校园飞行赛</h2>
-      <p>我是低空科学与工程学院的飞行领航员。学校正在举办无人机飞行大赛，你也来挑战一圈吧！</p>
+      <p>从南门起飞，按箭头指引依次穿过检查环，用时越短越好。两条赛道分别计榜。</p>
       <fieldset id="flight-course-choice" class="flight-course-picker">
         <legend>选择赛道</legend>
         <label>
           <input type="radio" name="flight-course" value="easy" aria-describedby="flight-easy-summary">
-          <strong>简易 · 双湖巡游</strong>
-          <small id="flight-easy-summary">9 道宽检查环，自动升空，低速平飞。适合手机。</small>
+          <strong>练习赛道 · 双湖巡游</strong>
+          <small id="flight-easy-summary">简单 · 9 道宽检查环，自动升空，低速平飞。适合手机。</small>
         </label>
         <label>
           <input type="radio" name="flight-course" value="challenge" aria-describedby="flight-challenge-summary" checked>
-          <strong>挑战 · 环校园</strong>
-          <small id="flight-challenge-summary">34 道检查环，穿拱廊、过门洞，还有急升和俯冲。</small>
+          <strong>第一赛季 · 环校园</strong>
+          <small id="flight-challenge-summary">困难 · 34 道检查环，穿拱廊、过门洞，还有急升和俯冲。</small>
         </label>
       </fieldset>
       <p>倒计时结束后出发。依次穿过金色检查环，蓝色是接下来三道。</p>
@@ -322,7 +450,7 @@
       <p class="touch-help">摇杆飞行 · 上升／下降调高度 · 拖动转向</p>
       <form method="dialog">
         <button value="start" id="flight-course-start">开始比赛</button>
-        <button value="cancel" autofocus>先逛逛</button>
+        <button value="cancel" autofocus>取消</button>
       </form>
     </dialog>
     <dialog id="flight-result-dialog" class="contribution-dialog flight-result-dialog" aria-labelledby="flight-result-title">
@@ -336,7 +464,14 @@
       <form method="dialog"><button type="submit" autofocus>确定</button></form>
     </dialog>
     <dialog id="campus-map-dialog" class="contribution-dialog campus-map-dialog" aria-labelledby="campus-map-title">
-      <div class="campus-map-heading"><h2 id="campus-map-title">大地图</h2><form method="dialog"><button type="submit">关闭</button></form></div>
+      <div class="campus-map-heading">
+        <h2 id="campus-map-title">大地图</h2>
+        <div id="map-groups" role="group" aria-label="传送类别" hidden>
+          <button id="map-common" aria-pressed="true">常用地点</button>
+          <button id="map-dorms" aria-pressed="false">宿舍楼</button>
+        </div>
+        <form method="dialog"><button type="submit">关闭</button></form>
+      </div>
       <div id="campus-map-viewport" class="campus-map-viewport">
         <canvas id="campus-map-canvas" width="720" height="550" aria-label="校园平面图"></canvas>
         <div id="campus-map-destinations" aria-label="可传送的地点"></div>
@@ -346,7 +481,9 @@
           <button type="button" id="campus-map-reset" aria-label="复位大地图">复位</button>
         </div>
       </div>
-      <p id="campus-map-status" role="status">点建筑或地标的标记传送。拖动平移，滚轮缩放。</p>
+      <div class="campus-map-caption">
+        <p id="campus-map-status" role="status">点建筑或地标的标记传送。拖动平移，滚轮缩放。</p>
+      </div>
     </dialog>
     <dialog id="about-dialog" class="contribution-dialog about-dialog" aria-labelledby="about-title">
       <h2 id="about-title">关于像素崴砖</h2>
@@ -367,16 +504,30 @@
       <p>球场数量参考学校公开资料，排列和入口位置待现场核对。</p>
       <form method="dialog"><button type="submit">关闭</button></form>
     </dialog>
+    <dialog class="contribution-dialog" id="keys-dialog" aria-labelledby="keys-title">
+      <h2 id="keys-title">操作指南</h2>
+      <p>W / S 前进后退，A / D 左右移动。按住 Shift 或连按两次同一方向键跑步。手机上把摇杆推到底就能跑。</p>
+      <p>Q / E 旋转镜头，+ / − 或滚轮缩放。默认视角左拖平移，右拖转向和俯仰。第一人称下直接拖动环视。</p>
+      <p>靠近入口按 F，↑ / ↓ 选择，Enter 或 F 确认，Esc 退出。按 / 搜地点，M 开关大地图。地图支持拖动和双指缩放。</p>
+      <p>无人机用 WASD 飞行，空格上升，Shift 下降，Esc 返回。手机使用上升和下降按钮。</p>
+      <form method="dialog"><button>关闭</button></form>
+    </dialog>
     <footer class="operation-bar" aria-label="操作说明">
       <div class="operation-guide" aria-label="操作指南">
-        <span>操作指南：</span>
-        <span class="desktop-help" id="ground-help"><kbd>WASD</kbd> 移动 · 双击同一移动键或按住 <kbd>Shift</kbd> 跑步 · <kbd>F</kbd> 地点交互</span>
-        <span class="desktop-help" id="first-person-help" hidden><kbd>WASD</kbd> 移动 · 拖动环视 · 双击同一移动键或按住 <kbd>Shift</kbd> 跑步 · <kbd>F</kbd> 地点交互</span>
-        <span id="camera-photo-help" hidden>拍照模式 · 拖动、缩放或切换视角构图</span>
-        <span class="desktop-help" id="flight-help" hidden><kbd>WASD</kbd> 飞行 · <kbd>Space</kbd> 上升 · <kbd>Shift</kbd> 下降 · 拖动转向 · <kbd>Esc</kbd> 返回角色视角</span>
-        <span class="touch-help" id="touch-movement-help">摇杆移动 · 推到底跑步 · 拖动镜头</span>
-        <button type="button" id="campus-map-open" aria-haspopup="dialog"><kbd>M</kbd> 大地图</button>
-        <span class="desktop-help" id="ground-camera-help">左键拖动镜头 · 右键拖动旋转与俯仰 · 滚轮缩放</span>
+        <div class="operation-hints">
+          <button id="keys-open" aria-haspopup="dialog">操作指南</button>
+          <span class="desktop-help" id="ground-help"><kbd>W/S</kbd> 前后 · <kbd>A/D</kbd> 左右 · <kbd>Shift</kbd> 跑步 · <kbd>F</kbd> 地点交互</span>
+          <span class="desktop-help" id="first-person-help" hidden><kbd>W/S</kbd> 前后 · <kbd>A/D</kbd> 左右 · 拖动环视 · <kbd>Shift</kbd> 跑步 · <kbd>F</kbd> 地点交互</span>
+          <span id="camera-photo-help" hidden>拍照模式 · 拖动、缩放或切换视角构图</span>
+          <span class="desktop-help" id="flight-help" hidden><kbd>WASD</kbd> 飞行 · <kbd>Space</kbd> 上升 · <kbd>Shift</kbd> 下降 · 拖动转向 · <kbd>Esc</kbd> 返回角色视角</span>
+          <span class="touch-help" id="touch-movement-help">摇杆移动 · 推到底跑步 · 拖动镜头</span>
+          <span class="desktop-help"><kbd>Q/E</kbd> 旋转 · <kbd>+ / −</kbd> 缩放 · <kbd>/</kbd> 搜索</span>
+          <span class="desktop-help" id="ground-camera-help">左拖平移 · 右拖旋转俯仰</span>
+        </div>
+        <div class="operation-shortcuts">
+          <button type="button" id="campus-map-open" aria-haspopup="dialog"><kbd>M</kbd> 大地图</button>
+          <button id="share-view" aria-haspopup="dialog" disabled>地点分享</button>
+        </div>
       </div>
       <span class="credit"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a href="https://docs.overturemaps.org/attribution/">Overture Maps</a> · Mapzen Terrain Tiles · <a href="https://doi.org/10.5281/zenodo.15487006">3D-GloBFP</a> · <a href="https://doi.org/10.5281/zenodo.7923866">CNBH-10m</a> · <a href="https://doi.org/10.5281/zenodo.7254221" title="ESA WorldCover 2021，CC BY 4.0">WorldCover</a> · <a href="https://sentinels.copernicus.eu/web/sentinel/terms-conditions" title="含经处理的 2025 年 Copernicus Sentinel 数据">Sentinel-2</a></span>
     </footer>

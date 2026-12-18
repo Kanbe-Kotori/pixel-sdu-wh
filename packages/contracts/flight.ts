@@ -1,6 +1,6 @@
 export const flightCourses = {
-  easy: {id:'campus-lakes-v2', name:'简易 · 双湖巡游'},
-  challenge: {id:'campus-ridge-v5', name:'挑战 · 环校园'},
+  easy: {id:'campus-lakes-v2', name:'练习赛道 · 双湖巡游'},
+  challenge: {id:'campus-ridge-s1', name:'第一赛季 · 环校园'},
 } as const;
 export type FlightDifficulty = keyof typeof flightCourses;
 export type FlightCourseId = typeof flightCourses[FlightDifficulty]['id'];

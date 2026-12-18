@@ -1,3 +1,4 @@
+import {resolveView,unpackView} from '../../packages/contracts/shared-view.ts';
 import websocket from '@fastify/websocket';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { WebSocket } from 'ws';
@@ -120,7 +121,7 @@ export function registerPresence(app: FastifyInstance, db: CampusDatabase, origi
       },
     });
     await refreshBlocks();
-    service.get<{Querystring:{revision?:string;guest?:string}}>('/api/room',{
+    service.get<{Querystring:{revision?:string;guest?:string;view?:string}}>('/api/room',{
       websocket:true,
       async preValidation(request) {
         if (request.headers.origin !== origin) throw new ApiError(403,'连接来源无效。');
@@ -164,6 +165,10 @@ export function registerPresence(app: FastifyInstance, db: CampusDatabase, origi
         const previous = members.get(id);
         const saved = previous ?? recentlyLeft.get(id);
         const restored = saved?.revision === liveRevision && (!('until' in saved) || saved.until >= Date.now()) ? saved : undefined;
+        const arrival=resolveView(activeMap.scene.scene,activeMap.walkable,activeMap.elevation,unpackView(request.query.view));
+        const initial:Motion|undefined=arrival
+          ? {point:arrival.point,floor:arrival.floor,yaw:arrival.yaw,pose:'standing'}
+          : restored?.motion;
         const occupancy = new Map<number,number>();
         for (const player of members.values()) {
           if (player.id !== id && player.revision === liveRevision) occupancy.set(player.room,(occupancy.get(player.room) ?? 0)+1);
@@ -172,7 +177,7 @@ export function registerPresence(app: FastifyInstance, db: CampusDatabase, origi
         while ((occupancy.get(room) ?? 0) >= maxPlayers) room++;
         previous?.socket.close(4001,'session replaced');
         member = {id,name:user?.display_name ?? '访客 ' + guest!.slice(0,4),user,socket,room,revision:liveRevision,
-          hidden:restored?.hidden ?? false,weak:false,alive:true,motion:restored?.motion,
+          hidden:restored?.hidden ?? false,weak:false,alive:true,motion:initial,
           allowance:3,measuredAt:Date.now(),lastInput:0,lastCorrection:0,pendingTravel:false,messages:0,windowEnds:Date.now()+1000};
         members.set(id,member);
         recentlyLeft.delete(id);

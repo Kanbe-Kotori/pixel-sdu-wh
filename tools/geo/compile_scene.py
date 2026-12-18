@@ -504,6 +504,14 @@ def apply_ground_cover(scene, source):
         raise ValueError("Invalid campus ground cover grid")
     # Remote sensing is used to place woodland, not to classify the visible paved surface.
     scene["groundCover"] = {key: source[key] for key in ("bounds", "size")}
+    patches = []
+    for patch in read(DATA / "curation" / "roadside.json"):
+        outline = patch["outline"]
+        if (patch["cover"] not in {"wood", "lawn"} or len(outline) < 3
+                or any(not (west <= x <= east and south <= y <= north) for x, y in outline)):
+            raise ValueError(f"Invalid roadside cover at {patch['area']}")
+        patches.append({"cover": patch["cover"], "outline": outline})
+    scene["groundCover"]["patches"] = patches
     scene["groundCover"]["rows"] = [row.translate(str.maketrans("csg", "...")) for row in source["rows"]]
     scene["land"] = [land for land in scene["land"] if land["kind"] not in {"green", "wood"}]
 
@@ -549,7 +557,7 @@ def apply_south_gate(scene, source):
                 span = hypot(dx, dy)
                 outline.append([round(x - dy / span * offset, 2), round(y + dx / span * offset, 2)])
             return outline
-        scene['site']['terraces'].append({'id': path['id'], 'height': level, 'color': '#b8ad96',
+        scene['site']['terraces'].append({'id': path['id'], 'height': level, 'paving': 'turf', 'color': '#859764',
                                           'outline': bank_edge(half) + bank_edge(-half)[::-1]})
         scene['site']['railings'].append({'points': bank_edge(path['railSide'] * (half - .16)), 'floor': level})
         flight = path['stair']
