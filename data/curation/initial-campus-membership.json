@@ -5,8 +5,8 @@
   "osm:way/286742827": true,
   "osm:way/286742871": false,
   "osm:way/286743055": false,
-  "osm:way/286742667": false,
-  "osm:way/286742128": false,
+  "osm:way/286742667": true,
+  "osm:way/286742128": true,
   "osm:way/286742821": false,
   "osm:way/286743095": false,
   "osm:way/286743073": false,
@@ -22,6 +22,6 @@
   "osm:way/431877038": false,
   "osm:way/431877039": false,
   "osm:way/424022835": true,
-  "osm:way/286742170": false,
-  "osm:way/286742207": false
+  "osm:way/286742170": true,
+  "osm:way/286742207": true
 }

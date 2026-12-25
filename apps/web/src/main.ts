@@ -1128,7 +1128,7 @@ async function start() {
         const { ContributionPanel } = await import('./contribute');
         contribution = new ContributionPanel(model, () => selectedLandmark ?? selected, !!emailEnabled, refreshAccount,
           (point) => { if (point) view?.lookAtGround(point); },
-          view ? (point,bearing,targets) => {
+          view ? (point,bearing,targets,layer) => {
             if (point) review?.cancelPointPick();
             const next = new Map((targets?.selected ?? []).map((place,index) => [photoPlaceKey(place),index + 1]));
             const pending = targets?.pending ?? null;
@@ -1140,8 +1140,8 @@ async function start() {
             }
             const buildings = (targets?.selected ?? []).flatMap((place) => place.kind === 'building'
               ? model.buildings.find(({id}) => id === place.id) ?? [] : []);
-            view?.setPhotoGuide(point,bearing,buildings);
-          } : undefined);
+            view?.setPhotoGuide(point,bearing,buildings,layer);
+          } : undefined,comparison);
         for (const [id,mode] of [['contribute','account'],['submit-contribution','request'],['photo-contribution','photo'],
           ['my-contributions','mine'],['moderate-contributions','review'],['manage-people','people']] as const) {
           element(id).addEventListener('click',() => {

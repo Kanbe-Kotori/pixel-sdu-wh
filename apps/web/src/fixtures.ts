@@ -553,6 +553,44 @@ function fixture(mesh: MeshBuilder, scene: CampusScene, prop: CampusFixture, ele
     }
     return;
   }
+  if (prop.kind === 'gate-canopy') {
+    const frame=color(0xdddcd2), shade=color(0xa5a69e), cloth=color(0xf6f3df);
+    // Two arched lattice girders support the peaked fabric bays.
+    const z=(u:number)=>h*.8-1.1*(u/w)**2;
+    for (const u of [-w,w]) {
+      block(u-.17,u+.17,-.65,h,-.17,.17,frame);
+      block(u-.29,u+.29,-.45,.36,-.29,.29,shade);
+    }
+    for (const v of [-d,d]) {
+      const bar=(x:number,y:number,X:number,Y:number,width:number,tint:Color)=>{
+        mesh.quad(at(x,v,y),at(X,v,Y),at(X,v,Y+width),at(x,v,y+width),tint);
+        mesh.quad(at(x,v,y),at(x,v+.09,y),at(X,v+.09,Y),at(X,v,Y),shade);
+      };
+      for (let i=0;i<16;i++) {
+        const x=w*(i/8-1), next=x+w/8;
+        bar(x,z(x),next,z(next),.17,frame);
+        bar(x,z(x)-.82,next,z(next)-.82,.1,shade);
+        bar(x,z(x)-(i%2?.82:0),next,z(next)-(i%2?0:.82),.09,frame);
+        if (i%4===0) block(x-.06,x+.06,z(x)-.86,z(x)+.05,-d,d,shade);
+      }
+    }
+    for (let bay=0;bay<4;bay++) {
+      const mid=w*(bay/2-.75), peak=at(mid,0,z(mid)+1.23);
+      const ring=[[-1,-1],[0,-1],[1,-1],[1,1],[0,1],[-1,1]].map(([u,v])=>{
+        const q=mid+u*w/4;
+        return at(q,d*v,z(q)+.14);
+      });
+      ring.forEach((p,i)=>mesh.triangle(p,ring[(i+1)%ring.length],peak,i%3===2 ? frame : cloth));
+    }
+    if (prop.inscription) {
+      block(-w-.47,-w+.47,.3,4.35,-d-.12,.03,frame);
+      const label=lettering(prop.inscription,d+.134,2.34,[.82,3.75],true);
+      label.position.x-=w*c;
+      label.position.z+=w*s;
+      return label;
+    }
+    return;
+  }
   if (prop.kind === 'gate-pier') {
     block(-w,w,0,h*.13,-d,d,color(0xb7b2a9));
     block(-w*.83,w*.83,h*.13,h*.91,-d*.85,d*.85,tint);

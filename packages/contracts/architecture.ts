@@ -87,7 +87,7 @@ export interface CampusFixture {
   kind: 'sit-up-bench' | 'drying-rack' | 'granite' | 'motto' | 'hang' | 'map-board' | 'display' | 'bust' | 'tablet' | 'quotation'
     | 'glass-kiosk' | 'utility-room' | 'timber-hut' | 'figure' | 'seated-figure' | 'wisdom-star' | 'road-sign' | 'bleachers'
     | 'plaza-star' | 'plaza-compass' | 'flower-box' | 'flagpole' | 'streetlight' | 'plaza-light' | 'lantern-post' | 'bench' | 'pergola'
-    | 'pavilion' | 'stand-canopy' | 'stand-bench' | 'parcel-lockers' | 'gate-pier' | 'stone-bollard' | 'steel-bollard' | 'garden-lamp' | 'notice-case' | 'stone-seat'
+    | 'pavilion' | 'stand-canopy' | 'stand-bench' | 'parcel-lockers' | 'gate-pier' | 'gate-canopy' | 'stone-bollard' | 'steel-bollard' | 'garden-lamp' | 'notice-case' | 'stone-seat'
     | 'fitness-bars' | 'parallel-bars' | 'sorting-bins' | 'stone-book' | 'stone-disc' | 'pierced-stone' | 'silver-bud' | 'silver-ribbon'
     | 'speed-board' | 'direction-post' | 'bamboo' | 'condenser' | 'vending-pair' | 'cycle-rails' | 'cycle-charge-shelter' | 'loading-canopy' | 'stair-shelter' | 'louvered-screen' | 'lifebuoy' | 'vine-arch' | 'inspection-cover';
   at: Point;

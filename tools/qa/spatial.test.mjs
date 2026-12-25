@@ -29,6 +29,33 @@ function walkBothWays(points,vestibules) {
   }
 }
 
+test('northwest road, the inner gate and the four west courtyard porches connect without breaching the boundary',()=>{
+  for (const id of ['170','667','128','207']) {
+    const house=model.buildings.find(b=>b.id==='b-w286742'+id);
+    assert.ok(house.campus && insideRing(house.center,model.boundary) && !allowed(house.center));
+    const landing=model.site.terraces.find(t=>t.id==='west-court-'+id);
+    assert.equal(landing.height,house.base);
+  }
+  for (const id of ['b-w286742821','b-w286743095','b-w286743073']) {
+    const outside=model.buildings.find(b=>b.id===id);
+    assert.ok(!outside.campus && !insideRing(outside.center,model.boundary));
+  }
+  const west=model.landmarks.find(l=>l.id==='northwest-gate');
+  assert.ok(allowed(west.point));
+  walkBothWays([west.point,[-390,39.1],[-283.4,43.9],[-283.4,49.97],[-306.5,49.52],
+    [-306.5,71],[-333.75,71],[-333.75,80.86]]);
+  walkBothWays([[-273,45],[-274,53.32],[-282.84,53.32],[-282.84,50],[-294,50],[-294,54.2]]);
+  walkBothWays([[-306.5,49.52],[-318.8,49.1],[-318.8,53.6]]);
+  walkBothWays([[-318.8,49.1],[-342.4,48.42],[-342.4,52.93]]);
+  walkBothWays([[-306.5,70],[-291.4,70],[-283.92,71.08],[-281.95,73.63]]);
+  walkBothWays([[-250,69.16],[-257.45,69.16],[-260.94,69.16]]);
+  walkBothWays([[-239,115.95],[-239.55,121.44]]);
+  walkBothWays([[-197.66,121],[-198.16,125.74]]);
+  for (const point of [[-279.7,49.45],[-355.8,70],[-320,46.205],[-276,63]]) {
+    assert.equal(allowed(point),false,'walked through a building or fence at '+point);
+  }
+});
+
 test('centimetre terrain round-trips across row boundaries and still reads older exports',()=>{
   const terrain={size:[3,2],heights:[1.11,1.05,1.24,-.21,.04,0]};
   assert.deepEqual(unpackTerrain(packTerrain({terrain})),{terrain});

@@ -145,6 +145,7 @@ async function testContribution(browser) {
     const mark = page.locator('#photo-map-step');
     const canvas = page.locator('#map-canvas canvas');
     await mark.getByText(/选拍摄点/).waitFor();
+    assert.equal(await mark.locator('[data-step-reset]').isVisible(),false);
     await canvas.click({position:{x:450,y:330}});
     await mark.getByRole('button',{name:'下一步'}).click();
     await mark.getByText(/选拍摄方向/).waitFor();
@@ -406,8 +407,48 @@ async function testContribution(browser) {
     assert.equal(pendingLandmark.name,'照片关联雕像');
     assert.equal(newChecks.landmarks[0].id,'track-field');
     await openMenu('#photo-contribution');
-    await photo.locator('[name=files]').setInputFiles({name:'staff-fixture.png',mimeType:'image/png',buffer:Buffer.from(image,'base64')});
+    // Put a known WGS84 fix near the lodge into a generated JPEG. No real photo
+    // or private metadata is needed to exercise the upload and coordinate round trip.
+    const jpeg=Buffer.from(await page.evaluate(()=>document.createElement('canvas').toDataURL('image/jpeg').split(',')[1]),'base64');
+    const exif=Buffer.alloc(10+128);
+    exif.writeUInt16BE(0xffe1);
+    exif.writeUInt16BE(exif.length-2,2);
+    exif.write('Exif',4);
+    const tiff=exif.subarray(10);
+    tiff.write('II');
+    tiff.writeUInt16LE(42,2);
+    tiff.writeUInt32LE(8,4);
+    function tag(at,id,type,count,value) {
+      tiff.writeUInt16LE(id,at);
+      tiff.writeUInt16LE(type,at+2);
+      tiff.writeUInt32LE(count,at+4);
+      tiff.writeUInt32LE(value,at+8);
+    }
+    tiff.writeUInt16LE(1,8);
+    tag(10,0x8825,4,1,26);
+    tiff.writeUInt16LE(4,26);
+    tag(28,1,2,2,78); // N
+    tag(40,2,5,3,80);
+    tag(52,3,2,2,69); // E
+    tag(64,4,5,3,104);
+    [37,31,55,122,2,59].forEach((n,i)=>{
+      tiff.writeUInt32LE(n,80+i*8);
+      tiff.writeUInt32LE(1,84+i*8);
+    });
+    const buffer=Buffer.concat([jpeg.subarray(0,2),exif,jpeg.subarray(2)]);
+    await photo.locator('[name=files]').setInputFiles({name:'staff-fixture.jpg',mimeType:'image/jpeg',buffer});
     await mark.getByText(/选拍摄点/).waitFor();
+    const reset=mark.locator('[data-step-reset]');
+    await reset.waitFor();
+    assert.equal(await reset.isDisabled(),true);
+    await mark.locator('[data-step-layer]').click();
+    await mark.getByRole('button',{name:'返回模型'}).waitFor();
+    await canvas.click({position:{x:450,y:250}});
+    await mark.getByText(/相对照片定位.*向北/).waitFor();
+    await mark.locator('[data-step-layer]').click();
+    assert.equal(await reset.isEnabled(),true);
+    await reset.click();
+    assert.equal(await reset.isDisabled(),true);
     await mark.getByRole('button',{name:'下一步'}).click();
     await canvas.click({position:{x:500,y:330}});
     await mark.getByRole('button',{name:'下一步'}).click();
@@ -428,6 +469,8 @@ async function testContribution(browser) {
     const staffMarks = (await db.query("SELECT metadata FROM photos WHERE metadata->'placeRefs' @> $1::jsonb",
       [JSON.stringify([{kind:'new-landmark',id:pendingLandmark.id}])])).rows;
     assert.deepEqual(staffMarks[0].metadata.placeRefs.map(({kind}) => kind),['building','landmark','missing-building','new-landmark']);
+    assert.ok(Math.abs(staffMarks[0].metadata.position.latitude-(37+31/60+55/3600))<1e-7);
+    assert.ok(Math.abs(staffMarks[0].metadata.position.longitude-(122+2/60+59/3600))<1e-7);
     await closePanel();
     assert.equal(await page.locator('#review-import, #review-export').count(),0);
     await page.locator('#review-imagery').setInputFiles([

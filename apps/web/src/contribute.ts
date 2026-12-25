@@ -1,4 +1,5 @@
 import { gps, parse } from 'exifr';
+import type { Scene } from 'three';
 import { maxPasswordLength, minPasswordLength } from '../../../packages/contracts/auth';
 import { gateForBuilding, projectLonLat, unproject, type Building, type CampusScene, type Landmark, type Point } from '../../../packages/contracts/scene';
 import { photoPlaceKey, type PendingPhotoPlace, type PhotoPlaceRef } from '../../../packages/contracts/photo-places';
@@ -31,7 +32,7 @@ interface RequestItem {
   review_reason?: string;
 }
 type Panel = 'account' | 'request' | 'photo' | 'mine' | 'review' | 'people';
-type PhotoMark = { point: Point; bearing: number | null; places: Map<string,PhotoPlaceRef> };
+type PhotoMark = { point: Point; gps?: Point; bearing: number | null; places: Map<string,PhotoPlaceRef> };
 type SearchablePhotoPlace = PhotoPlaceRef & {point: Point; aliases?: string[]};
 type PhotoTargets = { selected: PhotoPlaceRef[]; pending: PendingPhotoPlace[] };
 
@@ -104,6 +105,7 @@ export class ContributionPanel {
   private photoDraft: PhotoMark | null = null;
   private pendingPhotoPlaces: PendingPhotoPlace[] = [];
   private photoStep = 0;
+  private photoLayer?: Scene;
   private photoReady = false;
   private requestPicking = false;
   private requestLandmark: Landmark | null = null;
@@ -115,7 +117,8 @@ export class ContributionPanel {
   constructor(private readonly scene: CampusScene, private readonly selected: () => Building | Landmark | null,
               private readonly emailEnabled: boolean, private readonly accountChanged: () => Promise<void>,
               private readonly focusMap: (point: Point) => void,
-              private readonly photoGuide?: (point: Point | null, bearing: number | null, targets: PhotoTargets | null) => void) {
+              private readonly photoGuide?: (point: Point | null, bearing: number | null, targets: PhotoTargets | null, layer?: Scene) => void,
+              private readonly satellite?: {bundledScene(): Promise<Scene>; photoLabel:string; credit:string}) {
     this.dialog.className = 'contribution-dialog';
     this.dialog.setAttribute('aria-label', '参与维护');
     this.dialog.innerHTML = `
@@ -264,6 +267,30 @@ export class ContributionPanel {
     for (const building of scene.buildings) this.buildings.set(building.id, building);
     this.mapBar.querySelector('[data-step-next]')!.addEventListener('click', () => this.advanceMap());
     this.mapBar.querySelector('[data-step-back]')!.addEventListener('click', () => { this.photoStep--; this.paintMap(); });
+    this.mapBar.querySelector('[data-step-reset]')!.addEventListener('click', () => {
+      const draft=this.photoDraft;
+      if (!draft?.gps) return;
+      draft.point=draft.gps;
+      this.focusMap(draft.point);
+      this.paintMap();
+    });
+    const layer=this.mapBar.querySelector<HTMLButtonElement>('[data-step-layer]')!;
+    layer.addEventListener('click', async () => {
+      const draft=this.photoDraft;
+      if (!draft || !this.satellite) return;
+      layer.disabled=true;
+      layer.textContent='载入中…';
+      try {
+        const scene=this.photoLayer ? undefined : await this.satellite.bundledScene();
+        if (draft!==this.photoDraft || this.photoStep!==0) return;
+        this.photoLayer=scene;
+        this.paintMap();
+      } catch {
+        if (draft===this.photoDraft) layer.textContent='重试载入卫星图';
+      } finally {
+        layer.disabled=false;
+      }
+    });
     this.mapBar.querySelector('[data-step-cancel]')!.addEventListener('click', () => this.closeMap());
     this.placeQuery.addEventListener('input',() => this.paintPlaceResults());
     this.placeQuery.addEventListener('keydown',(event) => {
@@ -490,7 +517,9 @@ export class ContributionPanel {
       ? projectLonLat([location.longitude,location.latitude],this.scene.origin) : null;
     const [west,south,east,north] = this.scene.terrain.bounds;
     const hasGps = point && point[0] >= west && point[0] <= east && point[1] >= south && point[1] <= north;
-    this.photoMark = {point: hasGps ? point : this.defaultPhotoPoint(), bearing:location.bearing, places:new Map()};
+    // Keep the unedited fix only for this file. Submission sends the confirmed point.
+    const gps=hasGps ? point : undefined;
+    this.photoMark = {point: gps ?? this.defaultPhotoPoint(), gps, bearing:location.bearing, places:new Map()};
     this.find<HTMLTextAreaElement>('[data-photo] [name=description]').value = '';
     this.photoTime = location.capturedAt;
     const initial = hasGps ? '已读取照片定位' : point ? '照片定位在地图范围外，已定位到校园' : '照片无定位，已定位到校园';
@@ -548,7 +577,22 @@ export class ContributionPanel {
     if (!preview.hidden && preview.getAttribute('src') !== this.photoUrl) preview.src = this.photoUrl!;
     const chosen = pickingPlaces ? [...draft.places.values()] : null;
     const title = ['1 / 3 · 选拍摄点','2 / 3 · 选拍摄方向','3 / 3 · 选照片中的建筑和地标'];
-    const help = ['点击地图移动标记，确认后进入下一步。',
+    const choosing = !!draft && this.photoStep===0;
+    if (!choosing) this.photoLayer=undefined;
+    const layer=this.mapBar.querySelector<HTMLButtonElement>('[data-step-layer]')!;
+    layer.hidden=!choosing || !this.satellite;
+    if (this.satellite) layer.textContent=this.photoLayer ? '返回模型' : this.satellite.photoLabel;
+    const reset=this.mapBar.querySelector<HTMLButtonElement>('[data-step-reset]')!;
+    reset.hidden=!choosing || !draft?.gps;
+    let positionHelp='点击地图标出拍摄者的站位。';
+    if (draft?.gps) {
+      const dx=draft.point[0]-draft.gps[0],dy=draft.point[1]-draft.gps[1];
+      reset.disabled=Math.hypot(dx,dy)<.05;
+      positionHelp=reset.disabled ? '当前为照片 GPS 定位，点地图校正站位。' :
+        '相对照片定位，向'+(dx<0?'西':'东')+Math.abs(dx).toFixed(1)+' 米，向'+(dy<0?'南':'北')+Math.abs(dy).toFixed(1)+' 米。';
+    }
+    if (this.photoLayer) positionHelp+=' · '+this.satellite?.credit;
+    const help = [positionHelp,
       '从标记出发，点击镜头朝向的任意位置。',
       `点建筑或地标选中，待补录的标记也可以选。已选 ${chosen?.length ?? 0} 项（最多 20 项），也可以留空。`];
     this.mapBar.querySelector('[data-step-title]')!.textContent = draft ? title[this.photoStep] : this.pin ? '标记遗漏建筑的位置' : '选择要反馈的建筑';
@@ -570,7 +614,7 @@ export class ContributionPanel {
       remove.addEventListener('click',() => this.pickPhotoPlace(place));
       return remove;
     }));
-    if (draft) this.photoGuide?.(draft.point,draft.bearing,chosen ? {selected:chosen,pending:this.pendingPhotoPlaces} : null);
+    if (draft) this.photoGuide?.(draft.point,draft.bearing,chosen ? {selected:chosen,pending:this.pendingPhotoPlaces} : null,this.photoLayer);
   }
 
   private paintPlaceResults() {
@@ -625,6 +669,7 @@ export class ContributionPanel {
   }
 
   private closeMap(reopen = true) {
+    this.photoLayer=undefined;
     this.photoDraft = null;
     this.requestPicking = false;
     this.pin = null;

@@ -113,12 +113,20 @@ function staticWalkable(scene:CampusScene, vestibules:WalkableVestibule[], inclu
   for(const path of scene.site?.walkways ?? []) {
     if(path.bankRise || path.overWater) for(const face of walkwaySections(path)) decks.push(face.map(([x,y])=>[x,y]));
   }
-  const plinths = (scene.fixtures ?? []).filter(({kind}) => kind === 'motto' || kind === 'hang' || kind === 'stone-bollard' || kind === 'steel-bollard' || kind === 'notice-case' || kind === 'timber-hut' || kind === 'stand-bench' || kind === 'flower-box' || kind === 'louvered-screen')
+  const plinths = (scene.fixtures ?? []).filter(({kind}) => kind === 'motto' || kind === 'hang' || kind === 'stone-bollard' || kind === 'steel-bollard' || kind === 'notice-case' || kind === 'timber-hut' || kind === 'glass-kiosk' || kind === 'gate-pier' || kind === 'stand-bench' || kind === 'flower-box' || kind === 'louvered-screen')
     .map(({at,width,depth,bearing,kind}) => {
       const scale=kind==='timber-hut' ? 1 : 1.06;
       return boxRing([...at,width*scale,depth*scale,bearing]);
     });
   for (const {kind,at:[x,y],width,depth,bearing=0} of scene.fixtures ?? []) {
+    if (kind==='gate-canopy') {
+      const a=bearing*Math.PI/180;
+      for (const side of [-1,1]) {
+        const u=side*width/2, v=side===-1 ? -depth/4 : 0;
+        plinths.push(boxRing([x+u*Math.cos(a)-v*Math.sin(a),y+u*Math.sin(a)+v*Math.cos(a),
+          side===-1 ? 1.06 : .68,side===-1 ? depth/2+.32 : .68,bearing]));
+      }
+    }
     if (kind==='stand-canopy') {
       const a=bearing*Math.PI/180;
       const obstruction=(u:number,v:number,w:number,d:number)=>boxRing([

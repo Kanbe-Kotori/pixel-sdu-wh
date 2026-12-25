@@ -61,6 +61,7 @@ export class CampusMap {
   private markers: Point[] = [];
   private readonly markerGroup = new THREE.Group();
   private readonly photoGroup = new THREE.Group();
+  private photoLayer?: THREE.Scene;
   private readonly photoArrow = document.createElement('div');
   private photoDirection: THREE.Vector3 | null = null;
   private readonly photoMaterial = new THREE.LineBasicMaterial({color: 0xcdfff5, depthTest: false});
@@ -280,7 +281,10 @@ export class CampusMap {
     this.setMarkers(points);
   }
 
-  setPhotoGuide(point: Point | null, bearing: number | null, buildings: readonly Building[]) {
+  setPhotoGuide(point: Point | null, bearing: number | null, buildings: readonly Building[], layer?:THREE.Scene) {
+    this.photoLayer=layer;
+    const scene=layer ?? (this.flat ? this.imagery : this.comparison) ?? this.world.scene;
+    if (scene!==this.photoGroup.parent) scene.add(this.photoGroup);
     this.photoDirection = null;
     for (const object of this.photoGroup.children) {
       if (object instanceof THREE.Line || (object instanceof THREE.Mesh && object !== this.photoPin)) object.geometry.dispose();
@@ -789,7 +793,8 @@ export class CampusMap {
   }
 
   private get viewPitch() {
-    return this.flat || this.comparing ? Math.PI / 2 - 0.0001 : this.pitch;
+    // A tilted view displaces an elevated pin relative to the terrain under it.
+    return this.flat || this.comparing || this.photoGroup.children.length ? Math.PI / 2 - 0.0001 : this.pitch;
   }
 
   private get camera() { return this.mode==='default' ? this.orthographic : this.perspective; }
@@ -851,7 +856,7 @@ export class CampusMap {
   // camera frames also advance the birds and take priority over idle frames.
   private readonly redrawWater=(now:number)=>{
     this.swimFrame=0;
-    if (this.framePending || this.flat || this.comparison) return;
+    if (this.framePending || this.flat || this.comparison || this.photoLayer) return;
     if (now-this.lastSceneDraw>=1000/24) this.drawScene(now);
     else this.swimFrame=requestAnimationFrame(this.redrawWater);
   };
@@ -859,11 +864,11 @@ export class CampusMap {
   private drawScene(now:number) {
     this.lastSceneDraw=now;
     const swans=this.world.swans;
-    if (!this.flat && !this.comparison && swans?.inView(this.camera)) {
+    if (!this.flat && !this.comparison && !this.photoLayer && swans?.inView(this.camera)) {
       swans.swim(now*.001);
       if (!this.swimFrame) this.swimFrame=requestAnimationFrame(this.redrawWater);
     }
-    this.renderer.render((this.flat ? this.imagery : this.comparison) ?? this.world.scene,this.camera);
+    this.renderer.render(this.photoLayer ?? (this.flat ? this.imagery : this.comparison) ?? this.world.scene,this.camera);
   }
 
   private drawFrame() {
@@ -877,6 +882,8 @@ export class CampusMap {
     this.walker.avatar.visible=!this.flat && this.mode!=='first-person' && people;
     if (this.remoteAvatars) this.remoteAvatars.visible=people;
     if (this.drone) this.drone.model.visible=this.drone.deployed && this.photo?.drone!==false;
+    // Keep the GPS marker small enough to see the path underneath when zoomed in.
+    if (this.photoPin.parent) this.photoPin.scale.setScalar(this.span * 3 / Math.max(1,height));
     this.drawScene(performance.now());
     this.drawPlayerLabels();
     this.drawPhotoArrow(width,height);
@@ -897,7 +904,7 @@ export class CampusMap {
 
   private pick(x: number, y: number) {
     this.setRay(x, y);
-    const ground = this.flat
+    const ground = this.flat || this.photoLayer || this.comparison
       ? this.ray.ray.intersectPlane(floorPlane, new THREE.Vector3())
       : this.ray.intersectObject(this.world.terrain, true)[0]?.point;
     if (ground) {

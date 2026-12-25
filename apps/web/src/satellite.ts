@@ -17,6 +17,20 @@ export function bindSatellite(model:CampusScene,map:CampusMap,exit:()=>void) {
   const local=__CAMPUS_OFFLINE__;
   let active=false,busy=false;
   let cached:THREE.Scene|undefined,uploaded:THREE.Scene|undefined;
+  let loading:Promise<THREE.Scene>|undefined;
+
+  // The annotation tool uses the same georeferenced raster as the public comparison.
+  // Share the decode, but never substitute an editor's custom image for the default.
+  function bundledScene() {
+    if (cached) return Promise.resolve(cached);
+    if (!loading) {
+      const image=new Image();
+      image.src=bundled.src;
+      loading=image.decode().then(()=>cached=makeImageryScene(model,image,bundled.bounds,false))
+        .finally(()=>{ loading=undefined; });
+    }
+    return loading;
+  }
 
   function select(layer:Layer) {
     if(!active) return;
@@ -58,20 +72,13 @@ export function bindSatellite(model:CampusScene,map:CampusMap,exit:()=>void) {
     busy=confirm.disabled=files.disabled=true;
     status.textContent='正在载入影像…';
     try {
-      let source:Source;
-      if(upload) source=await readLocalImagery(upload);
-      else {
-        const image=new Image();
-        image.src=bundled.src;
-        await image.decode();
-        source={image,bounds:bundled.bounds};
-      }
-      const scene=makeImageryScene(model,source.image,source.bounds,false);
+      const source=upload ? await readLocalImagery(upload) : null;
+      const scene=source ? makeImageryScene(model,source.image,source.bounds,false) : await bundledScene();
       if(upload) {
         releaseUpload();
         uploaded=scene;
         el('satellite-default').hidden=false;
-      } else cached=scene;
+      }
       tools.open=false;
       select('satellite');
     } catch(error) {
@@ -106,5 +113,9 @@ export function bindSatellite(model:CampusScene,map:CampusMap,exit:()=>void) {
     el('satellite-default').hidden=true;
     enter();
   };
-  return {enter,leave};
+  return {enter,leave,bundledScene,
+    get photoLabel() {
+      return cached ? '查看卫星图' : (local ? '载入卫星图' : '下载卫星图')+'（'+(bundled.bytes/1e6).toFixed(2)+' MB）';
+    },
+    credit:bundled.provider};
 }

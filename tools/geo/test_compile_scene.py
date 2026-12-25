@@ -71,14 +71,14 @@ class RebuildTest(unittest.TestCase):
             for filename in ["scene.json", "quality.json", "building-ids.json"]:
                 self.assertEqual((left / filename).read_bytes(), (right / filename).read_bytes())
             quality = json.loads((left / "quality.json").read_bytes())
-            self.assertEqual((quality["buildings"], quality["inCampus"], quality["ownershipMatches"]), (630, 68, 25))
+            self.assertEqual((quality["buildings"], quality["inCampus"], quality["ownershipMatches"]), (631, 73, 25))
             self.assertEqual(len(quality["repairedElevations"]), 5)
             self.assertEqual(quality["missingGeometry"], [])
             scene = json.loads((left / "scene.json").read_bytes())
             buildings = scene["buildings"]
             cover = scene["groundCover"]["rows"]
             self.assertEqual(set("".join(cover)), {".", "w"})
-            self.assertEqual(quality["buildingNotes"], 39)
+            self.assertEqual(quality["buildingNotes"], 43)
             self.assertEqual(sum("roofColor" in building for building in buildings), 12)
             by_source = {building["sourceId"]: building for building in buildings}
             self.assertEqual(by_source["osm:way/970258576"]["name"], "南辰楼")
@@ -86,9 +86,16 @@ class RebuildTest(unittest.TestCase):
             self.assertEqual(by_source["osm:way/286742960"]["name"], "风雨操场")
             self.assertNotIn("风雨操场", by_source["osm:way/426074847"].get("aliases", []))
             self.assertEqual(quality["campusHeightSources"], {
-                "3d_globfp": 4, "estimate": 2, "osm_levels": 2, "photo_estimate": 60,
+                "3d_globfp": 4, "estimate": 2, "osm_levels": 2, "photo_estimate": 65,
             })
-            self.assertEqual(sum(building.get("checked", False) for building in buildings), 66)
+            self.assertEqual(sum(building.get("checked", False) for building in buildings), 69)
+            for suffix in ("170", "667", "128", "207"):
+                house = by_source["osm:way/286742" + suffix]
+                self.assertTrue(house["campus"] and house["checked"])
+                self.assertEqual(house["heightSource"], "photo_estimate")
+                self.assertFalse(house.get("landmark"))
+                self.assertFalse(any(poi.get("buildingId") == house["id"] for poi in scene["landmarks"]))
+            self.assertTrue(by_source["b-local-academician-lodge"]["campus"])
             for parent, parts in {
                 "b-w287735452": ("288426814", "288426890"),
                 "b-w288426855": ("288427196", "288427296"),
