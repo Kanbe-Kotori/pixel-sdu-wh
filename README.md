@@ -3,6 +3,7 @@
 像素崴砖是一个由山东大学（威海）的学生发起的三维像素校园项目，灵感来自 [HiBUAA](https://hibuaa.com/)。在这所数字孪生校园中，你可以沿着虚拟的文心湖散步，看看湖中的天鹅；也可以放飞无人机，从空中俯瞰整座校园；还可以游玩一些摸鱼小游戏，或者使用本站集合的一些链接来快速访问校内的资源。
 
 - **[在线体验 · Beta 删档内测版](https://pixel-sdu-wh-beta-361917-10-1252286618.sh.run.tcloudbase.com/)**（临时，不知道什么时候就会停止服务）
+- **[在线体验 · 离线版](https://pixel-sdu-wh-offline-pixel-sdu-wh-d9g2q129x505c8cae.webapps.tcloudbase.com)**（同上）
 - **QQ 交流群**　1087193626
 - [离线游览](#离线游览) · [更新记录](CHANGELOG.md)
 
