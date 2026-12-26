@@ -306,7 +306,8 @@ kbd { flex: none; padding: 1px 5px; border: 1px solid #d5d9c9; border-radius: 4p
   color: #213d31; white-space: normal; overflow-wrap: anywhere; text-align: center; font-size: 12px;
 }
 .about-dialog { width: min(500px,calc(100vw - 26px)); }
-.about-dialog h2 { margin-top: 0; font-size: 18px; }
+.about-dialog h2 { margin-top: 0; margin-bottom: 6px; font-size: 18px; }
+.release-info { color: #49695a; font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1.6; }
 .flight-course-dialog { width:min(600px,calc(100vw - 22px)); max-height:85dvh; }
 .flight-course-dialog h2 { margin:0; font-size:18px; }
 .flight-course-picker { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0; padding:0; border:0; min-width:0; }
@@ -329,6 +330,20 @@ kbd { flex: none; padding: 1px 5px; border: 1px solid #d5d9c9; border-radius: 4p
 #flight-ranking th, #flight-ranking td { text-align:left; padding:5px; border-bottom:1px solid #d7dfcd; overflow-wrap:anywhere; }
 #flight-ranking tr[data-current] { background:#e1edde; font-weight:bold; }
 #about-content, #beta-notice { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.65; }
+.campus-loading {
+  position:fixed; inset:0; z-index:1000; background:radial-gradient(ellipse at 50% 48%,#255d51,#183a34 72%);
+  display:grid; place-items:center; color:#fff5df; text-align:center; overflow:auto; padding:18px;
+}
+.campus-loading > div { width:min(340px,100%); }
+.campus-loading svg { width:92%; max-height:32vh; display:block; margin:0 auto 14px; }
+.campus-loading strong { font-size:28px; letter-spacing:.12em; }
+.campus-loading small { display:block; margin-top:4px; color:#c4e1d4; letter-spacing:.11em; }
+.campus-loading progress { display:block; margin:28px 0 10px; appearance:none; width:100%; height:8px; border:0; border-radius:2px; background:#477067; overflow:hidden; }
+.campus-loading progress::-webkit-progress-bar { background:#477067; }
+.campus-loading progress::-webkit-progress-value { background:#ffbe79; }
+.campus-loading progress::-moz-progress-bar { background:#ffbe79; }
+.load-info { display:flex; justify-content:space-between; font-size:13px; font-variant-numeric:tabular-nums; gap:8px; }
+#load-retry { border:none; background:#ffce98; color:#173e33; padding:9px 22px; border-radius:5px; margin-top:14px; }
 .fallback-message { top: 65px; transform: none; left: 19px; }
 .map-tools { position: absolute; top: 18px; right: 18px; display: grid; gap: 11px; }
 .minimap {
@@ -344,8 +359,11 @@ kbd { flex: none; padding: 1px 5px; border: 1px solid #d5d9c9; border-radius: 4p
 }
 .map-tools button:hover, .map-key button:hover { background: #fffff8; }
 .map-season { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
-.map-season button { min-height: 32px; min-width: 0; padding: 4px 0; font-size: 13px; }
-.map-season button[aria-pressed=true] { color: #fff; background: #365846; border-color: #365846; }
+.map-weather { display:grid; grid-template-columns:1fr 1fr; gap:3px; margin-top:-7px; }
+.map-weather svg { height:16px; width:16px; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; fill:none; }
+.map-weather button { display:flex; align-items:center; justify-content:center; gap:5px; }
+.map-weather button, .map-season button { min-height: 32px; min-width: 0; padding: 4px 0; font-size: 13px; }
+.map-weather button[aria-pressed=true], .map-season button[aria-pressed=true] { color: #fff; background: #365846; border-color: #365846; }
 .map-tools .compass { width: 33px; height: 34px; display: grid; justify-items: center; align-content: center; gap: 2px; font-size: 10px; font-weight: 700; }
 .compass i { display: block; width: 0; height: 0; border: 5px solid transparent; border-top: 0; border-bottom: 13px solid #ac603c; transform-origin: 50% 65%; }
 .tool-group { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px; }

@@ -1,5 +1,6 @@
 import {packView,unpackView} from '../../../packages/contracts/shared-view';
 import {bindSeasons, setMapLoading} from './environment/controls';
+import {createWorld} from './world';
 import loadScene from 'virtual:campus-scene';
 import aboutText from 'virtual:campus-about';
 import betaNotice from 'virtual:campus-beta-notice';
@@ -43,7 +44,16 @@ const search = element<HTMLInputElement>('search');
 const results = element('place-results');
 const details = element('place-details');
 const labelLayer = element('map-labels');
-const message = element('loading');
+const loading = element('loading');
+const message = element('map-message');
+
+async function loadStage(percent:number, label:string) {
+  element<HTMLProgressElement>('load-progress').value=percent;
+  element('load-value').textContent=percent+'%';
+  element('load-stage').textContent=label;
+  // Let the browser paint this milestone before the next geometry pass.
+  await new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+}
 const host = element('map-canvas');
 const title = element('map-title');
 const compass = element('north-needle');
@@ -951,6 +961,7 @@ function fallback(scene: CampusScene) {
       context.fill('evenodd');
     }
   }
+  message.hidden = false;
   message.textContent = '此设备使用二维总览。仍可通过左侧搜索查看建筑。';
   message.classList.add('fallback-message');
   document.querySelectorAll<HTMLButtonElement|HTMLSelectElement>('.map-tools button, #sit-action, #wave-action, #travel-mode, #camera-mode, #campus-map-open, #camera-photo-toggle')
@@ -958,10 +969,7 @@ function fallback(scene: CampusScene) {
 }
 
 async function start() {
-  if (__CAMPUS_BETA__) {
-    renderLinkedText('beta-notice',betaNotice);
-    element<HTMLDialogElement>('beta-dialog').showModal();
-  }
+  await loadStage(5,'正在读取校园地图');
   const params = new URLSearchParams(location.search);
   const draftId = __CAMPUS_CONTRIBUTION__ && !__CAMPUS_BETA__ ? params.get('draft') : null;
   const versionId = __CAMPUS_CONTRIBUTION__ && !__CAMPUS_BETA__ ? params.get('version') : null;
@@ -981,14 +989,22 @@ async function start() {
   if (model.schema !== 1 || !model.buildings.length || !model.terrain.heights.length) {
     throw new Error('需要可用的校园场景版本');
   }
+  await loadStage(16,'正在绘制导览图');
   setTravel({ revision: 0, points: model.travelPoints ?? [] });
   element('data-caption').textContent = draftId ? '待发布草稿 · 只读预览' : versionId ? '历史版本 · 只读预览'
     : `校园数据 · ${model.sourceDate}${published ? ` · v${published.revision}` : ''}`;
+  if (__CAMPUS_EXPORT_LABEL__ && (__CAMPUS_OFFLINE__ || __CAMPUS_BETA__)) {
+    const caption=element('data-caption');
+    caption.title=caption.textContent!;
+    caption.textContent=__CAMPUS_EXPORT_LABEL__;
+  }
   minimap = makeMinimap(element<HTMLCanvasElement>('minimap'), model);
   minimap();
   refreshPlaces();
   try {
-    view = new CampusMap(host, model, (building) => pickBuilding(building, false), drawLabels,
+    const world=await createWorld(model,loadStage);
+    await loadStage(86,'正在准备步行和飞行');
+    view = new CampusMap(host, model, world, (building) => pickBuilding(building, false), drawLabels,
       (point) => contribution?.pickGround(point) || sceneReview?.pickGround(point) || travelAdmin?.pickGround(point) ||
         (isAdmin && review?.clickGround(point)) || pickInteractiveLandmark(point),
       interact,showFlightEvent);
@@ -1028,7 +1044,6 @@ async function start() {
       element('play-status').textContent='';
       openFlightCourse(true);
     };
-    setMapLoading(false);
     visitControls=bindVisitControls(map,model,()=>travelConfig.points,()=>journeys?.path(),(point)=>{
       if (!map.canLand(point.arrival) || map.photographing) return false;
       if(activeTab==='satellite') switchTab('guide');
@@ -1041,7 +1056,7 @@ async function start() {
     view.setRunSpeed(Number(element<HTMLInputElement>('run-speed').value));
     makeLabels();
     refreshPlaces();
-    message.hidden = true;
+    setMapLoading(false);
   } catch (error) {
     console.warn('无法初始化三维场景', error);
     fallback(model);
@@ -1061,6 +1076,8 @@ async function start() {
       element('guide-feedback').textContent='分享位置无效或已不可通行，请重新选点。';
     }
   }
+  // The map has queued its first render, including any arrival from a shared link.
+  await loadStage(94,'正在绘制校园画面');
   if (__CAMPUS_CONTRIBUTION__ && published) {
     const pageVersion = published;
     const community = import('./community').then(({CommunityPanel}) => new CommunityPanel((point) => view?.lookAtGround(point)));
@@ -1266,6 +1283,9 @@ element<HTMLDialogElement>('flight-result-dialog').addEventListener('close',()=>
   host.querySelector('canvas')?.focus({preventScroll:true});
 });
 element('about-open').addEventListener('click',()=>element<HTMLDialogElement>('about-dialog').showModal());
+const releaseVersion=['v'+__CAMPUS_VERSION__,__CAMPUS_EXPORT_LABEL__].filter(Boolean).join(' · ');
+const edition=__CAMPUS_OFFLINE__ ? '离线版' : __CAMPUS_BETA__ ? 'Beta 删档内测版' : '网页版';
+element('about-version').textContent=edition+' · '+releaseVersion;
 renderLinkedText('about-content',aboutText);
 element('header-reset').addEventListener('click', resetMap);
 document.querySelector('.brand')?.addEventListener('click', (event) => {
@@ -1361,9 +1381,25 @@ contextButton.addEventListener('click', () => {
   view?.setContext(contextVisible);
 });
 
+const shell=document.querySelectorAll<HTMLElement>('body > header, body > main, body > footer');
+shell.forEach(node=>node.inert=true);
 setMapLoading(true);
-start().catch((error) => {
+start().then(async()=>{
+  await loadStage(100,'校园已就绪');
+  loading.hidden=true;
+  shell.forEach(node=>node.inert=false);
+  if (__CAMPUS_BETA__) {
+    element('beta-version').textContent=releaseVersion;
+    renderLinkedText('beta-notice',betaNotice);
+    element<HTMLDialogElement>('beta-dialog').showModal();
+  }
+}).catch((error) => {
   console.error(error);
-  message.textContent = error instanceof Error ? error.message : '无法读取校园场景，请重新加载。';
+  element('load-stage').textContent = error instanceof Error ? error.message : '无法读取校园场景，请重新加载。';
+  element('load-value').hidden=true;
+  element('load-progress').hidden=true;
+  const retry=element('load-retry');
+  retry.hidden=false;
+  retry.onclick=()=>location.reload();
   element('data-caption').textContent = '场景加载失败';
 });

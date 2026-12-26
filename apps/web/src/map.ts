@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {modelScale, volumePolygons} from '../../../packages/contracts/architecture';
 import type {BuildingEntrance} from '../../../packages/contracts/entrances';
 import { groundHeight, insideRing, type Building, type CampusScene, type Point } from '../../../packages/contracts/scene';
-import { createWorld } from './world';
+import type { createWorld } from './world';
 import { CampusWalker } from './walk';
 import type { Motion } from '../../../packages/contracts/community';
 import { travelModes,type Direction,type ViewMode,type TravelMode } from '../../../packages/contracts/movement';
@@ -39,7 +39,6 @@ export class CampusMap {
   private photo?: { people:boolean; drone:boolean };
   private remoteAvatars?: THREE.Group;
   private readonly ray = new THREE.Raycaster();
-  private readonly world: ReturnType<typeof createWorld>;
   private readonly target = new THREE.Vector3();
   private readonly overview: { center: Point; span: number };
   private yaw = defaultYaw;
@@ -82,6 +81,7 @@ export class CampusMap {
   constructor(
     private readonly host: HTMLElement,
     private readonly model: CampusScene,
+    private readonly world: Awaited<ReturnType<typeof createWorld>>,
     private readonly onPick: (building: Building) => void,
     private readonly afterDraw: () => void,
     private readonly onGround: (point: Point) => boolean,
@@ -95,7 +95,6 @@ export class CampusMap {
     this.photoArrow.setAttribute('aria-hidden','true');
     this.photoArrow.hidden = true;
     host.append(this.renderer.domElement,this.photoArrow);
-    this.world = createWorld(model);
     this.course=new FlightCourse(model);
     this.world.scene.add(this.course.marker);
     this.world.scene.add(this.selectedOutline);
@@ -140,6 +139,11 @@ export class CampusMap {
 
   private get canvas() {
     return this.renderer.domElement;
+  }
+
+  setPrecipitation(enabled:boolean) {
+    this.world.setPrecipitation(enabled);
+    this.render();
   }
 
   setSeason(season: Season) {
@@ -836,6 +840,7 @@ export class CampusMap {
       Math.cos(this.yaw) * Math.cos(this.viewPitch) * radius,
     ));
     camera.lookAt(this.target);
+    this.world.weather.overviewTarget.copy(this.target);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   }
@@ -849,24 +854,26 @@ export class CampusMap {
     });
   }
 
-  private swimFrame=0;
+  private ambientFrame=0;
   private lastSceneDraw=0;
 
-  // Idle animation only redraws WebGL while the west lake is in view. Normal
-  // camera frames also advance the birds and take priority over idle frames.
-  private readonly redrawWater=(now:number)=>{
-    this.swimFrame=0;
+  // Camera frames take priority. Rain, snow and swans share one idle loop.
+  private readonly redrawAmbient=(now:number)=>{
+    this.ambientFrame=0;
     if (this.framePending || this.flat || this.comparison || this.photoLayer) return;
     if (now-this.lastSceneDraw>=1000/24) this.drawScene(now);
-    else this.swimFrame=requestAnimationFrame(this.redrawWater);
+    else this.ambientFrame=requestAnimationFrame(this.redrawAmbient);
   };
 
   private drawScene(now:number) {
     this.lastSceneDraw=now;
-    const swans=this.world.swans;
-    if (!this.flat && !this.comparison && !this.photoLayer && swans?.inView(this.camera)) {
-      swans.swim(now*.001);
-      if (!this.swimFrame) this.swimFrame=requestAnimationFrame(this.redrawWater);
+    if (!this.flat && !this.comparison && !this.photoLayer) {
+      const {swans,weather}=this.world;
+      const swimming=swans?.inView(this.camera);
+      if (swimming) swans?.swim(now*.001);
+      if ((swimming || weather.enabled) && !this.ambientFrame) {
+        this.ambientFrame=requestAnimationFrame(this.redrawAmbient);
+      }
     }
     this.renderer.render(this.photoLayer ?? (this.flat ? this.imagery : this.comparison) ?? this.world.scene,this.camera);
   }

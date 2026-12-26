@@ -131,7 +131,7 @@
 #compare-layers button { border:0; background:transparent; color:#244537; padding:9px; border-radius:4px; font-size:14px }
 #compare-layers button[aria-pressed=true] { color:white; background:#245546 }
 #compare-exit { min-width:36px }
-.map:has([data-comparison]) :is(.map-title,.map-labels,.map-actions-area,#flight-host-label,.minimap,.map-season,
+.map:has([data-comparison]) :is(.map-title,.map-labels,.map-actions-area,#flight-host-label,.minimap,.map-season,.map-weather,
   #camera-mode,#north,#rotate,#pitch-down,#pitch-up,#walk-controls,#touch-joystick,#camera-photo-toggle,#drone-actions,#wayfinder) { display:none }
 #venue-qr-dialog { width:min(334px,92vw); text-align:center }
 #venue-qr-dialog img { width:min(100%,252px); height:auto; padding:18px; background:white; image-rendering:pixelated; }

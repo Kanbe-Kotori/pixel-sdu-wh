@@ -15,12 +15,9 @@ const aboutFile = fileURLToPath(new URL('../../local/about.txt',import.meta.url)
 const noticeModuleId = '\0virtual:campus-beta-notice';
 const noticeFile = fileURLToPath(new URL('../../local/beta-notice.txt',import.meta.url));
 const defaultNotice = [
-  '「卫星」可在主画面切换高清卫星图和模型俯视图，确认后才会下载影像。「办事」可扫码或在线预约场馆。「导览」把运动场和运动馆收在同一组，宿舍楼单独一组。按 M 打开大地图，切换常用地点和宿舍楼。操作指南末尾和「探索」里都有「地点分享」，点地图选位置，拖动滑杆调整视角。可以选填留言和相约时间，再保存地点卡或发给游戏内好友。在「聊天室 → 好友与地点」添加好友和查收地点。',
-  '手机端现在用左下角摇杆移动，步行时推到底可以跑步。飞无人机时，摇杆控制水平飞行，右侧按钮调高度。拖动画面可以转动镜头。',
-  '无人机飞行赛现有两条赛道，各自计榜。「练习赛道 · 双湖巡游」有 9 道宽检查环，可以自动升空并低速平飞。「第一赛季 · 环校园」有 34 道检查环，途中要穿过拱廊和门洞。',
-  '在「探索」选无人机飞行赛，或走近南门飞行领航员，点击对话提示或按 F。选择赛道，等倒计时结束后出发。',
-  '账号、聊天和飞行成绩保存在本次部署的本地数据库里，下次版本更新时会清空。',
-  '像素崴砖目前处于早期删档内测，校园建模和玩法仍在完善。网页投稿暂未开放，欢迎通过右上角「关于」加入 QQ 群交流，或在 GitHub 提交 PR。',
+  '小地图下方可以切换天气。春夏秋可选下雨，冬天可选飘雪。切回晴天，屋顶和松枝上仍会保留积雪。',
+  '进度条会显示校园加载进度。画面就绪后，点击「我知道了」即可进入校园。',
+  '删档提醒\n更新或重建服务器时，账号、好友关系、聊天记录和飞行榜成绩可能清空。收藏、图鉴和越野纪录保存在当前浏览器。',
 ].join('\n\n');
 
 const defaultImage = resolve(root,'src/media/campus-z17.jpg');
@@ -154,6 +151,7 @@ function offlinePage() {
 }
 
 export default defineConfig(async ({ mode, command }) => {
+  const {version} = JSON.parse(await readFile(resolve(root,'../../package.json'),'utf8'));
   const offline = mode === 'offline';
   const beta = mode === 'beta';
   const serverBuild = mode === 'server' || beta;
@@ -174,6 +172,8 @@ export default defineConfig(async ({ mode, command }) => {
       __CAMPUS_OFFLINE__: JSON.stringify(offline),
       __CAMPUS_SHARE__: JSON.stringify(sharing),
       __CAMPUS_BETA__: JSON.stringify(beta),
+      __CAMPUS_VERSION__: JSON.stringify(version),
+      __CAMPUS_EXPORT_LABEL__: JSON.stringify(process.env.CAMPUS_EXPORT_LABEL || ''),
     },
     server: { fs: { allow: [root, satellitePath, ...['packages','node_modules'].map((dir) =>
       fileURLToPath(new URL('../../' + dir + '/',import.meta.url))) ] }, proxy },

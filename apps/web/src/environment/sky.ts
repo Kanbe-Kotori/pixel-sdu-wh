@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import {climate,type SeasonChange} from './seasons';
+import {climate,type Season} from './seasons';
 
 // A camera-centred sky is only visible in pedestrian and flight views.
 // The overview camera sits 3100 m away, so fog there is relative to its focus.
-export function installSky(scene:THREE.Scene, changes:SeasonChange[]) {
+export function installSky(scene:THREE.Scene) {
+  let overcast=false;
   const horizon=new THREE.Color(), zenith=new THREE.Color();
   scene.background=horizon;
   const fog=new THREE.Fog(0xffffff);
@@ -50,12 +51,14 @@ export function installSky(scene:THREE.Scene, changes:SeasonChange[]) {
     sky.position.copy(camera.position);
     sky.updateMatrixWorld();
     // The ridge is up to a kilometre behind the southern viewpoints.
-    fog.near=ortho?3150:110;
-    fog.far=ortho?4220:1330;
+    fog.near=ortho ? (overcast?3020:3150) : (overcast?38:110);
+    fog.far=ortho ? (overcast?3900:4220) : (overcast?480:1330);
   };
-  changes.push(season=>{
-    horizon.setHex(climate[season].horizon);
-    zenith.setHex(climate[season].sky);
+  return (season:Season,wet:boolean)=>{
+    overcast=wet;
+    const winter=season==='winter';
+    horizon.setHex(wet ? (winter?0xd5e1ea:0xbcced4) : climate[season].horizon);
+    zenith.setHex(wet ? (winter?0x91a8bd:0x748b9c) : climate[season].sky);
     fog.color.copy(horizon);
-  });
+  };
 }

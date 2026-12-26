@@ -99,6 +99,8 @@ async function backedUpMap(out) {
   }
 }
 
+const formatNumber = (number, width = 4) => String(number).padStart(width,'0');
+
 async function reserveNumber(kind, value) {
   const directory = join(root,versionRegistry,kind);
   await mkdir(directory,{recursive:true});
@@ -157,10 +159,14 @@ try {
     compiledScene = join(compilation,'scene.json');
     execFileSync('python',[join(root,'tools','geo','compile_scene.py'),'--output',compilation],{cwd:root,stdio:'inherit'});
     projectMap = mapVersion(JSON.parse(await readFile(compiledScene,'utf8')));
+    // The UI and the manifest must use the same content-based numbers.
+    projectMap.number = await reserveNumber('map',projectMap.sha256);
+    code.number = await reserveNumber('code',code.sha256);
   }
   if (mode === 'offline' || server) {
     const {build} = await import('vite');
     process.env.CAMPUS_BUILD_SCENE_PATH = compiledScene;
+    process.env.CAMPUS_EXPORT_LABEL = `地图 ${formatNumber(projectMap.number)} · 代码 ${formatNumber(code.number)}`;
     await build({ configFile:join(root,'apps','web','vite.config.mjs'), mode:mode === 'online' ? 'server' : mode,
       build:{outDir:server ? join(out,'dist','server') : out} });
   }
@@ -203,12 +209,9 @@ try {
   const suffix = basename(staging).slice('.pixel-sdu-wh-export-'.length);
   let folder = `pixel-sdu-wh-${mode}-${suffix}`;
   if (mode !== 'source') {
-    projectMap.number = await reserveNumber('map',projectMap.sha256);
     if (publishedMap) publishedMap.number = await reserveNumber('map',publishedMap.sha256);
-    code.number = await reserveNumber('code',code.sha256);
     const map = publishedMap ?? projectMap;
     const exportNumber = await reserveNumber('export',randomUUID());
-    const formatNumber = (number, width = 4) => String(number).padStart(width,'0');
     folder = `pixel-sdu-wh-${formatNumber(exportNumber,6)}-${mode}-map-${formatNumber(map.number)}-code-${formatNumber(code.number)}`;
     if (mode === 'full') {
       await copyPath(out,versionRegistry,true);

@@ -19,6 +19,7 @@ import { perimeterFenceSegments } from '../../packages/contracts/perimeter.ts';
 import { insideRing } from '../../packages/contracts/scene.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
+const appVersion = JSON.parse(await readFile(join(root,'package.json'),'utf8')).version;
 const browserPath = [
   process.env.CAMPUS_CHROME,
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -53,6 +54,45 @@ await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const online = `http://127.0.0.1:${server.address().port}/`;
 const offline = pathToFileURL(offlineFile).href;
 let browser;
+
+async function waitForCampus(page) {
+  await page.locator('#loading').waitFor({state:'hidden',timeout:90000});
+  assert.equal(await page.locator('#load-progress').evaluate(bar=>bar.value),100);
+}
+
+async function testBetaStartup(browser) {
+  const work = await mkdtemp(join(output,'beta-startup-'));
+  const page = await browser.newPage();
+  try {
+    webSource = work;
+    await build({configFile:join(root,'apps/web/vite.config.mjs'),mode:'beta',logLevel:'error',build:{outDir:work}});
+    const scene = JSON.parse(await readFile(join(web,'scene.json'),'utf8'));
+    let fail = true;
+    await page.route('**/api/**', route => {
+      if (new URL(route.request().url()).pathname !== '/api/scene') return route.fulfill({json:{user:null}});
+      return route.fulfill(fail ? {status:503,body:'unavailable'} : {json:{scene,revision:1}});
+    });
+    await page.routeWebSocket('**/api/room?**',()=>{});
+    await page.goto(online);
+    await page.locator('#load-retry').waitFor();
+    const notice = page.locator('#beta-dialog');
+    assert.equal(await notice.isVisible(),false);
+    fail = false;
+    await page.locator('#load-retry').click();
+    await notice.waitFor({timeout:90000});
+    assert.equal(await notice.locator('#beta-version').textContent(),'v'+appVersion);
+    assert.equal(await page.locator('#loading').isVisible(),false);
+    assert.equal(await page.locator('#load-progress').evaluate(bar=>bar.value),100);
+    assert.ok(await page.locator('#map-canvas canvas').isVisible());
+    await notice.locator('button').click();
+    await notice.waitFor({state:'hidden'});
+    console.log('Beta loading, retry and notice passed.');
+  } finally {
+    webSource = web;
+    await page.close();
+    if (dirname(work) === output) await rm(work,{recursive:true,force:true});
+  }
+}
 
 async function testContribution(browser) {
   const work = await mkdtemp(join(output,'contribution-'));
@@ -99,6 +139,7 @@ async function testContribution(browser) {
     };
     const closePanel = () => page.locator('dialog[open]').getByRole('button',{name:'关闭',exact:true}).click();
     await page.goto(online);
+    await waitForCampus(page);
     await openMenu('#contribute');
     await page.getByRole('button',{name:'去注册',exact:true}).click();
     assert.equal(await page.locator('[data-password]').isVisible(),false);
@@ -232,7 +273,7 @@ async function testContribution(browser) {
     await page.context().clearCookies();
     const invite = await bootstrapAdmin(db,options.secret,'administrator@example.test','试运行管理员');
     await page.reload();
-    await page.locator('#loading').waitFor({state:'hidden'});
+    await waitForCampus(page);
     await openMenu('#contribute');
     await page.getByText('使用管理员签发的登录码',{exact:true}).click();
     await page.locator('[data-invite]').getByLabel('管理员签发的登录码',{exact:true}).fill(invite);
@@ -370,6 +411,7 @@ async function testContribution(browser) {
     };
     await page.evaluate((review) => localStorage.setItem('sdwh.campus.local-review.v1',JSON.stringify(review)),sampleReview);
     await page.reload();
+    await waitForCampus(page);
     await page.locator('#review-tab').click();
     await page.waitForFunction(() => document.querySelector('#review-summary').textContent.includes('1 条建筑核对'));
     assert.match(await page.locator('#review-summary').textContent(), /1 个缺楼点/);
@@ -510,10 +552,12 @@ async function testContribution(browser) {
     assert.equal((await app.inject({ method:'GET',url:'/api/scene' })).json().version,initial.version);
     const draftUrl = await preview.getAttribute('href');
     await page.goto(draftUrl);
+    await waitForCampus(page);
     await page.getByText('待发布草稿 · 只读预览',{exact:true}).waitFor();
     await page.locator('#place-details').getByText('24 米 · 人工审阅',{exact:true}).waitFor();
     assert.equal(await page.locator('#scene-review').isVisible(),false);
     await page.goto(online);
+    await waitForCampus(page);
     await page.locator('#account-status').click();
     await page.locator('#scene-review').click();
     await publishDialog.getByRole('button',{name:'主楼 · 查看草稿'}).click();
@@ -573,6 +617,8 @@ try {
   // Hold the actual scene request instead of relying on a timing delay.
   await desktop.route('**/scene-grid.json.gz',async route=>{
     try {
+      assert.ok(await desktop.locator('#loading').isVisible());
+      assert.ok(await desktop.locator('#weather-wet').isDisabled());
       assert.ok(await desktop.locator('#season-winter').isDisabled());
       assert.ok(await desktop.locator('#camera-mode').isDisabled());
     } catch (error) { errors.push(String(error)); }
@@ -580,7 +626,7 @@ try {
   },{times:1});
   const start = Date.now();
   assert.equal((await desktop.goto(online)).status(), 200);
-  await desktop.locator('#loading').waitFor({ state: 'hidden' });
+  await waitForCampus(desktop);
   await desktop.locator('#map-canvas canvas').waitFor();
   const coldStartMs = Date.now() - start;
   const transfers = await desktop.evaluate(() => performance.getEntriesByType('resource').map(r => new URL(r.name).pathname));
@@ -774,6 +820,7 @@ try {
   await desktop.locator('#about-open').click();
   await desktop.locator('#about-dialog').waitFor();
   assert.ok((await desktop.locator('#about-content').textContent()).trim().length);
+  assert.ok((await desktop.locator('#about-version').textContent()).includes('v'+appVersion));
   await desktop.locator('#about-dialog').getByRole('button',{name:'关闭'}).click();
   await desktop.locator('#sidebar-toggle').click();
   await desktop.locator('.map-label[data-building="b-w286743242"]').click();
@@ -949,6 +996,7 @@ try {
   await desktop.locator('#flight-course-hud').waitFor({state:'hidden'});
   assert.equal(await desktop.locator('#camera-mode').inputValue(),'default');
 
+  await desktop.close();
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, offline: true });
   const portable = await mobile.newPage();
   const external = [];
@@ -956,8 +1004,11 @@ try {
   portable.on('request', (request) => {
     if (request.url().startsWith('http')) external.push(request.url());
   });
+  portable.on('console', message=>{
+    if (message.type()==='error' && /shader error|THREE.WebGLProgram/i.test(message.text())) errors.push(message.text());
+  });
   await portable.goto(offline);
-  await portable.locator('#loading').waitFor({ state: 'hidden' });
+  await waitForCampus(portable);
   await portable.locator('#touch-joystick').waitFor();
   assert.equal(await portable.locator('#walk-controls').isVisible(),false);
   const touch=await mobile.newCDPSession(portable);
@@ -998,6 +1049,10 @@ try {
   assert.match(await portable.title(), /像素崴砖/);
   const summer = portable.locator('#season-summer');
   const winter = portable.locator('#season-winter');
+  const wet = portable.locator('#weather-wet');
+  const clear = portable.locator('#weather-clear');
+  assert.equal(await clear.getAttribute('aria-pressed'),'true');
+  await wet.tap();
   assert.equal(await summer.getAttribute('aria-pressed'),'true');
   for(const [id,label] of [['spring','春'],['autumn','秋'],['summer','夏'],['winter','冬']]) {
     const choice=portable.locator('#season-'+id);
@@ -1005,13 +1060,20 @@ try {
     await choice.tap();
     assert.equal(await choice.getAttribute('aria-pressed'),'true');
     assert.equal(await portable.locator('.map-season [aria-pressed=true]').count(),1);
+    assert.equal(await wet.locator('span').textContent(),id==='winter'?'雪':'雨');
+    assert.equal(await wet.getAttribute('aria-pressed'),'true');
   }
   await winter.tap();
   assert.equal(await winter.getAttribute('aria-pressed'),'true');
   await portable.reload();
-  await portable.locator('#loading').waitFor({ state: 'hidden' });
+  await waitForCampus(portable);
   assert.equal(await winter.getAttribute('aria-pressed'),'true');
+  assert.equal(await wet.getAttribute('aria-pressed'),'true');
+  assert.equal(await wet.locator('span').textContent(),'雪');
   await summer.tap();
+  assert.equal(await wet.locator('span').textContent(),'雨');
+  await clear.tap();
+  assert.equal(await wet.getAttribute('aria-pressed'),'false');
   assert.equal(await summer.getAttribute('aria-pressed'),'true');
   assert.ok(await portable.locator('.operation-bar .credit a[href]').count()>0);
   const offlinePolicy = await portable.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
@@ -1083,12 +1145,14 @@ try {
   });
   hostedOffline.on('pageerror', (error) => errors.push(error.message));
   await hostedOffline.goto(hostedUrl);
-  await hostedOffline.locator('#loading').waitFor({ state: 'hidden' });
+  await waitForCampus(hostedOffline);
   await hostedOffline.locator('#map-canvas canvas').waitFor();
   await hostedOffline.locator('#walk-controls').waitFor();
   assert.deepEqual(hostedRequests, [hostedUrl]);
   await hostedOffline.close();
+  await mobile.close();
   assert.deepEqual(errors, []);
+  await testBetaStartup(browser);
   await testContribution(browser);
   const scene = JSON.parse(await readFile(join(web,'scene.json'),'utf8'));
   const walk = createWalkable(scene);

@@ -10,7 +10,7 @@ const probes = [
   [0,0,0],[.95,0,0],[-.95,0,0],[0,0,.95],[0,0,-.95],[0,.28,0],[0,-.28,0],
 ].map(([x,y,z])=>new THREE.Vector3(x,y,z));
 
-export function createFlightCollision(scene:CampusScene, groups:ReturnType<typeof createWorld>['groups']) {
+export function createFlightCollision(scene:CampusScene, groups:Awaited<ReturnType<typeof createWorld>>['groups']) {
   const buildings=groups.flatMap(({mesh,ends})=>{
     const vertices=mesh.geometry.getAttribute('position');
     const vertex=new THREE.Vector3();

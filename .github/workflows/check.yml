@@ -9,12 +9,12 @@ jobs:
     env:
       CAMPUS_CHROME: /usr/bin/google-chrome
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: npm ci
@@ -23,4 +23,21 @@ jobs:
       - run: npm run test:spatial
       - run: npm run test:api
       - run: npm run test:browser
+
+  # Give the two-browser WebGL and room tests a runner of their own.
+  community:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CAMPUS_CHROME: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: npm ci
       - run: npm run test:community

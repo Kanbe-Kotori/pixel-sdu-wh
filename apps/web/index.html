@@ -9,6 +9,25 @@
     <title>像素崴砖 · 山东大学（威海）</title>
   </head>
   <body>
+    <div id="loading" class="campus-loading">
+      <div>
+        <svg viewBox="0 0 160 53" aria-hidden="true" shape-rendering="crispEdges">
+          <circle cx="119" cy="15" r="11" fill="#ffbd78"/>
+          <path fill="#94bfaa" d="M0 37h9v-5h9v-4h9v-7h9v-5h11v3h7v4h12v4h9v-2h22v2h21v4h22v4h20v8H0z"/>
+          <path fill="#fff1cd" d="M26 42V30h17v-5h19V10h-3V7h42v3h-3v15h19v5h17v12z"/>
+          <path fill="#56868a" d="M65 12h30v13H65zM29 33h102v3H29zM46 28h68v3H46zM74 37h12v5H74z"/>
+          <path fill="#ffdc9b" d="M61 5h38v2H61zM66 7h28v1H66zM58 31h44v2H58z"/>
+          <path stroke="#ffefcd" d="M70 12v14m5-14v14m5-14v14m5-14v14m5-14v14M62 27v10m36-10v10"/>
+          <path fill="#357564" d="M8 42v-6h3v-5h2v-6h3v6h2v5h3v6zm126 0v-8h3v-6h3v-6h3v6h3v6h3v8z"/>
+          <path fill="#78bcb8" d="M0 42h160v2H0zm21 5h31v1H21zm46 0h26v2H67zm45-1h23v1h-23zm-60 5h23v1H52z"/>
+        </svg>
+        <strong>像素崴砖</strong>
+        <small>山东大学（威海）</small>
+        <progress id="load-progress" max="100" value="0" aria-label="校园加载进度"></progress>
+        <div class="load-info"><span id="load-stage" role="status">正在启动校园地图</span><span id="load-value">0%</span></div>
+        <button id="load-retry" type="button" hidden>重新加载</button>
+      </div>
+    </div>
     <header class="masthead">
       <a class="brand" href="./" aria-label="像素崴砖首页">
         <span class="brand-icon" aria-hidden="true">崴</span>
@@ -238,7 +257,7 @@
         <span id="flight-host-label" class="flight-host-label" hidden>飞行领航员</span>
         <div id="missing-map-markers" class="map-labels"></div>
         <div id="player-labels" class="map-labels"></div>
-        <div id="loading" class="map-message" role="status">正在载入校园</div>
+        <div id="map-message" class="map-message" role="status" hidden></div>
         <div class="map-tools" aria-label="地图操作">
           <figure class="minimap" aria-label="北朝上的校园小地图">
             <canvas id="minimap" width="160" height="130" aria-label="校园边界、道路和角色位置"></canvas><figcaption>N ↑</figcaption>
@@ -248,6 +267,10 @@
             <button type="button" id="season-summer" aria-pressed="true" title="夏日晴空">夏</button>
             <button type="button" id="season-autumn" aria-pressed="false" title="秋日金叶">秋</button>
             <button type="button" id="season-winter" aria-pressed="false" title="冬日积雪">冬</button>
+          </div>
+          <div class="map-weather" role="group" aria-label="校园天气">
+            <button type="button" id="weather-clear" aria-pressed="true"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="4"/><path d="M10 1v2m0 14v2M1 10h2m14 0h2M4 4l1.5 1.5m9 9L16 16M4 16l1.5-1.5m9-9L16 4"/></svg>晴</button>
+            <button type="button" id="weather-wet" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 12a3.5 3.5 0 0 1 1-7 5 5 0 0 1 9.5 1A3 3 0 1 1 16 12Z"/><path id="rain-icon" d="M6 15l-1 2m6-2-1 3m6-3-1 2"/><path id="snow-icon" d="M5 16h.2m4 2h.2m3-3h.2m4 2h.2" stroke-width="2.4" display="none"/></svg><span>雨</span></button>
           </div>
           <div class="camera-tools">
           <select id="camera-mode" aria-label="游览视角" title="游览视角">
@@ -489,6 +512,7 @@
     </dialog>
     <dialog id="about-dialog" class="contribution-dialog about-dialog" aria-labelledby="about-title">
       <h2 id="about-title">关于像素崴砖</h2>
+      <div class="release-info" id="about-version"></div>
       <div id="about-content"></div>
       <p><a href="https://github.com/Kanbe-Kotori/pixel-sdu-wh" target="_blank" rel="noopener">像素崴砖开源仓库 · GitHub</a></p>
       <p>项目灵感来自 HiBUAA（数字北航）。建筑窗洞几何参考 HiBUAA 作者开源的 <a href="https://github.com/chuqidai-dev/campus-open-suite" target="_blank" rel="noopener">Campus Open Suite</a>，地图使用像素崴砖的低面数实现。Copyright © 2026 Campus Open Suite 发起人及核心维护团队。</p>
@@ -497,6 +521,7 @@
     </dialog>
     <dialog id="beta-dialog" class="contribution-dialog about-dialog" aria-labelledby="beta-title">
       <h2 id="beta-title">删档内测公告</h2>
+      <div class="release-info" id="beta-version"></div>
       <p id="beta-notice"></p>
       <form method="dialog"><button type="submit">我知道了</button></form>
     </dialog>

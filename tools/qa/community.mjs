@@ -35,7 +35,9 @@ let browser;
 try {
   await app.listen({host:'127.0.0.1',port});
   browser=await chromium.launch({executablePath:browserPath,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-  const contexts = await Promise.all([browser.newContext(),browser.newContext(),browser.newContext()]);
+  // Keep the CSS viewport intact while reducing software rasterization on CI.
+  const pageOptions={deviceScaleFactor:0.75};
+  const contexts = await Promise.all([browser.newContext(pageOptions),browser.newContext(pageOptions),browser.newContext()]);
   const [first,second,third] = contexts;
   const adminContext=await browser.newContext();
   await adminContext.addCookies([{name:admin.name,value:admin.value,url:origin}]);
@@ -67,26 +69,62 @@ try {
     page.on('pageerror',(error)=>roomErrors.push(error.message));
     page.on('websocket',(socket)=>socket.on('socketerror',(error)=>roomErrors.push(error)));
   }
-  await Promise.all([pageA.goto(origin),pageB.goto(origin)]);
-  // The room client is imported after the map initializes. Measure peer
-  // discovery only once both independent WebGL scenes have loaded.
-  await Promise.all([pageA,pageB].map(async page=>{
-    await page.locator('#loading').waitFor({state:'hidden'});
-    await page.locator('#map-canvas canvas').waitFor();
-  }));
-  try {
-    await Promise.all([pageA,pageB].map((page)=>page.locator('#map-canvas canvas[data-remote-players="1"]').waitFor({timeout:10000})));
-  } catch (error) {
-    const statuses=await Promise.all([pageA,pageB].map((page)=>page.locator('#presence').textContent()));
-    throw new Error(JSON.stringify({roomErrors,statuses}),{cause:error});
-  }
-  const updates=[];
-  await pageB.routeWebSocket('**/api/room?**',(socket) => {
-    const server=socket.connectToServer();
-    server.onMessage((message)=>{ updates.push(JSON.parse(String(message))); socket.send(message); });
+  // Observe the actual browser connection. Never forward frames from an old
+  // document into the room opened by a shared link.
+  let updates=[];
+  pageB.on('websocket',socket=>{
+    if (new URL(socket.url()).pathname!=='/api/room') return;
+    const frames=[];
+    updates=frames;
+    socket.on('framereceived',({payload})=>frames.push(JSON.parse(String(payload))));
   });
-  await pageB.reload();
-  await pageB.locator('#map-canvas canvas[data-remote-players="1"]').waitFor();
+
+  async function roomStatus(page) {
+    return page.evaluate(()=>({
+      stage:document.querySelector('#load-stage')?.textContent,
+      presence:document.querySelector('#presence')?.textContent,
+      room:document.querySelector('#presence')?.title,
+      peers:document.querySelector('#map-canvas canvas')?.dataset.remotePlayers,
+    })).catch(()=>null);
+  }
+  // Two simultaneous cold starts compete for the same SwiftShader worker.
+  // Measure scene creation and the first room broadcast separately.
+  async function openMap(page,url=origin) {
+    const start=Date.now();
+    const label=page===pageA?'A':page===pageB?'B':'guest';
+    const shared=new URL(url).searchParams.has('view');
+    try {
+      await page.goto(url,{waitUntil:'domcontentloaded'});
+      await page.locator('#loading').waitFor({state:'hidden',timeout:90000});
+      await page.locator('#map-canvas canvas').waitFor();
+      const ready=Date.now();
+      console.log('Campus ready', {label,shared,loadMs:ready-start});
+      // data-remote-players is also set when clearing a disconnected room.
+      await page.locator('#presence').filter({hasText:/^在线 \d+$/}).waitFor({state:'attached'});
+      console.log('First room broadcast', {label,shared,joinMs:Date.now()-ready});
+    } catch(error) {
+      throw new Error(JSON.stringify({label,shared,status:await roomStatus(page),roomErrors}),{cause:error});
+    }
+  }
+  async function waitForPeer(page,peer,timeout=30000) {
+    try {
+      await page.locator('#map-canvas canvas[data-remote-players="1"]').waitFor({timeout});
+      // The nameplate can be outside the camera frustum but must belong to this player.
+      if (peer) assert.equal(await page.locator(`[data-player="${peer.id}"]`).count(),1);
+    } catch(error) {
+      const [A,B]=await Promise.all([pageA,pageB].map(roomStatus));
+      const latest=updates.findLast(m=>m.type==='room');
+      throw new Error('Peer discovery failed '+JSON.stringify({
+        viewer:page===pageA?'A':'B',A,B,roomErrors,
+        lastBroadcastToB:latest && {count:latest.count,peers:latest.peers.length},
+      }),{cause:error});
+    }
+  }
+  await openMap(pageA);
+  await openMap(pageB);
+  await Promise.all([waitForPeer(pageA,b,10000),waitForPeer(pageB,a,10000)]);
+  await openMap(pageB);
+  await waitForPeer(pageB,a);
   const hasMotion=(test)=>updates.some((message)=>message.peers?.some((peer)=>peer.id===a.id && test(peer)));
   await pageA.locator('#map-canvas canvas').focus();
   assert.equal(await pageA.locator('[data-player="local"]').textContent(),'north');
@@ -176,12 +214,12 @@ try {
     secondRoom=socket;
     socket.connectToServer();
   });
-  await pageA.reload();
-  await pageA.locator('#map-canvas canvas[data-remote-players="1"]').waitFor();
+  await openMap(pageA);
+  await waitForPeer(pageA,b);
   const reconnectFrom=secondRoom;
   await secondRoom.close({code:1012,reason:'local test restart'});
   await waitFor(()=>secondRoom!==reconnectFrom);
-  await pageA.locator('#map-canvas canvas[data-remote-players="1"]').waitFor();
+  await waitForPeer(pageA,b);
   await pageB.locator('#chat-toggle').click();
   await pageB.locator('#chat-messages').getByText('已核验用户可以发言',{exact:false}).waitFor();
   assert.equal(await pageB.locator('#chat-form').isVisible(),false);
@@ -227,7 +265,7 @@ try {
   assert.equal((await first.request.get(url('messages?peer='+b.id))).status(),403);
   await pageA.locator('#map-canvas canvas[data-remote-players="0"]').waitFor();
   await post(second,'contacts/'+a.id,{action:'unblock'});
-  await pageA.locator('#map-canvas canvas[data-remote-players="1"]').waitFor();
+  await waitForPeer(pageA,b);
   await post(second,'reports',{id:publicId,reason:'回归测试举报'},201);
   const {reports}=await (await adminContext.request.get(url('moderation'))).json();
   const reportPath='moderation/'+reports[0].id;
@@ -244,11 +282,13 @@ try {
   await pageA.locator('#share-view').click();
   const shared=new URL(await pageA.locator('#share-url').inputValue());
   assert.ok(shared.searchParams.has('view'));
-  const previous=updates.length;
-  await pageB.goto(shared.href);
-  await pageB.locator('#map-canvas canvas[data-remote-players="1"]').waitFor();
+  const previous=updates;
+  await openMap(pageB,shared.href);
+  assert.ok(updates!==previous,'The shared link must open a new room connection');
+  const joined=updates.find(m=>m.type==='joined');
+  assert.ok(joined,'The new room must acknowledge the shared arrival');
+  await waitForPeer(pageB,a);
   assert.equal(await pageB.locator('#camera-mode').inputValue(),'first-person');
-  const joined=updates.slice(previous).find(m=>m.type==='joined');
   const [east,north,floor,yaw]=shared.searchParams.get('view').split(',').map(Number);
   assert.deepEqual(joined.restored.point,[east,north]);
   assert.ok(Math.abs(joined.restored.floor-floor)<.001);
@@ -258,9 +298,9 @@ try {
   await pageB.close();
   await pageA.locator('#map-canvas canvas[data-remote-players="0"]').waitFor();
 
-  const guest = await browser.newPage();
-  await guest.goto(origin);
-  await pageA.locator('#map-canvas canvas[data-remote-players="1"]').waitFor();
+  const guest = await browser.newPage(pageOptions);
+  await openMap(guest);
+  await waitForPeer(pageA);
   const roomIsolation = await guest.evaluate(async (revision) => {
     const address=new URL('/api/room',location.href);
     address.protocol='ws:';
@@ -275,6 +315,7 @@ try {
   await guest.close();
   await pageA.close();
 
+  console.log('Two-browser checks passed, starting 100 moving clients.');
   const loadPage=await browser.newPage();
   await loadPage.goto(origin+'/api/health');
   const rooms=await loadPage.evaluate(async (revision) => {
@@ -289,9 +330,9 @@ try {
         address.searchParams.set('guest',String(n+1).padStart(32,'0'));
         const socket=new WebSocket(address);
         sockets.push(socket);
-        const timer=setTimeout(()=>reject(new Error('room timed out')),15000);
-        let room;
+        let room, count;
         let frames=0;
+        const timer=setTimeout(()=>reject(new Error('Room timed out '+JSON.stringify({client:n,room,count,frames}))),15000);
         socket.onmessage=({data})=>{
           const event=JSON.parse(data);
           if (event.type==='joined') {
@@ -304,7 +345,9 @@ try {
               socket.send(JSON.stringify({type:'move',point:[x+offset,y],yaw:0,pose:'walking'}));
             },n%10===0 ? 330 : 100));
           }
-          if (event.type==='room' && event.count===50 && event.peers.length>=40 && ++frames===8) {
+          if (event.type!=='room') return;
+          count=event.count;
+          if (count===50 && event.peers.length>=40 && ++frames===8) {
             clearTimeout(timer);
             resolve(room);
           }
@@ -329,12 +372,12 @@ try {
 }
 
 async function waitFor(condition) {
-  const deadline=Date.now()+6500;
+  const deadline=Date.now()+15000;
   while (Date.now()<deadline) {
     if (condition()) return;
     await new Promise((done)=>setTimeout(done,50));
   }
-  throw new Error('No matching room update');
+  throw new Error('No matching room update for '+condition.toString());
 }
 
 async function post(context,path,data,status=200) {

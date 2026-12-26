@@ -7,6 +7,8 @@ declare const __CAMPUS_CONTRIBUTION__: boolean;
 declare const __CAMPUS_OFFLINE__: boolean;
 declare const __CAMPUS_SHARE__: {prefix:string;port?:number;staticWeb?:boolean};
 declare const __CAMPUS_BETA__: boolean;
+declare const __CAMPUS_VERSION__: string;
+declare const __CAMPUS_EXPORT_LABEL__: string;
 declare module 'virtual:campus-beta-notice' {
   const text: string;
   export default text;
